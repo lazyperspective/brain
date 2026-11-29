@@ -190,7 +190,7 @@
   STORM_CS.forEach((c) => { c.side = c.x < 540 ? -1 : 1; });
   const FC = [540, 450]; // storm face centre
   // the big face lobe, front-most
-  const FACE_LOBE = { x: FC[0], y: FC[1] + 40, r: 360, d: 9999, ink: true, s: 0.4, v: 0.55, face: 1 };
+  const FACE_LOBE = { x: FC[0], y: FC[1] + 40, r: 360, d: 9999, ink: true, s: 0.1, v: 0.0, face: 1 };
 
   // ---------- timeline ----------
   const T_BURST = 2.0;
@@ -207,8 +207,8 @@
     // storm face
     st.crack = ss(1.15, 1.42, T);
     st.squeeze = ss(1.12, 1.24, T) * (1 - ss(1.56, 1.62, T));
-    st.puff = ss(1.36, 1.48, T) * (1 - ss(1.5, 1.58, T));
-    st.snort = ss(1.48, 1.56, T) * (1 - ss(1.62, 1.75, T));
+    st.puff = ss(1.3, 1.4, T) * (1 - ss(1.42, 1.5, T));
+    st.snort = ss(1.41, 1.46, T) * (1 - ss(1.52, 1.58, T));
     st.happy = T < 1.58 ? 0 : backOut((T - 1.58) / 0.16, 2.2);
     st.shake = ss(1.58, 1.65, T) * (1 - ss(2.1, 2.3, T));
     // burst
@@ -239,16 +239,19 @@
   const RIBS = [[0, 1, 1, 0, 2.0], [TAU / 3, 1, 1, 0.03, 2.0], [2 * TAU / 3, 1, 1, 0.06, 2.0], [TAU / 6 + 0.3, 0.22, 1.42, 0.04, 1.5], [TAU / 2 + 0.3, 0.2, 1.6, 0.09, 1.4]];
   const NRIB = RIBS.length;
   // a vortex: rings growing from the mouth toward the storm, seen nearly down its axis
-  function spiralGeom(st, M, fwd) {
+  function spiralGeom(st, M, fwd, o = {}) {
     const T = st.T;
-    const F = [FC[0], FC[1] + 360];
+    const F = o.F || [FC[0], FC[1] + 360];
     const fl = Math.hypot(...fwd) || 1;
     const C = [M[0] + fwd[0] / fl * 320, M[1] + fwd[1] / fl * 320];
     const bez = (s) => [(1 - s) ** 2 * M[0] + 2 * (1 - s) * s * C[0] + s * s * F[0], (1 - s) ** 2 * M[1] + 2 * (1 - s) * s * C[1] + s * s * F[1]];
     const Lx = Math.hypot(F[0] - M[0], F[1] - M[1]);
     const ribs = [];
     for (let r = 0; r < NRIB; r++) {
-      const [ph, wk, rk, lag, turns] = RIBS[r];
+      if (o.only && !o.only.includes(r)) { ribs.push(null); continue; }
+      let [ph, wk, rk, lag, turns] = RIBS[r];
+      if (o.turns) turns = o.turns;
+      rk *= o.rk || 1; wk *= o.wk || 1;
       const sH = Math.max(0.0, Math.min(1.03, st.g * 1.06 - lag)) + 0.03 * st.tickle * Math.sin(TAU * 5 * T + r * 2);
       const sT = 0.9 * st.bloom;
       if (sH - sT < 0.03) { ribs.push(null); continue; }
@@ -258,7 +261,7 @@
         const s = sT + (sH - sT) * i / N;
         const bloomR = 1 + 2.6 * st.bloom * Math.pow(s, 1.1);
         const R = (6 + 540 * rk * Math.pow(s, 1.5)) * bloomR;
-        const th = ph + TAU * turns * s - TAU * 0.85 * T;
+        const th = ph + TAU * turns * s - TAU * 0.85 * T + (o.ph || 0);
         const tk = st.tickle * ss(0.8, 1, s) * 0.16 * Math.sin(TAU * 6 * T + s * 30 + r);
         const c = bez(s);
         const kz = 0.72;
@@ -267,7 +270,7 @@
         let w = (6 + 150 * Math.pow(s, 1.1)) * wk * (0.22 + 0.78 * Math.abs(tw)) * (1 + st.bloom * 1.2 * s);
         const u = (s - sT) / (sH - sT);
         w *= Math.min(1, Math.pow(u / 0.05, 0.7)) * Math.min(1, Math.pow((1 - u) / 0.07, 0.8));
-        pts.push({ x, y, w, face: tw >= -0.35, s });
+        pts.push({ x, y, w, face: o.allFace ? true : tw >= -0.35, s });
       }
       ribs.push(pts);
     }
@@ -460,7 +463,7 @@
     E.scale(sx, sy);
     S.sid = 20000;
     const ink = INK_D;
-    const dline = (pts, w, o = {}) => { const P = E.spline(E.prep(pts, 2.5), false, 5); E.brushPoly(P, { w: w * 0.55, color: o.color || ink, t0: o.t0 ?? 20, t1: o.t1 ?? 30, min: 0.1, press: 0.35 }); dryBrush(P, { w, n: o.n ?? 7, color: o.color || ink, dry: o.dry ?? 0.18, dryEnd: o.dryEnd ?? 0.7, seed: o.seed ?? 1, grain: 12, t0: 0.08, t1: 0.3 }); };
+    const dline = (pts, w, o = {}) => { const P = E.spline(E.prep(pts, 2.5), false, 5); E.brushPoly(P, { w: w * 1.25, color: '#5a52b4', t0: 30, t1: 40, min: 0.1, press: 0.2 }); E.brushPoly(P, { w: w * 0.55, color: o.color || ink, t0: o.t0 ?? 20, t1: o.t1 ?? 30, min: 0.1, press: 0.35 }); dryBrush(P, { w, n: o.n ?? 7, color: o.color || ink, dry: o.dry ?? 0.18, dryEnd: o.dryEnd ?? 0.7, seed: o.seed ?? 1, grain: 12, t0: 0.08, t1: 0.3 }); };
     // cheek puffs
     if (p > 0.01 || h > 0.01) {
       const cp = Math.max(p, h * 0.6);
@@ -513,7 +516,7 @@
       const n = Math.max(2, Math.ceil(C0.length * st.crack));
       // grow out from the middle
       const mid = 6, half = Math.ceil(n / 2);
-      const seg = C0.slice(Math.max(0, mid - half), Math.min(C0.length, mid + half + 1)).map((v) => [v[0], v[1] + lerp(0, -90, h)]);
+      const seg = C0.slice(Math.max(0, mid - half), Math.min(C0.length, mid + half + 1)).map((v) => [v[0], v[1] + lerp(0, -20, h)]);
       if (seg.length >= 2) {
         const w0 = 16 + 6 * h;
         const P = E.spline(E.prep(seg.map((v) => [v[0], v[1], 1]), 2), false, 4);
@@ -572,17 +575,43 @@
     }
     E.pop();
     // snort puffs blasting from the nostrils
-    if (sn > 0) {
+    const age = T - 1.42;
+    if (age >= 0 && age < 0.15) {
+      const sn2 = age / 0.15;
       for (const sg of [-1, 1]) {
-        const d = 40 + 260 * sn;
+        const d = 40 + 300 * sn2;
         const cx = FC[0] + sg * (30 + d * 0.75), cy = FC[1] + 110 + d * 0.55;
         for (let k = 0; k < 3; k++) {
-          const r = (34 + 18 * k) * (0.6 + sn * 0.6);
+          const r = (30 + 16 * k) * (0.7 + sn2 * 0.8) * (1 - 0.4 * sn2);
           E.blob(E.ell(cx + sg * k * 30, cy + k * 18, r, r * 0.8, 9), '#8a82d6', { w: 4, color: ink, pieces: 1 });
         }
         for (let k = 0; k < 3; k++) E.line([[FC[0] + sg * 40, FC[1] + 120 + k * 16], [cx - sg * 30, cy - 20 + k * 22]], { w: 4, color: '#d9d4ff', t0: 6, t1: 20 });
       }
     }
+  }
+
+  // light cracking out across the storm body just before it explodes
+  const CRK = [];
+  for (let i = 0; i < 11; i++) {
+    const a = -Math.PI - 0.35 + (i + 0.5) / 11 * (Math.PI + 0.7) + srnd(131, i) * 0.12;
+    const pts = [[0, 0]];
+    let x = 0, y = 0;
+    x = Math.cos(a) * 330; y = Math.sin(a) * 300; pts[0] = [x, y];
+    for (let k = 1; k <= 6; k++) { const aa = a + srnd(132, i, k) * 0.55; x += Math.cos(aa) * 70; y += Math.sin(aa) * 60; pts.push([x, y]); }
+    CRK.push(pts);
+  }
+  function lightCracks(st) {
+    const u = ss(1.72, 1.98, st.T);
+    if (u <= 0) return;
+    S.sid = 24000;
+    CRK.forEach((pts, i) => {
+      const n = Math.max(2, Math.ceil(pts.length * u));
+      const P = pts.slice(0, n).map((p) => [FC[0] + p[0], FC[1] + 40 + p[1], 1]);
+      const sp = E.spline(E.prep(P, 1.5), false, 4);
+      E.brushPoly(sp, { w: 16, color: INK_D, t0: 4, t1: 30, min: 0.1 });
+      E.brushPoly(sp, { w: 9, color: '#ffd45a', t0: 4, t1: 30, min: 0.1 });
+      E.brushPoly(sp, { w: 3.5, color: '#fffbe6', t0: 4, t1: 30, min: 0.1 });
+    });
   }
 
   // the storm's own ink gust: burst lines out of the grin
@@ -612,7 +641,7 @@
       S.sid = 10000;
       const cs = base.map((c) => ({ ...c, x: c.x + sh[0], y: c.y + sh[1] }));
       drawCloud(cs, { pal, scratch: mode === 'dark', lw: 6, rim: rimK > 0.4 ? [0, -1] : [0, 0], seed: 3 });
-      if (T < 1.99) stormFace(st);
+      if (T < 1.99) { stormFace(st); lightCracks(st); }
     } else {
       if (mode === 'sun') { sunCurtains(st); return; }
       // fling apart like curtains
@@ -826,6 +855,27 @@
         { w: 8 + 10 * rnd(i, 4), color: i % 3 === 0 ? '#ffc23a' : '#fff0c4', t0: 10, t1: L * 0.8, min: 0.02 });
     }
   }
+  // a burst of breath right at the lips: the laugh leaving the mouth
+  function lipPuff(st, K) {
+    if (st.T < 0.06) return;
+    S.sid = 72000;
+    const fl = Math.hypot(...K.fwd);
+    const fx = K.fwd[0] / fl, fy = K.fwd[1] / fl;
+    const cx = K.mouth[0] + fx * 34, cy = K.mouth[1] + fy * 34;
+    const pul = 0.85 + 0.25 * st.laughB;
+    const pts = [];
+    const n = 12;
+    for (let i = 0; i < n; i++) {
+      const a = i / n * TAU;
+      const r = (i % 2 ? 26 : 46) * pul * (0.85 + 0.3 * rnd(S.draw, i));
+      // elongated along the facing direction
+      const lx = Math.cos(a) * r * 1.35, ly = Math.sin(a) * r * 0.85;
+      pts.push([cx + lx * fx - ly * fy, cy + lx * fy + ly * fx, i % 2 ? 0 : 1]);
+    }
+    E.blob(pts, '#fff6dc', { w: 3.4, color: RIB.ink, pieces: 2 });
+    E.blob(E.ell(cx + fx * 6, cy + fy * 6, 16 * pul, 11 * pul, 7, Math.atan2(fy, fx)), '#ffd45a', { ink: false });
+  }
+
   // smear arcs on the head throw
   function headSmear(st, K) {
     if (st.T < 0.05 || st.T > 0.2) return;
@@ -875,6 +925,29 @@
     const G = spiralGeom(st, M, K.fwd);
     if (window.DEBUG) console.log(JSON.stringify({M, fwd: K.fwd, r0: G.ribs[0] && G.ribs[0].filter((_, i) => i % 20 === 0).map((p) => [Math.round(p.x), Math.round(p.y), +p.s.toFixed(2)])}));
     const pieces = spiralPieces(G);
+    // after the burst the kid keeps laughing: fresh curling ribbons (the film's laugh motif)
+    if (T > 2.2) {
+      const fl = Math.hypot(...K.fwd), f0 = Math.atan2(K.fwd[1], K.fwd[0]);
+      const curls = [[2.2, -0.25, 620, 1, 0], [2.45, 0.35, 480, -1, 1.7]];
+      const ribs = [];
+      curls.forEach(([t0, da, L, dir, ph], ci) => {
+        const g = eOut((T - t0) / 0.6), tail = ss(0.45, 1.0, (T - t0) / 1.1) * 0.55;
+        if (g <= 0.02) { ribs.push(null); return; }
+        const N = 140, pts = [];
+        let x = M[0], y = M[1], phi = f0 + da;
+        for (let i = 0; i <= N; i++) {
+          const u = i / N;
+          if (u > g) break;
+          const w = 70 * Math.sin(Math.PI * Math.min(1, u / 0.98)) ** 0.7 * (0.35 + 0.65 * u) + 6;
+          if (u >= tail) pts.push({ x, y, w: w * Math.min(1, (u - tail) / 0.06 + 0.05) * Math.min(1, (g - u) / 0.05 + 0.05), face: Math.cos(u * 9 + ph + T * 6) > -0.5, s: 0.13 + 0.3 * u });
+          phi += dir * (0.2 * Math.sin(u * 5 + ph) + 9.5 * u ** 4) / N * 2.2;
+          x += Math.cos(phi) * L / N; y += Math.sin(phi) * L / N;
+        }
+        ribs.push(pts.length > 4 ? pts : null);
+      });
+      spiralPieces({ ribs }).forEach((p) => pieces.push(p));
+      pieces.sort((p, q) => q.s - p.s);
+    }
 
     const z = st.zoom, cam = [W / 2 * (1 - z) + st.cam[0], H / 2 * (1 - z) + st.cam[1]];
     const setCam = () => ctx.setTransform(z, 0, 0, z, cam[0], cam[1]);
@@ -890,9 +963,10 @@
       // shockwave ring: gold paint edged with ink
       S.sid = 80000;
       const ring = []; for (let i = 0; i <= 90; i++) { const a = i / 90 * TAU; ring.push([FC[0] + Math.cos(a) * st.wipe, FC[1] + Math.sin(a) * st.wipe]); }
-      E.brushPoly(ring, { w: 46, color: INK_D, t0: 1, t1: 1, min: 1, press: 0.3 });
-      dryBrush(ring, { w: 70, n: 10, color: '#ffc23a', dry: 0.3, dryEnd: 0, seed: 5, grain: 12, converge: false });
-      E.brushPoly(ring, { w: 16, color: '#fff6d6', t0: 1, t1: 1, min: 1, press: 0.5 });
+      E.brushPoly(ring, { w: 64, color: INK_D, t0: 1, t1: 1, min: 1, press: 0.35 });
+      E.brushPoly(ring, { w: 48, color: '#ffc23a', t0: 1, t1: 1, min: 1, press: 0.3 });
+      dryBrush(ring, { w: 56, n: 9, color: '#ffe48a', dry: 0.35, dryEnd: 0, seed: 5, grain: 60, converge: false, edgeDry: 0.6 });
+      E.brushPoly(ring, { w: 14, color: '#fffbea', t0: 1, t1: 1, min: 1, press: 0.5 });
     } else scene('sun', st, G, pieces, K);
 
     // ---- warm glow where the spiral passes ----
@@ -929,7 +1003,7 @@
     tc.globalCompositeOperation = 'source-in';
     tc.drawImage(warm, 0, 0);
     ctx.globalCompositeOperation = 'screen';
-    ctx.globalAlpha = dark ? 0.55 : 0.3;
+    ctx.globalAlpha = dark ? 0.75 : 0.35;
     ctx.drawImage(tmp, 0, 0);
 
     // ---- the burst: one impact drawing (light rays + ink silhouettes), then a fading flash ----

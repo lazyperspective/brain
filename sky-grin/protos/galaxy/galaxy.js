@@ -8,8 +8,8 @@
   const ctx = cv.getContext('2d');
   const { S, rnd, srnd, noise1 } = E;
   const W = 1080, H = 1920, TAU = Math.PI * 2, FPS = 24;
-  const LAUGHS = [0.17, 1.17, 2.17];                 // seconds: frames 4, 28, 52
-  const BIRTHS = [-1.83, -0.83, ...LAUGHS];           // ribbons already out + the three new ones
+  const LAUGHS = [4 / 24, 28 / 24, 52 / 24];          // seconds: frames 4, 28, 52
+  const BIRTHS = [LAUGHS[0] - 2, LAUGHS[0] - 1, ...LAUGHS];           // ribbons already out + the three new ones
 
   // ---------- colour ----------
   const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
@@ -86,7 +86,7 @@
     });
   }
   const far = [];
-  for (let i = 0; i < 220; i++) {
+  for (let i = 0; i < 420; i++) {
     far.push({ j: i % NA, r0: 700 + 1900 * rnd(30, i), d: (rnd(31, i) + rnd(32, i) - 1) * 0.3, h: srnd(33, i) * 150, L: 40 + 20 * rnd(34, i), ph: rnd(35, i) * TAU, fr: 3 + rnd(36, i) });
   }
   // scripted fly-bys: big birds sweeping right past the lens (screen-space keys: x, y, scale)
@@ -114,9 +114,9 @@
   });
   // pick each ribbon's angular offset so that at birth it hands off to the spiral on the kid's open (left) side
   // inner wind vortex: thin inked swirl strokes whirling round the kid (the galaxy's core)
-  for (let k = 0; k < 9; k++) {
+  for (let k = 0; k < 6; k++) {
     const r0 = 270 + 50 * rnd(60, k);
-    ribbons.push({ vortex: true, off: k / 9 * TAU + srnd(61, k) * 0.2, r0, r1: r0 + 170 + 170 * rnd(62, k), w: 8 + 6 * rnd(63, k), h: srnd(64, k) * 40, ph: k * 2.3, id: 30 + k, off0: 1 });
+    ribbons.push({ vortex: true, off: k / 6 * TAU + srnd(61, k) * 0.2, r0, r1: r0 + 170 + 170 * rnd(62, k), w: 8 + 6 * rnd(63, k), h: srnd(64, k) * 40, ph: k * 2.3, id: 30 + k, off0: 1 });
   }
   function aimRibbons() {
     for (const rb of ribbons) {
@@ -191,15 +191,15 @@
     const px = -hy, py = hx;
     const sf = Math.sin(flap), cf = Math.cos(flap);
     const sfe = Math.sin(flap - 0.6);
-    const span = 1.25 * (0.62 + 0.38 * cf * cf);
+    const span = 1.3 * (0.62 + 0.38 * cf * cf);
     const lT = 0.6 * sf, lE = 0.32 * sfe;
     const S2 = (u, v, l) => [x + (hx * u + px * v) * L + U[0] * l * L, y + (hy * u + py * v) * L + U[1] * l * L];
     const wings = [];
     for (const sg of [-1, 1]) {
       const sw = 0.1 * sf;                                  // tips sweep forward on the upstroke
-      const rootF = S2(0.16, sg * 0.07, 0), rootM = S2(-0.07, sg * 0.08, 0), rootB = S2(-0.2, sg * 0.07, 0);
-      const elbF = S2(0.24, sg * 0.44 * span, lE), elbM = S2(0.02, sg * 0.44 * span, lE), elbB = S2(-0.08, sg * 0.42 * span, lE);
-      const tip = S2(-0.2 + sw, sg * 1.02 * span, lT);
+      const rootF = S2(0.2, sg * 0.07, 0), rootM = S2(-0.08, sg * 0.08, 0), rootB = S2(-0.26, sg * 0.07, 0);
+      const elbF = S2(0.3, sg * 0.44 * span, lE), elbM = S2(0.04, sg * 0.44 * span, lE), elbB = S2(-0.14, sg * 0.42 * span, lE);
+      const tip = S2(-0.1 + sw, sg * 1.02 * span, lT);
       const trail = [];
       // cloud-puff scallops along the trailing edge: tip → elbow → root
       const seg = (a, b, n, bump) => {
@@ -210,17 +210,17 @@
           if (k < n) { const u2 = k / n; trail.push([a[0] + (b[0] - a[0]) * u2, a[1] + (b[1] - a[1]) * u2, 1]); }
         }
       };
-      seg(tip, elbB, 2, 0.09);
+      seg(tip, elbB, 2, 0.065);
       trail.push([...elbB]);
       seg(elbB, rootB, 1, 0.07);
-      const poly = [rootF, S2(0.24, sg * 0.24 * span, lE * 0.5), elbF, S2(0.06, sg * 0.75 * span, (lE + lT) * 0.5), [...tip, 1], ...trail, rootB];
+      const poly = [rootF, S2(0.3, sg * 0.24 * span, lE * 0.5), elbF, S2(0.14, sg * 0.75 * span, (lE + lT) * 0.5), [...tip, 1], ...trail, rootB];
       const shade = [rootM, elbM, S2(-0.1, sg * 0.74 * span, (lE + lT) * 0.5), [...tip, 1], ...trail, rootB];
       wings.push({ sg, poly, shade, tip, lift: lT });
     }
-    const body = [S2(0.5, 0, 0.02), S2(0.42, 0.08, 0.02), S2(0.2, 0.12, 0), S2(-0.08, 0.09, 0), S2(-0.3, 0.05, 0),
-      S2(-0.5, 0.15, 0), S2(-0.55, 0.06, 0), S2(-0.58, -0.04, 0), S2(-0.5, -0.15, 0), S2(-0.3, -0.05, 0), S2(-0.08, -0.09, 0), S2(0.2, -0.12, 0), S2(0.42, -0.08, 0.02)];
+    const body = [S2(0.46, 0, 0.02), S2(0.38, 0.085, 0.02), S2(0.16, 0.125, 0), S2(-0.1, 0.09, 0), S2(-0.28, 0.05, 0),
+      S2(-0.46, 0.15, 0), S2(-0.5, 0.06, 0), S2(-0.53, -0.04, 0), S2(-0.46, -0.15, 0), S2(-0.28, -0.05, 0), S2(-0.1, -0.09, 0), S2(0.16, -0.125, 0), S2(0.38, -0.085, 0.02)];
     body[0].push(1);
-    const eye = S2(0.36, 0.04, 0.02);
+    const eye = S2(0.32, 0.045, 0.02);
     return { wings, body, eye };
   }
 
@@ -274,9 +274,11 @@
     const hl = Math.hypot(hx, hy) || 1; hx /= hl; hy /= hl;
     const L = Lw * q[3];
     const un = proj(add(P, mul(nn, Lw)));
-    const U = [(un[0] - q[0]) / L * uK, (un[1] - q[1]) / L * uK];
+    let U = [(un[0] - q[0]) / L * uK, (un[1] - q[1]) / L * uK];
+    { const along = U[0] * hx + U[1] * hy; U = [U[0] - 0.75 * along * hx, U[1] - 0.75 * along * hy]; }
+    const ul = Math.hypot(U[0], U[1]); if (ul > 0.32) U = [U[0] * 0.32 / ul, U[1] * 0.32 / ul];
     const vx = q[0] - qp[0], vy = q[1] - qp[1], sp = Math.hypot(vx, vy);
-    const smear = sp > 30 && q[3] > 0.8 ? Math.min(sp * 0.5, L * 0.8) : 0;
+    const smear = sp > 36 && q[3] > 1.2 ? Math.min(sp * 0.5, L * 0.8) : 0;
     const o = { x: q[0], y: q[1], hx, hy, L, flap, U, Z: q[2], s: q[3], vx, vy, sp, smear };
     return {
       Z: q[2], s: q[3], x: q[0], y: q[1],
@@ -373,8 +375,8 @@
       const tw = 1.75 * Math.sin(r / 420 + rb.ph + 1.5 * T);
       TWc[i] = Math.cos(tw);
       const a = norm(add(mul(ac, Math.cos(tw)), mul(cross(t3, ac), Math.sin(tw))));
-      const thin = tail < 1 ? 0.3 + 0.7 * sstep(0, 0.25, u) : sstep(0, 0.3, u);
-      const hw = rb.w * (thin) * Math.pow(1 - sstep(0.78, 1.0, u), 0.8) * (0.55 + 0.45 * sstep(0, 1, r / 900));
+      const thin = tail < 1 ? 0.55 + 0.45 * sstep(0, 0.25, u) : sstep(0, 0.3, u);
+      const hw = rb.w * (thin) * Math.pow(1 - sstep(0.78, 1.0, u), 0.8) * (rb.vortex ? 0.55 + 0.45 * sstep(0, 1, r / 900) : 1);
       const c = proj(C[i]);
       const hwc = Math.min(hw, (rb.vortex ? 14 : 30) / Math.max(0.2, c[3]));
       const j1 = noise1(i * 0.21, S.draw * 13 + rb.id) * 1.4, j2 = noise1(i * 0.21 + 50, S.draw * 13 + rb.id) * 1.4;
@@ -571,20 +573,33 @@
   function laughBurst(T) {
     let a = 9;
     for (const L of LAUGHS) if (T - L >= 0 && T - L < a) a = T - L;
-    if (a > 0.3) return;
-    const k = 1 - a / 0.3;
+    if (a > 0.34) return;
+    const k = 1 - a / 0.34;
     const [mx, my] = Kid.mouth();
     S.wk = 0.9; S.bk = 1; S.inkC = null;
-    for (let i = 0; i < 9; i++) {
-      const ang = -2.6 + i * 0.32 + srnd(S.draw, i, 90) * 0.05;
-      const r0 = 190 + 50 * (1 - k) + 20 * rnd(91, i), r1 = r0 + (40 + 40 * rnd(92, i)) * (0.5 + k);
-      const cx = mx + 20, cy = my - 120;
-      E.brushPoly([[cx + Math.cos(ang) * r0, cy + Math.sin(ang) * r0], [cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1]], { w: 6 * k + 1.5, t0: 4, t1: 20, min: 0.1, color: i % 3 ? E.INK : '#ffd25a' });
+    for (let i = 0; i < 13; i++) {
+      const ang = -3.3 + i * 0.3 + srnd(S.draw, i, 90) * 0.06;
+      const r0 = 175 + 70 * (1 - k) + 25 * rnd(91, i), r1 = r0 + (50 + 50 * rnd(92, i)) * (0.4 + k);
+      const cx = mx + 30, cy = my - 110;
+      const seg = [[cx + Math.cos(ang) * r0, cy + Math.sin(ang) * r0], [cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1]];
+      if (i % 3 === 1) E.brushPoly(seg, { w: 12 * k + 3, t0: 6, t1: 30, min: 0.1, color: '#ffc94a' });
+      else E.brushPoly(seg, { w: 8 * k + 2, t0: 4, t1: 26, min: 0.1 });
     }
   }
 
   // ---------- frame ----------
+  function birdTest() {
+    ctx.fillStyle = '#1a6ae0'; ctx.fillRect(0, 0, W, H);
+    S.inkC = null; S.M = [1, 0, 0, 1, 0, 0];
+    for (let r = 0; r < 6; r++) for (let c = 0; c < 4; c++) {
+      const hd = r * 1.05 + 0.3, fl = c * TAU / 4;
+      const x = 150 + c * 260, y = 180 + r * 300, L = 90;
+      S.sid = 500 + r * 10 + c;
+      drawBird2({ x, y, hx: Math.cos(hd), hy: Math.sin(hd), L, flap: fl, U: [0.1, -0.4], Z: CAM.D, s: 1.4, smear: 0 });
+    }
+  }
   window.renderFrame = (f) => {
+    if (window.BIRDTEST) { S.ctx = ctx; S.draw = f >> 1; return birdTest(); }
     const d = Math.floor(f / 2);
     const T = (2 * d) / FPS;
     S.draw = d;
@@ -615,7 +630,7 @@
     drawStreaks(T, sp);
     // the galaxy's core light behind the kid
     const cg = ctx.createRadialGradient(CAM.cx, CAM.cy - 40, 0, CAM.cx, CAM.cy - 40, 560);
-    cg.addColorStop(0, 'rgba(255,246,214,0.55)'); cg.addColorStop(0.35, 'rgba(255,232,170,0.22)'); cg.addColorStop(1, 'rgba(255,232,170,0)');
+    cg.addColorStop(0, 'rgba(255,246,214,0.7)'); cg.addColorStop(0.35, 'rgba(255,232,170,0.3)'); cg.addColorStop(1, 'rgba(255,232,170,0)');
     ctx.fillStyle = cg; ctx.fillRect(0, 0, W, H);
     // collect depth items
     const items = [];
@@ -643,8 +658,7 @@
       }
     });
     // fly-bys
-    FLY.forEach((fb, i) => [[0, 0, 0], [-260, 160, 1]].forEach(([ox, oy, k]) => {
-      if (i === 1 && k === 1) return;
+    FLY.forEach((fb, i) => [[0, 0, 0]].forEach(([ox, oy, k]) => {
       const it = birdItem((TT) => flyPos(fb, TT - k * 0.04, [ox, oy]), fb.L * (1 - 0.1 * k), 1.3 * k + TAU * 3.4 * T, T, 0.2);
       if (it) { it.sid = 120000 + i * 3000 + k * 500; items.push(it); }
     }));
@@ -722,7 +736,7 @@
       else it.draw();
     }
     if (!kidDrawn) { ctx.drawImage(kidLayer, 0, 0); laughBurst(T); }
-    ctx.save(); ctx.filter = 'blur(2.5px)'; ctx.drawImage(nearLayer, 0, 0); ctx.restore();
+    ctx.save(); ctx.filter = 'blur(4px)'; ctx.drawImage(nearLayer, 0, 0); ctx.restore();
     S.wk = 1; S.bk = 1; S.inkC = null;
 
     flare();

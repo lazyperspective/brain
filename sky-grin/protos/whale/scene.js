@@ -65,10 +65,10 @@ const Scene = (() => {
         lobes.push({ x, y: ly, r, row: 0, i });
         if (z < 6) {
           // cauliflower children on the lobe's crown
-          const nc = 2 + Math.floor(rnd(bi, i, 12) * 4);
+          const nc = (z < 2 ? 4 : 2) + Math.floor(rnd(bi, i, 12) * 4);
           for (let c = 0; c < nc; c++) {
             const a = -Math.PI / 2 - 1.25 + 2.3 * (c + 0.5 + 0.4 * srnd(bi, i, c, 13)) / nc;
-            const cr = r * (0.16 + 0.2 * rnd(bi, i, c, 14));
+            const cr = r * (z < 2 ? 0.12 + 0.16 * rnd(bi, i, c, 14) : 0.16 + 0.2 * rnd(bi, i, c, 14));
             lobes.push({ x: x + Math.cos(a) * (r - cr * 0.55), y: ly + Math.sin(a) * (r - cr * 0.55), r: cr, row: 0.5, i: 3000 + i * 8 + c });
           }
         }
@@ -93,7 +93,7 @@ const Scene = (() => {
       cream: mix(CREAM, '#e9f4fa', f * 0.85),
       shade: mix('#b3bfe9', '#b4dcf5', f),
       ink: mix('#4a5678', '#8fb7dd', Math.min(1, f * 1.15)),
-      lw: lerp(3.3, 1.1, f),
+      lw: lerp(z < 2 ? 3.0 : 3.2, 1.1, f),
       f,
     };
   }
@@ -279,7 +279,7 @@ const Scene = (() => {
     const ec = B(0.805, 0.12);
     const a = WH.th(0.8);
     const ax = [Math.cos(a), Math.sin(a)], ay = [Math.sin(a), -Math.cos(a)]; // body axis, dorsal normal
-    const R = 46 * z;
+    const R = 54 * z;
     const L2W = (x, y) => [ec[0] + ax[0] * x + ay[0] * y, ec[1] + ax[1] * x + ay[1] * y];
     // socket shading (soft lavender crescent above)
     const sock = [];
@@ -435,7 +435,7 @@ const Scene = (() => {
       const top = []; for (let i = 0; i <= 4; i++) top.push(at(lerp(s0, s1, i / 4)));
       const hw0 = Math.max(12, Math.abs(Bp[0] - A[0]) / 2 + 5);
       const mid = at((s0 + s1) / 2);
-      const L = len * (0.45 + 0.75 * rnd(seed, k, 1) ** 1.3) * (0.65 + 0.35 * Math.sin(Math.PI * (k + 0.5) / nt)) * (1 + 0.1 * Math.sin(TAU * (WH.t * 0.6 + k * 0.37)));
+      const L = len * (0.3 + 0.95 * rnd(seed, k, 1) ** 1.6) * (0.65 + 0.35 * Math.sin(Math.PI * (k + 0.5) / nt)) * (1 + 0.1 * Math.sin(TAU * (WH.t * 0.6 + k * 0.37)));
       const C = (q) => {
         const wob = 8 * noise1((q * L - sp * tt) / 110, seed * 5 + k) * Math.min(q, 1);
         return [mid[0] + kick[0] * (1 - (1 - Math.min(q, 1)) ** 2) + drift * L * q * q + wob, mid[1] + q * L];
@@ -456,17 +456,18 @@ const Scene = (() => {
       const lip = C(0.08);
       lobes.push({ x: lip[0] - hw0 * 0.55, y: lip[1], r: hw0 * 0.42, d: 2, ink: true, k: 0.3, s: rnd(seed, k, 9) });
       // teardrops breaking off the tip, falling and shrinking
-      for (let j = 0; j < 3; j++) {
-        const ph = (j / 3 + 0.2 * rnd(seed, k, j, 5) + sp * tt / 140) % 1;
+      const ndrop = hw0 > 24 ? 2 : 1;
+      for (let j = 0; j < ndrop; j++) {
+        const ph = (j / ndrop + 0.2 * rnd(seed, k, j, 5) + sp * tt / 140) % 1;
         const q = 1.08 + ph * 0.55;
         const c = C(q);
         if (c[1] > sea) continue;
         const dw = hw0 * (0.55 - 0.3 * ph) * (0.7 + 0.5 * rnd(seed, k, j, 6));
-        const dl = dw * (2.6 - ph);
+        const dl = dw * (1.7 - 0.6 * ph);
         if (dw < 2.5) continue;
         const tear = [];
         for (let i = 0; i <= 8; i++) { const a = Math.PI * i / 8; tear.push([c[0] + Math.cos(a) * dw, c[1] + Math.sin(a) * dw]); }
-        tear.push([c[0] - drift * 18, c[1] - dl, 1]);
+        tear.push([c[0] + dw * 0.55, c[1] - dl * 0.55]); tear.push([c[0] - drift * 10, c[1] - dl]); tear.push([c[0] - dw * 0.55, c[1] - dl * 0.55]);
         cores.push(Cloud.dense(E.shape(tear, 0.6), 4));
       }
       // mist puffs far below
@@ -634,7 +635,7 @@ const Scene = (() => {
       sp.push([mouth[0] + D[0] * lx + Pp[0] * ly, mouth[1] + D[1] * lx + Pp[1] * ly]);
     }
     const P = E.spline(sp.filter((_, i) => i % 3 === 0).map((p, i) => [p[0] + srnd(S.draw, i, 71), p[1] + srnd(S.draw, i, 72)]), false, 3);
-    ribbon(P, 26, { inkW: 3.6, prof: (u) => Math.min(1, u * 6 + 0.25) * (1 - 0.8 * u ** 1.4), chunks: 5, ink: '#4c4467' });
+    ribbon(P, 26, { inkW: 3.6, prof: (u) => Math.min(1, u * 4 + 0.06) * (1 - 0.8 * u ** 1.4), chunks: 5, ink: '#4c4467' });
   }
   function kid(t) {
     const u = 0.855;
@@ -642,7 +643,7 @@ const Scene = (() => {
     const n = nrmAt(u);
     const U = [n[0] * 0.45 + 0.12, n[1] * 0.45 - 1];
     const ang = Math.atan2(U[0], -U[1]);
-    const sc = 0.62 * zoomAt(ZW);
+    const sc = 0.68 * zoomAt(ZW);
     const bob = Math.abs(Math.sin(TAU * t * 3)) * 3;
     const M = (x, y) => { const c = Math.cos(ang), s2 = Math.sin(ang); x *= sc; y *= sc; return [foot[0] + x * c - y * s2, foot[1] + x * s2 + y * c]; };
     S.sid = 90000;
@@ -744,27 +745,74 @@ const Scene = (() => {
   }
   // near-camera wisps sliding down past the lens (we are rising with the whale)
   const WISPS = [
-    { x: 70, len: 420, wd: 30, ph: 0.1, k: 1.0 }, { x: 1010, len: 360, wd: 26, ph: 0.55, k: 1.2 },
+    { x: 330, y0: -120, len: 300, wd: 22, ph: 0.0, k: 0.9, z: 1.6 },
+    { x: 120, y0: 500, len: 220, wd: 16, ph: 0.45, k: 0.75, z: 2.2 },
+    { x: 1000, y0: 180, len: 200, wd: 14, ph: 0.7, k: 0.7, z: 2.6 },
   ];
   function drawWisps(t) {
+    const D = [-0.36, 0.93]; // travel: down-left past the lens as we rise
     WISPS.forEach((w, i) => {
       const u = (w.ph + t * w.k) % 1;
-      const y = -500 + u * 2600;
-      const x = w.x + 20 * Math.sin(TAU * (u + i * 0.3));
+      const d = -300 + u * 1500;
+      const hx = w.x + D[0] * d, hy = w.y0 + D[1] * d;
+      const [x, y] = cam(hx, hy, w.z);
       const sp = [];
-      for (let j = 0; j <= 12; j++) { const s = j / 12; sp.push([x + 14 * Math.sin(TAU * (s * 0.8 + t + i)), y - s * w.len]); }
+      for (let j = 0; j <= 12; j++) {
+        const s2 = j / 12;
+        const bend = 10 * Math.sin(TAU * (s2 * 0.9 + t * 1.5 + i)) * s2;
+        sp.push([x - D[0] * s2 * w.len - D[1] * bend, y - D[1] * s2 * w.len + D[0] * bend]);
+      }
       S.sid = 97000 + i * 40;
       const P = E.spline(sp, false, 4);
-      ribbon(P, w.wd, { inkW: 2.6, ink: P_W.ink, edge: '#c8c6e6', body: CREAM, prof: (s) => Math.pow(1 - s, 1.3) * Math.min(1, s * 12 + 0.6) });
-      // lobed head
-      const cs = [{ x: x - w.wd * 0.1, y: y + w.wd * 0.1, r: w.wd * 0.8, d: 2, ink: true, k: 0.4 }, { x: x + w.wd * 0.45, y: y - w.wd * 0.5, r: w.wd * 0.55, d: 1, ink: true, k: 0.4 }];
+      ribbon(P, w.wd, { inkW: 2.4, ink: P_W.ink, edge: '#c8c6e6', body: CREAM, prof: (s2) => Math.pow(1 - s2, 1.25) * Math.min(1, s2 * 14 + 0.7) });
+      const cs = [
+        { x: x + D[0] * w.wd * 0.15, y: y + D[1] * w.wd * 0.15, r: w.wd * 0.78, d: 2, ink: true, k: 0.4 },
+        { x: x - D[0] * w.wd * 0.7 + w.wd * 0.5, y: y - D[1] * w.wd * 0.7, r: w.wd * 0.58, d: 1, ink: true, k: 0.4 },
+        { x: x - D[0] * w.wd * 0.9 - w.wd * 0.45, y: y - D[1] * w.wd * 0.9, r: w.wd * 0.45, d: 0, ink: true, k: 0.4 },
+      ];
       Cloud.mass(cs, { ...P_W, lw: 2.4 });
-      // speed lines
-      for (let k = 0; k < 2; k++) {
-        const lx = x + (k ? 1 : -1) * w.wd * 1.6;
-        E.brushPoly([[lx, y - w.len * 0.2], [lx, y - w.len * (0.75 + 0.2 * k)]], { w: 2, color: P_W.ink, t0: 30, t1: 30, min: 0.05, press: 0 });
+      for (let k = -1; k <= 1; k += 2) {
+        const ox = -D[1] * k * w.wd * 1.5, oy = D[0] * k * w.wd * 1.5;
+        const a0 = 0.25 + 0.1 * k, a1 = 0.85 + 0.15 * rnd(i, k, S.draw);
+        E.brushPoly([[x - D[0] * w.len * a0 + ox, y - D[1] * w.len * a0 + oy], [x - D[0] * w.len * a1 + ox, y - D[1] * w.len * a1 + oy]], { w: 2, color: P_W.ink, t0: 30, t1: 40, min: 0.05, press: 0 });
       }
     });
+  }
+
+  // distant towering cumulus on the horizon, hazy
+  const TOWERS = [
+    { cs: Sky.cumulus(120, HOR + 30, 760, 560, 131, 6, 0.25), z: 22 },
+    { cs: Sky.cumulus(1010, HOR + 30, 520, 330, 137, 4, -0.2), z: 26 },
+  ];
+  function towers(t) {
+    TOWERS.forEach((T, i) => {
+      const pal = bandColors(T.z);
+      const kz = zoomAt(T.z);
+      const items = T.cs.map((c) => {
+        const [x, y] = cam(c.x + 4 * Math.sin(TAU * (t * 0.5 + i * 0.3)), c.y, T.z);
+        return { x, y, r: c.r * kz, d: c.d, ink: c.ink, k: 0.16 + 0.62 * c.v ** 1.3, s: c.s };
+      });
+      S.sid = 260000 + i * 3000;
+      Cloud.mass(items, { cream: mix(pal.cream, '#ffffff', 0.2), shade: mix(pal.shade, '#c4d6f2', 0.3), ink: mix(pal.ink, '#a9c6e6', 0.35), lw: 1.7, up: [0, -1], upMin: -0.15 });
+    });
+  }
+
+  // the kid's home hill: a tiny floating island on the horizon
+  function island(t) {
+    const z = 30;
+    const [x, y] = cam(905, HOR + HC / z - 16, z);
+    const k = zoomAt(z) * 0.5;
+    const ctx = S.ctx;
+    S.sid = 99000;
+    E.push(); E.S.M = [1, 0, 0, 1, x, y]; E.scale(k);
+    const under = E.shape([[-34, 0], [34, 0], [20, 14], [6, 30, 1], [-8, 16], [-24, 10]], 0.5);
+    E.fill(under, '#9a8fb4', false);
+    E.outline(under, { w: 1.3, pieces: 1, color: '#7f9ac4', t0: 3, t1: 3 });
+    const hill = E.shape([[-36, 2], [-24, -10], [-6, -17], [12, -15], [28, -7], [37, 2]], 0.5);
+    E.fill(hill, '#7cc46a', false);
+    E.clipTo(hill, () => E.fill(hill.map((p) => [p[0] + 9, p[1] + 5]), '#5fa86a', false), false);
+    E.outline(hill, { w: 1.3, pieces: 1, color: '#5a7fae', t0: 3, t1: 3 });
+    E.pop();
   }
 
   function draw(t) {
@@ -772,13 +820,14 @@ const Scene = (() => {
     whaleSetup(t);
     sky();
     S.sid = 1;
-    for (const b of bands) if (b.z > ZW) drawBand(b, t);
+    towers(t);
+    for (const b of bands) if (b.z > ZW) { drawBand(b, t); if (b.z === 40) island(t); }
     drawSchool(SCHOOLS[1], t);
     drawSchool(SCHOOLS[0], t);
     drawWhale();
     const k = kid(t);
     S.sid = 93000;
-    laugh(k.mouth, t, { dir: [0.4, -0.92] });
+    laugh([k.mouth[0] + 12, k.mouth[1] - 8], t, { dir: [0.55, -0.83] });
     for (const b of bands) if (b.z <= ZW) drawBand(b, t);
     drawWisps(t);
   }
