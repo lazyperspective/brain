@@ -896,7 +896,7 @@
     if (mode === 'dark') rain(st, G);
     cloudSea(mode, st);
     // the far end of the vortex wraps around behind the storm
-    const SB = 0.56;
+    const SB = 0.48;
     pieces.filter((p) => p.s > SB && RIBS[p.r][1] > 0.5).forEach((p) => drawPiece(p, 0, mode));
     storm(mode, st);
     if (mode === 'dark') stormGust(st);
@@ -923,24 +923,23 @@
     const K = Kid.pose(kidParams(st));
     const M = [K.mouth[0] + K.fwd[0] * 0.05, K.mouth[1] + K.fwd[1] * 0.05];
     const G = spiralGeom(st, M, K.fwd);
-    if (window.DEBUG) console.log(JSON.stringify({M, fwd: K.fwd, r0: G.ribs[0] && G.ribs[0].filter((_, i) => i % 20 === 0).map((p) => [Math.round(p.x), Math.round(p.y), +p.s.toFixed(2)])}));
     const pieces = spiralPieces(G);
     // after the burst the kid keeps laughing: fresh curling ribbons (the film's laugh motif)
     if (T > 2.2) {
       const fl = Math.hypot(...K.fwd), f0 = Math.atan2(K.fwd[1], K.fwd[0]);
-      const curls = [[2.2, -0.35, 950, 1, 0], [2.45, 0.25, 720, -1, 1.7]];
+      const curls = [[2.2, -Math.PI / 2 - 1.3, 900, 1, 0], [2.42, -Math.PI / 2 - 0.85, 700, 1, 1.7]];
       const ribs = [];
       curls.forEach(([t0, da, L, dir, ph], ci) => {
         const g = eOut((T - t0) / 0.6), tail = ss(0.45, 1.0, (T - t0) / 1.1) * 0.55;
         if (g <= 0.02) { ribs.push(null); return; }
         const N = 140, pts = [];
-        let x = M[0], y = M[1], phi = f0 + da;
+        let x = M[0], y = M[1], phi = da;
         for (let i = 0; i <= N; i++) {
           const u = i / N;
           if (u > g) break;
           const w = 84 * Math.sin(Math.PI * Math.min(1, u / 0.98)) ** 0.7 * (0.35 + 0.65 * u) + 6;
-          if (u >= tail) pts.push({ x, y, w: w * Math.min(1, (u - tail) / 0.06 + 0.05) * Math.min(1, (g - u) / 0.05 + 0.05), face: Math.cos(u * 9 + ph + T * 6) > -0.5, s: 0.13 + 0.3 * u });
-          phi += dir * (-0.6 + 16 * u ** 5) / N * 2.2;
+          if (u >= tail) pts.push({ x, y, w: w * Math.min(1, (u - tail) / 0.06 + 0.05) * Math.min(1, (g - u) / 0.05 + 0.05), face: Math.cos(u * 9 + ph + T * 6) > -0.5, s: 0.02 + 0.09 * u });
+          phi += dir * (0.5 + 22 * u ** 3) / N;
           x += Math.cos(phi) * L / N; y += Math.sin(phi) * L / N;
         }
         ribs.push(pts.length > 4 ? pts : null);
