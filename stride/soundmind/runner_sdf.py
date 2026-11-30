@@ -71,7 +71,7 @@ def build(pose, hair_chain):
                   P['neck'] + Rt @ np.array([0.0, 0, 0.09]), 0.05, 0.045))
     for s, sd in ((-1, 'R'), (1, 'L')):
         g.append(ell(M_SKIN, 0.04, P['sh' + sd] + Rt @ np.array([0.0, 0.0, -0.005]), Rt,
-                     np.array([0.06, 0.055, 0.06])))
+                     np.array([0.068, 0.062, 0.066])))
     groups.append(g)
     # ---- head group
     g = []
@@ -80,7 +80,11 @@ def build(pose, hair_chain):
     g.append(cone(M_SKIN, 0.0, P['neck'] + Rt @ np.array([0.0, 0, 0.03]), hc + Rh @ np.array([-0.02, 0, -0.07]), 0.048, 0.045))
     g.append(ell(M_SKIN, 0.03, hc, Rh, np.array([0.098, 0.077, 0.112])))
     g.append(ell(M_SKIN, 0.03, hc + Rh @ np.array([0.045, 0, -0.06]), Rh, np.array([0.055, 0.055, 0.055])))
-    g.append(ell(M_HAIR, 0.01, hc + Rh @ np.array([-0.012, 0, 0.012]), Rh, np.array([0.103, 0.082, 0.112])))
+    g.append(ell(M_HAIR, 0.01, hc + Rh @ np.array([-0.014, 0, 0.016]), Rh, np.array([0.103, 0.083, 0.112])))
+    g.append(ell(M_SKIN, 0.012, hc + Rh @ np.array([0.097, 0, -0.012]), Rh, np.array([0.022, 0.014, 0.03])))
+    for s in (-1, 1):
+        g.append(ell(M_SKIN, 0.006, hc + Rh @ np.array([-0.005, s * 0.078, -0.01]), Rh, np.array([0.022, 0.012, 0.03])))
+        g.append(ell(M_SKIN, 0.01, hc + Rh @ np.array([0.07, s * 0.04, 0.025]), Rh, np.array([0.03, 0.03, 0.015])))
     # ponytail
     pts = hair_chain
     rads = np.linspace(0.032, 0.012, len(pts))
@@ -126,8 +130,8 @@ def build(pose, hair_chain):
     for side in 'RL':
         g = []
         sh, el, wr, ha = P['sh' + side], P['elb' + side], P['wr' + side], P['hand' + side]
-        g.append(cone(M_SKIN, 0.0, sh, el, 0.047, 0.036))
-        g.append(cone(M_SKIN, 0.04, sh + (el - sh) * 0.15, sh + (el - sh) * 0.55, 0.05, 0.04))
+        g.append(cone(M_SKIN, 0.0, sh, el, 0.052, 0.038))
+        g.append(cone(M_SKIN, 0.04, sh + (el - sh) * 0.12, sh + (el - sh) * 0.55, 0.058, 0.044))
         g.append(cone(M_SKIN, 0.03, el, wr, 0.036, 0.025))
         g.append(cone(M_SKIN, 0.03, el + (wr - el) * 0.1, el + (wr - el) * 0.45, 0.04, 0.032))
         fd = P['fdir' + side]

@@ -71,7 +71,7 @@ float outline(vec2 p){
 float ybot(float x){ float toe = smoothstep(0.30,1.48,x); float hl = smoothstep(-0.85,-1.42,x);
   return 0.035 + 0.30*toe*toe + 0.11*hl*hl; }
 float thick(float x){
-  float th = mix(0.225, 0.37, smoothstep(0.55,-0.85,x));
+  float th = mix(0.29, 0.45, smoothstep(0.55,-0.85,x));
   th *= mix(1., 0.62, smoothstep(0.95,1.48,x));
   return th; }
 
@@ -91,7 +91,7 @@ float sdMidsole(vec3 p, out float vOut){
   float flare = 0.045*(1.-v)*(1.-v) + 0.055*cz/0.17*sin(PI*clamp(v,0.,1.));
   // flowing sculpt groove across the sidewall
   float line = 0.48 + 0.17*sin(p.x*1.9+0.6) - 0.10*heelZ;
-  float groove = 0.016*exp(-pow((v-line)/0.075,2.));
+  float groove = 0.028*exp(-pow((v-line)/0.06,2.));
   float d2 = o - flare + groove;
   float yc = 0.5*(yb+yt), hh = 0.5*(yt-yb);
   vec2 w = vec2(d2, abs(p.y-yc)-hh) + 0.045;
@@ -108,12 +108,13 @@ float sdOutsole(vec3 p){
 }
 float sdUpper(vec3 p){
   float yt = ybot(p.x)+thick(p.x)*(1.-uComp*0.12);
+  vec3 p0 = p; p.y -= 0.07;
   float toe  = sdEll3(p-vec3( 0.97, 0.40,-0.025), vec3(0.54,0.19,0.40));
   float vamp = sdEll3(p-vec3( 0.33, 0.52,-0.01), vec3(0.74,0.33,0.435));
   float inst = sdEll3(p-vec3(-0.30, 0.72, 0.0 ), vec3(0.62,0.40,0.355));
   float heel = sdEll3(p-vec3(-0.86, 0.70, 0.0 ), vec3(0.50,0.47,0.345));
   float d = smin(smin(toe,vamp,0.22), smin(inst,heel,0.25), 0.25);
-  d = smax(d, -(p.y-yt+0.04), 0.03);
+  d = smax(d, -(p0.y-yt+0.04), 0.03);
   // collar top line: low over the ankle, rising at heel tab and at tongue
   float collar = 0.98 + 0.16*smoothstep(-0.95,-1.30,p.x) + 0.24*smoothstep(-0.28,0.10,p.x) - 0.10*exp(-pow((p.x+0.52)/0.25,2.))*smoothstep(0.1,0.3,abs(p.z));
   d = smax(d, p.y-collar, 0.06);
@@ -122,7 +123,7 @@ float sdUpper(vec3 p){
 vec3 shinDir(){ float a = uShinAng; return vec3(sin(a), cos(a), 0.); }
 vec3 toLocal(vec3 p){ vec3 q = p - uShoePos; q.xy = rot(uShoeAng)*q.xy; return q; }
 vec3 toWorldDir(vec3 d){ d.xy = rot(-uShoeAng)*d.xy; return d; }
-vec3 ankleW(){ vec3 a = vec3(-0.52,0.93,0.0); a.xy = rot(-uShoeAng)*a.xy; return a + uShoePos; }
+vec3 ankleW(){ vec3 a = vec3(-0.52,1.00,0.0); a.xy = rot(-uShoeAng)*a.xy; return a + uShoePos; }
 
 float sdLeg(vec3 p, out float sockMask){
   vec3 a = ankleW() + vec3(0.,-0.10,0.);
@@ -154,9 +155,30 @@ float mapE(vec3 p){
     if (m < d){ d = m; gMat = 1.; gV = v; }
     float o = sdOutsole(q);
     if (o < d){ d = o; gMat = 2.; }
+    // sculpted heel clip in the same pearl foam family
+    float hcE = sdEll3(q-vec3(-0.86, 0.77, 0.0), vec3(0.535,0.505,0.38));
+    float clip = abs(hcE) - 0.016;
+    float topLine = ybot(q.x)+thick(q.x) + 0.20 + 0.10*smoothstep(-0.95,-1.3,q.x) - 0.24*smoothstep(-1.0,-0.62,q.x);
+    clip = smax(clip, q.y - topLine, 0.03);
+    clip = smax(clip, q.x + 0.62 + 0.25*(q.y-0.5), 0.04);
+    clip = smax(clip, -(q.y - 0.3), 0.02);
+    if (clip < d){ d = clip; gMat = 1.; gV = 1.1; }
     float u = sdUpper(q);
     u = smax(u, -m + 0.008, 0.02);
     if (u < d){ d = u; gMat = 3.; }
+    if (q.y > 0.75 && q.x > -0.25 && q.x < 0.75){
+      float la = 1e9;
+      for(int i=0;i<5;i++){
+        float x = -0.10 + float(i)*0.13;
+        float ty = max(0.59+0.33*sqrt(max(1.-pow((x-0.33)/0.74,2.),0.)), 0.79+0.40*sqrt(max(1.-pow((x+0.3)/0.62,2.),0.))) + 0.02;
+        vec3 a = vec3(x-0.03, ty-0.085, -0.21), b = vec3(x+0.02, ty+0.012, 0.0), c = vec3(x-0.03, ty-0.085, 0.21);
+        vec3 pa = q-a, ba = b-a; float h = clamp(dot(pa,ba)/dot(ba,ba),0.,1.);
+        la = min(la, length(pa-ba*h) - 0.021);
+        pa = q-b; ba = c-b; h = clamp(dot(pa,ba)/dot(ba,ba),0.,1.);
+        la = min(la, length(pa-ba*h) - 0.021);
+      }
+      if (la < d){ d = la; gMat = 6.; }
+    }
   } else d = bnd*0.7;
   float sm;
   float l = sdLeg(p, sm);
@@ -332,6 +354,8 @@ vec3 shadeE(vec3 p, vec3 rd, float mat, float vv){
     vec3 tb = toWorldDir(vec3(-bx, -by, 0.)*0.20/e*0.02);
     n = normalize(n + tb);
     rough = 0.7; spec = 0.02; sheen = 1.0; sss = 0.4;
+  } else if (mat == 6.){    // laces: cream braided cord
+    alb = vec3(0.70,0.66,0.60)*(0.85+0.15*sin(q.x*300.+q.z*300.)); rough = 0.6; sheen = 0.5; sss = 0.5;
   } else if (mat == 4.){    // sock (charcoal knit)
     alb = vec3(0.035,0.036,0.04)*(0.8+0.4*hash21(floor(vec2(p.y*90., atan(p.z,p.x)*40.))));
     rough = 0.8; sheen = 0.8;
@@ -364,7 +388,7 @@ vec3 shadeE(vec3 p, vec3 rd, float mat, float vv){
 // returns t and fills normal, alpha
 float dropHit(vec3 ro, vec3 rd, out vec3 nrm, out float alpha, out float rad){
   float best = 1e9; alpha = 0.;
-  for(int i=0;i<256;i++){
+  for(int i=0;i<420;i++){
     if (i >= uNDrops) break;
     vec4 A = texelFetch(uDrops, ivec2(i,0), 0);
     vec4 B = texelFetch(uDrops, ivec2(i,1), 0);
@@ -462,134 +486,135 @@ vec4 exterior(vec3 ro, vec3 rd){
 // =====================================================================
 //                              INTERIOR
 // =====================================================================
-// closed/open-cell membrane foam: curved walls where the two strongest bubbles balance
-// (|p-ci|-ri = |p-cj|-rj is a hyperboloid -> gently domed walls), thick glowing Plateau
-// borders where three cells meet, some windows punched open, and big halls carved out.
+// Open-cell foam: the void is a union of bubbles on three scales (great halls, cells, a nave
+// along the route). The foam itself is a waxy translucent solid: thin domes glow from within
+// (inverted-AO thickness), thick struts stay dark. The impact wave travels through it.
 vec3 gWaveDir = vec3(0.,-1.,0.);
-float gEdge, gHole;
-vec3 gCellId;
-const float CELL = 2.3;
+float ballsVoid(vec3 p, float cell, float rmin, float rmax, float seed, float k){
+  vec3 g = p/cell;
+  vec3 ip = floor(g), f = g-ip;
+  vec3 o0 = step(0.5, f) - 1.0;
+  float d = -1e9;
+  for(int k3=0;k3<8;k3++){
+    vec3 o = o0 + vec3(float(k3&1), float((k3>>1)&1), float((k3>>2)&1));
+    vec3 h = hash33(ip+o+seed);
+    vec3 c = o + 0.5 + (h-0.5)*0.45;
+    float r = mix(rmin, rmax, h.y);
+    d = smax(d, r - length(f-c), k);
+  }
+  return d*cell;
+}
 vec3 warpI(vec3 p){
   float x = dot(p, gWaveDir) - uWaveS;
   float env = exp(-x*x*0.10);
   vec3 q = p;
-  q.y += uWaveA*0.75*env*clamp(x,-1.6,1.6)*0.55;        // cells squash toward the front
-  q.xz *= 1.0 - uWaveA*0.05*env;                         // and spread sideways
+  q.y += uWaveA*0.8*env*clamp(x,-1.6,1.6)*0.5;          // cells squash toward the front
+  q.xz *= 1.0 - uWaveA*0.05*env;                        // and spread sideways
   float x2 = p.y - uRebound;
   float e2 = exp(-x2*x2*0.15);
-  q.y -= 0.35*e2*clamp(x2,-1.5,1.5)*step(-90.,uRebound);
+  q.y -= 0.4*e2*clamp(x2,-1.5,1.5)*step(-90.,uRebound);
   return q;
 }
-float carveI(vec3 q){
-  // the nave along the route + scattered great halls (positive = carved open)
-  float nave = 2.2 + 0.5*sin(q.x*0.31) - length(vec2((q.y - 0.9)*0.62, q.z + 1.2*sin(q.x*0.21)));
-  vec3 g = q/16.; vec3 ip = floor(g); vec3 f = g-ip;
-  vec3 h = hash33(ip+5.);
-  float hall = (0.30 + 0.10*h.x) - length((f - 0.5 - (h-0.5)*0.3)*vec3(1.,0.8,1.));
-  return max(nave, hall*16.);
-}
 float mapI(vec3 p){
-  vec3 q = warpI(p);
-  vec3 g = q/CELL;
-  vec3 ip = floor(g), f = g-ip;
-  float v1=-1e9, v2=-1e9, v3=-1e9; vec3 id1=vec3(0.), id2=vec3(0.);
-  for(int k=0;k<27;k++){
-    vec3 o = vec3(float(k%3)-1., float((k/3)%3)-1., float(k/9)-1.);
-    vec3 h = hash33(ip+o);
-    vec3 c = o + 0.5 + (h-0.5)*0.55;
-    float r = 0.25*h.z;                                   // radius spread -> curved walls
-    float v = r - length(f-c);
-    if (v > v1){ v3=v2; v2=v1; id2=id1; v1=v; id1=ip+o; }
-    else if (v > v2){ v3=v2; v2=v; id2=ip+o; }
-    else if (v > v3) v3 = v;
+  vec3 qw = warpI(p);
+  const float SC = 1.9;
+  vec3 q = qw/SC;
+  float halls = ballsVoid(q*vec3(1.,1.25,1.), 9.0, 0.18, 0.40, 11.0, 0.12);
+  float cells = ballsVoid(q, 1.7, 0.56, 0.66, 3.0, 0.10);
+  float nave = 1.15 + 0.3*sin(qw.x*0.31) - length(vec2((qw.y - 1.0)*0.7, qw.z + 1.2*sin(qw.x*0.21)));
+  float vd = smax(max(halls, cells), nave*0.8/SC, 0.12);
+  // fine bubbles pitting the surfaces (only near the walls)
+  if (vd < 0.30){
+    float fine = ballsVoid(q, 0.38, 0.40, 0.56, 7.0, 0.04);
+    vd = max(vd, fine - 0.06);
   }
-  float e = (v2 - v3);                                    // small near cell edges
-  gEdge = exp(-e*9.);
-  float w = 0.004 + 0.055*exp(-e*7.);                     // film + Plateau border
-  float dWall = (v1 - v2)*0.5 - w;
-  // punch windows in about half the walls
-  float pair = hash21(id1.xy*7.1 + id1.z*3.3 + id2.xy*5.7 + id2.z*1.9);
-  float hole = pair > 0.45 ? 0.16 + 0.10*pair : 9.;
-  gHole = pair > 0.45 ? 1. : 0.;
-  dWall = max(dWall, e*0.5 - hole);
-  gCellId = id1;
-  float d = dWall*CELL;
-  d = max(d, carveI(q)*0.7);
-  return d;
+  return vd*SC;
 }
 vec3 normI(vec3 p){ vec2 e = vec2(0.004,0.);
   return normalize(vec3(mapI(p+e.xyy)-mapI(p-e.xyy), mapI(p+e.yxy)-mapI(p-e.yxy), mapI(p+e.yyx)-mapI(p-e.yyx))); }
 
 vec3 waveCol(float x){
-  float front = exp(-x*x*2.2);
-  float behind = x < 0. ? exp(x*0.25) : 0.;
-  float rip = behind*pow(0.5+0.5*cos(x*2.6),3.);
-  return vec3(1.0,0.80,0.52)*front*2.2 + vec3(1.0,0.42,0.22)*rip*0.9;
+  float front = exp(-x*x*2.0);
+  float behind = x < 0. ? exp(x*0.22) : 0.;
+  float rip = behind*pow(0.5+0.5*cos(x*2.4),4.);
+  return vec3(1.0,0.82,0.55)*front*2.4 + vec3(1.0,0.45,0.22)*rip*1.0;
 }
 vec3 fogColI(vec3 rd){
-  return mix(vec3(0.003,0.008,0.020), vec3(0.010,0.028,0.060), smoothstep(-0.6,0.9,rd.y));
+  return mix(vec3(0.004,0.010,0.024), vec3(0.012,0.030,0.062), smoothstep(-0.6,0.9,rd.y));
+}
+vec3 energyAt(vec3 p){
+  float wx = dot(p, gWaveDir) - uWaveS;
+  vec3 e = waveCol(wx)*uWaveA;
+  float wx2 = p.y - uRebound;
+  float on = step(-90.,uRebound);
+  e += (vec3(1.0,0.80,0.55)*exp(-wx2*wx2*2.2)*0.85 + vec3(1.0,0.5,0.28)*(wx2<0.? exp(wx2*0.35)*pow(0.5+0.5*cos(wx2*2.0),3.):0.)*0.35)*on;
+  return e;
 }
 
 vec4 interior(vec3 ro, vec3 rd){
-  vec3 acc = vec3(0.); float T = 1.0;
-  float t = 0.03, firstT = -1., prevT = 0.;
-  const float dens = 0.11;
-  for(int layer=0; layer<6; layer++){
-    float hit = -1.;
-    for(int i=0;i<64;i++){
-      float d = mapI(ro+rd*t);
-      if (d < 0.0015 + 0.001*t){ hit = t; break; }
-      t += d*0.9;
-      if (t > 40.) break;
-    }
-    float segEnd = hit > 0. ? hit : 40.;
-    // haze along the segment (warmed where the wave is)
-    float seg = segEnd - prevT;
-    float fa = 1. - exp(-seg*dens);
-    vec3 pm = ro + rd*(prevT+segEnd)*0.5;
-    float wxm = dot(pm, gWaveDir) - uWaveS;
-    vec3 fc = fogColI(rd) + vec3(1.0,0.55,0.30)*0.10*uWaveA*exp(-abs(wxm)*0.35);
-    acc += T*fa*fc; T *= 1.-fa;
-    if (hit < 0.) break;
-    if (firstT < 0.) firstT = hit;
-    vec3 p = ro+rd*hit;
-    float edge = gEdge, holeW = gHole; vec3 cid = gCellId;
-    vec3 n = normI(p);
-    float cs = abs(dot(n,rd));
-    float fr = 0.03 + 0.97*pow(1.-cs,4.);
-    // energy
-    float wx = dot(p, gWaveDir) - uWaveS;
-    vec3 wc = waveCol(wx)*uWaveA;
-    float wx2 = p.y - uRebound;
-    vec3 rc = vec3(1.0,0.88,0.66)*exp(-wx2*wx2*1.5)*2.6*step(-90.,uRebound)
-            + vec3(1.0,0.45,0.25)*(wx2<0.? exp(wx2*0.4):0.)*0.35*step(-90.,uRebound);
-    // thin-film interference
-    float film = 1.2*cs + 1.4*noise3(p*0.45 + cid*0.37);
-    vec3 irid = 0.55 + 0.45*cos(6.2831*(film + vec3(0.0,0.33,0.67)));
-    // soft internal light: each cell glows faintly in its own tint
-    float hc = hash21(cid.xy + cid.z*7.7);
-    vec3 cellTint = mix(vec3(0.10,0.35,0.70), vec3(0.35,0.55,0.85), hc);
-    vec3 base = cellTint*(0.015 + 0.16*edge*edge);
-    vec3 energy = (wc + rc)*(0.25 + 1.4*edge);
-    vec3 sky = mix(vec3(0.05,0.12,0.25), vec3(0.15,0.30,0.55), 0.5+0.5*reflect(rd,n).y);
-    vec3 c = base + energy + fr*irid*sky*0.9 + fr*energy*0.6;
-    float a = clamp(0.03 + 0.75*fr + 0.5*edge*edge, 0., 0.93);
-    acc += T*a*c; T *= 1.-a;
-    t = hit + 0.02;
-    prevT = hit;
-    if (T < 0.03) break;
+  float t = 0.03, hit = -1.;
+  for(int i=0;i<110;i++){
+    float d = mapI(ro+rd*t);
+    if (d < 0.0012*t + 0.001){ hit = t; break; }
+    t += d*0.85;
+    if (t > 42.) break;
   }
-  acc += T*fogColI(rd)*0.6;
-  float depth = firstT > 0. ? firstT : 40.;
-  // volumetric glow of the wave sheet, analytic gaussian slab integral to the first wall
+  vec3 col;
+  float depth = hit > 0. ? hit : 42.;
+  vec3 fog = fogColI(rd);
+  if (hit > 0.){
+    vec3 p = ro + rd*hit;
+    vec3 n = normI(p);
+    float cs = max(dot(n,-rd),0.);
+    float fr = 0.03 + 0.97*pow(1.-cs,5.);
+    // thickness / translucency probe
+    float tr = 0.;
+    for(int k=0;k<4;k++){
+      float h = 0.10*pow(2.0, float(k));
+      tr += smoothstep(-h*0.75, 0.0, mapI(p - n*h));
+    }
+    tr *= 0.25;
+    // occlusion
+    float ao = 0.;
+    for(int k=1;k<=3;k++){ float h = 0.12*float(k); ao += clamp(mapI(p + n*h)/h, 0., 1.); }
+    ao /= 3.;
+    vec3 E = energyAt(p);
+    // light inside the foam: cool resting glow + the travelling energy, seen through thin domes
+    float cellv = noise3(p*0.5);
+    vec3 rest = mix(vec3(0.05,0.20,0.42), vec3(0.16,0.40,0.62), cellv)*0.20;
+    vec3 inner = rest + E*0.9;
+    vec3 glow = inner*(0.04 + 2.4*tr*tr);
+    // surface: waxy pearl, lit by the wave from above and by a cool ambient
+    vec3 alb = vec3(0.60,0.66,0.74);
+    vec3 Lw = -gWaveDir;
+    float dif = max(dot(n, Lw)*0.6+0.4, 0.);
+    float xw = dot(p,gWaveDir)-uWaveS;
+    vec3 lightW = vec3(1.0,0.72,0.45)*uWaveA*exp(-max(xw,0.)*0.20)*exp(min(xw,0.)*0.30)*0.22
+                + vec3(1.0,0.80,0.58)*exp(-pow(p.y-uRebound,2.)*0.3)*step(-90.,uRebound)*0.15;
+    vec3 surf = alb*(lightW*dif + vec3(0.010,0.025,0.050)*(0.5+0.5*n.y))*ao;
+    // thin-film sheen on the bubble skins
+    float film = 1.4*cs + 1.2*noise3(p*0.6);
+    vec3 irid = 0.55 + 0.45*cos(6.2831*(film + vec3(0.0,0.33,0.67)));
+    vec3 sheen = fr*irid*(vec3(0.06,0.13,0.26) + E*0.35);
+    col = glow + surf + sheen;
+    float fa = 1. - exp(-hit*0.13);
+    vec3 fc = fog + vec3(1.0,0.55,0.30)*0.06*uWaveA*exp(-abs(dot(ro+rd*hit*0.5,gWaveDir)-uWaveS)*0.4);
+    col = mix(col, fc, fa);
+  } else col = fog;
+  // volumetric sheet of the wave in the haze (analytic gaussian slab integral)
   {
     float dd = dot(rd, gWaveDir);
     float x0 = dot(ro, gWaveDir) - uWaveS;
-    float s = 0.9, sq = sqrt(s);
-    float tEnd = min(depth*1.5, 30.);
-    float a0 = x0*sq, a1 = (x0+dd*tEnd)*sq;
-    float I = abs(dd) > 1e-3 ? (tanh(1.202*a1) - tanh(1.202*a0))/dd*0.886/sq : tEnd*exp(-x0*x0*s);
-    acc += vec3(1.0,0.66,0.38)*abs(I)*0.035*uWaveA;
+    float s = 0.5, sq = sqrt(s);
+    float a0 = x0*sq, a1 = (x0+dd*depth)*sq;
+    float I = abs(dd) > 1e-3 ? (tanh(1.202*a1) - tanh(1.202*a0))/dd*0.886/sq : depth*exp(-x0*x0*s);
+    col += vec3(1.0,0.66,0.38)*abs(I)*0.010*uWaveA;
+    if (uRebound > -90.){
+      float x1 = ro.y - uRebound; float d2 = rd.y;
+      float b0 = x1*sq, b1 = (x1 + d2*depth)*sq;
+      float I2 = abs(d2) > 1e-3 ? (tanh(1.202*b1) - tanh(1.202*b0))/d2*0.886/sq : depth*exp(-x1*x1*s);
+      col += vec3(1.0,0.80,0.55)*abs(I2)*0.006;
+    }
   }
   // motes: suspended specks for scale & parallax
   for(int k=0;k<16;k++){
@@ -605,11 +630,10 @@ vec4 interior(vec3 ro, vec3 rd){
     float coc = abs(1. - uFocusI/tz)*0.010 + sz;
     float m = smoothstep(coc, coc*0.3, dist) * step(0.70, h.z) * min((sz*sz)/(coc*coc)*1.5, 1.);
     float wl = exp(-abs(dot(mp,gWaveDir)-uWaveS)*0.6)*uWaveA;
-    acc += m*mix(vec3(0.45,0.75,1.0), vec3(1.0,0.75,0.45), wl)*(0.7+2.5*wl)*exp(-tz*0.06);
+    col += m*mix(vec3(0.45,0.75,1.0), vec3(1.0,0.75,0.45), wl)*(0.7+2.5*wl)*exp(-tz*0.06);
   }
-  return vec4(acc, depth);
+  return vec4(col, depth);
 }
-
 // =====================================================================
 mat3 camMat(vec3 ro, vec3 ta, float roll){
   vec3 f = normalize(ta-ro);
@@ -622,8 +646,9 @@ void main(){
   vec2 fc = gl_FragCoord.xy + uJit;
   vec2 uv = (2.*fc - uRes)/uRes.y;     // y in [-1,1]
   vec3 col = vec3(0.); float coc = 0.;
-  float irisD = length(uv) - uIris;     // <0 inside the pore
-  float useI = uMode > 0.75 ? 1. : (uMode < 0.25 ? 0. : smoothstep(0.02, -0.02, irisD));
+  float ang = atan(uv.y, uv.x);
+  float irisD = length(uv) - uIris*(1. + 0.10*sin(ang*5.+1.3) + 0.06*sin(ang*9.-0.4) + 0.05*sin(ang*3.+uT*4.));
+  float useI = uMode > 0.75 ? 1. : (uMode < 0.25 ? 0. : smoothstep(0.10, -0.10, irisD));
   vec4 E = vec4(0.), I = vec4(0.);
   if (useI < 1.){
     float fl = 1./tan(radians(uFov)*0.5);
@@ -646,8 +671,8 @@ void main(){
   coc = mix(cocE, cocI, useI);
   // glowing rim of the pore
   if (uMode > 0.25 && uMode < 0.75){
-    float rimg = exp(-abs(irisD)*18.)*smoothstep(0.0,0.08,uIris);
-    col += vec3(1.0,0.78,0.55)*rimg*0.9;
+    float rimg = exp(-abs(irisD)*9.)*smoothstep(0.0,0.08,uIris)*smoothstep(1.6,0.8,uIris);
+    col += vec3(1.0,0.74,0.50)*rimg*0.35;
   }
   col += uFlash*vec3(1.0,0.85,0.7);
   fragColor = vec4(col, clamp(coc, -30., 30.))*uInvSpp;

@@ -15,7 +15,7 @@ const easeOut = (u, p) => 1 - Math.pow(1 - clamp(u, 0, 1), p);
 
 // --- ports of shader shape functions (shoe-local) ---
 function ybot(x) { const toe = sstep(0.30, 1.48, x); const hl = sstep(-0.85, -1.42, x); return 0.035 + 0.30 * toe * toe + 0.11 * hl * hl; }
-function thick(x) { let th = lerp(0.225, 0.37, sstep(0.55, -0.85, x)); th *= lerp(1, 0.62, sstep(0.95, 1.48, x)); return th; }
+function thick(x) { let th = lerp(0.29, 0.45, sstep(0.55, -0.85, x)); th *= lerp(1, 0.62, sstep(0.95, 1.48, x)); return th; }
 function sdEll2(px, pz, rx, rz) { const k0 = Math.hypot(px / rx, pz / rz), k1 = Math.hypot(px / (rx * rx), pz / (rz * rz)); return k0 * (k0 - 1) / k1; }
 function smin(a, b, k) { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; }
 function outline(x, z) { return smin(sdEll2(x + 0.80, z, 0.58, 0.385), sdEll2(x - 0.62, z + 0.035, 0.86, 0.485), 0.30); }
@@ -83,34 +83,34 @@ function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>>
 const G = 2.6;
 function makeDrops() {
   const R = rng(7), D = [];
-  const radius = () => 0.006 + 0.028 * Math.pow(R(), 2.6);
+  const radius = () => 0.007 + 0.036 * Math.pow(R(), 2.4);
   // splash 1: heel/midfoot contact, sheet thrown outward as the sole rolls down
   const P0 = pose(T_CONTACT + 0.25);
-  for (let i = 0; i < 120; i++) {
+  for (let i = 0; i < 190; i++) {
     const side = R() < 0.62 ? 1 : -1;
     const x = lerp(-1.35, 0.4, Math.pow(R(), 0.9));
     let z = 0; { let lo = 0, hi = 0.8; for (let k = 0; k < 30; k++) { const m = (lo + hi) / 2; if (outline(x, side * m) > 0) hi = m; else lo = m; } z = side * lo; }
     const t0 = T_CONTACT + 0.02 + 0.30 * sstep(-1.35, 0.4, x) + 0.06 * R();
     const p = l2w([x, 0.0, z + side * 0.02], P0); p[1] = 0.004;
-    const out = 0.35 + 1.2 * R();
-    const up = 0.5 + 1.3 * Math.pow(R(), 0.7);
+    const out = 0.45 + 1.7 * Math.pow(R(), 0.8);
+    const up = 0.6 + 1.7 * Math.pow(R(), 0.7);
     let v = [(R() - 0.5) * 0.8 - 0.25 * (x < -1.2 ? 1 : 0), up, side * out];
     D.push({ t0, p, v, r: radius() });
   }
   // a few heavy drops flung toward the lens (foreground bokeh)
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < 14; i++) {
     const p = l2w([lerp(-1.1, 0.1, R()), 0.0, 0.45], P0); p[1] = 0.01;
     D.push({ t0: T_CONTACT + 0.05 + 0.25 * R(), p, v: [(R() - 0.5) * 0.6, 0.9 + 0.8 * R(), 1.4 + 1.2 * R()], r: 0.02 + 0.025 * R() });
   }
   // splash 2: toe-off burst (forefoot) + flung back off the sole
   const P1 = pose(T_TOEOFF - 0.12);
-  for (let i = 0; i < 125; i++) {
+  for (let i = 0; i < 190; i++) {
     const side = R() < 0.6 ? 1 : -1;
     const x = lerp(0.1, 1.3, R());
     let lo = 0, hi = 0.8; for (let k = 0; k < 30; k++) { const m = (lo + hi) / 2; if (outline(x, side * m) > 0) hi = m; else lo = m; }
     const p = l2w([x, ybot(x) - 0.03, side * lo], P1); p[1] = Math.max(p[1], 0.005);
     const t0 = T_TOEOFF - 0.18 + 0.22 * R();
-    const sp = 0.9 + 1.6 * Math.pow(R(), 0.8);
+    const sp = 1.0 + 2.0 * Math.pow(R(), 0.8);
     const v = [-0.4 + 1.2 * (R() - 0.3), sp * (0.8 + 0.5 * R()), side * (0.3 + 1.1 * R())];
     D.push({ t0, p, v, r: radius() * 1.1 });
   }
@@ -133,7 +133,7 @@ function dropsAt(t) {
 }
 
 // ---------------- interior ----------------
-function iPath(s) { return [s, 0.5, -1.2 * Math.sin(0.21 * s)]; }
+function iPath(s) { return [s, 0.9, -1.2 * Math.sin(0.21 * s)]; }
 
 function frameParams(t) {
   const P = pose(t);
@@ -142,14 +142,14 @@ function frameParams(t) {
   const nrmW = [0, 0, 1];
   // exterior camera: low ground-level, 3/4 lateral, slow push
   const C0 = [1.05 - 0.10 * t, 0.16, 5.5 - 0.30 * Math.min(t, 0.6)];
-  const T0 = [-0.05, 0.78, 0.0];
-  let cam = C0, tgt = T0, fov = 44, focus = 0, ap = 22;
+  const T0 = [0.12, 0.85, 0.0];
+  let cam = C0, tgt = T0, fov = 47, focus = 0, ap = 22;
   const DIVE0 = 0.40, DIVE1 = 0.80, EXIT0 = 2.20, EXIT1 = 2.52;
   const close = add3(Dw, mul3(nrmW, 0.012));
   if (t > DIVE0 && t < EXIT0) {
     const u = easeIn((t - DIVE0) / (DIVE1 - DIVE0), 2.4);
     cam = lerp3(C0, close, u); tgt = lerp3(T0, Dw, Math.pow(easeOut((t - DIVE0) / (DIVE1 - DIVE0), 2), 0.8));
-    fov = lerp(44, 26, u);
+    fov = lerp(47, 26, u);
   }
   const Cend = [1.25, 0.22, 5.7];
   const Tend = [0.35, 1.05, 0.0];
@@ -181,13 +181,13 @@ function frameParams(t) {
   ic[1] += exitRise;
   const look = sstep(0.9, 1.5, t) * (1 - sstep(1.75, 2.15, t));
   const ahead = iPath(s + 3);
-  const it = [ahead[0], ahead[1] + 0.25 + 1.6 * look - 0.9 * sstep(1.75, 2.15, t) + exitRise * 0.9, ahead[2]];
+  const it = [ahead[0], ahead[1] + 0.15 + 1.0 * look - 0.9 * sstep(1.75, 2.15, t) + exitRise * 0.9, ahead[2]];
   const iroll = 0.10 * Math.sin(t * 1.3) - 0.06;
   const waveS = lerp(-14, 12, clamp((t - 0.75) / 1.25, 0, 1));
   const waveA = sstep(0.70, 1.00, t);
   const rebound = t > 1.85 ? lerp(-12, 16, clamp((t - 1.85) / 0.55, 0, 1)) : -100;
   let flash = 0;
-  flash += 0.35 * Math.exp(-Math.pow((t - 2.21) / 0.05, 2));
+  flash += 0.06 * Math.exp(-Math.pow((t - 2.21) / 0.05, 2));
   return {
     uT: t,
     uCamPos: cam, uCamTgt: tgt, uFov: fov,
