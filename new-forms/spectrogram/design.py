@@ -11,9 +11,9 @@ SR = 48000
 DUR = 3.0
 H = 1350            # display rows
 PPS = 450           # display px per second
-F_LO = 196.0        # G3 at the bottom edge
-NSEMI = 54          # 4.5 octaves tall -> top ~4.4 kHz
-PX_SEMI = H / NSEMI  # 25 px per semitone
+F_LO = 392.0        # G4 at the bottom edge
+NSEMI = 48          # 4 octaves tall -> top ~6.3 kHz
+PX_SEMI = H / NSEMI  # 28 px per semitone
 DT = 0.0005         # control-rate for trajectories
 
 PENT = [s for s in range(0, NSEMI + 1) if s % 12 in (0, 2, 4, 7, 9)]  # G major pentatonic
@@ -67,12 +67,12 @@ def build(seed=7):
     D = Design()
 
     # ======================= 1. BIRD (0.05 - 0.95 s) ==========================
-    tc, half = 0.50, 0.43
-    y_body, R = 470.0, 175.0
+    tc, half = 0.60, 0.53
+    y_body, R = 560.0, 165.0
     # leading-edge height profile of a gull wing vs distance from body (0..1)
     prof = PchipInterpolator([0, 0.08, 0.25, 0.42, 0.65, 0.85, 1.0],
                              [0, 0.20, 0.72, 1.00, 0.93, 0.72, 0.45])
-    thick = lambda a: 6 + 80 * (1 - a) ** 1.4 * smooth01(a / 0.06 + 0.5)
+    thick = lambda a: 6 + 92 * (1 - a) ** 1.4 * smooth01(a / 0.06 + 0.5)
     t = np.arange(tc - half, tc + half, DT)
     s = (t - tc) / half
     a = np.abs(s)
@@ -100,11 +100,9 @@ def build(seed=7):
     cy = y_body + 40
     D.partial(bt, cy - 34 * np.sqrt(np.clip(1 - u * u, 0, 1)), 0.12, fade=0.01)
     D.partial(bt, cy + 30 * np.sqrt(np.clip(1 - u * u, 0, 1)), 0.10, fade=0.01)
-    D.bands.append(dict(t=bt, ytop=cy - 30 * np.sqrt(np.clip(1 - u * u, 0, 1)),
-                        ybot=cy + 26 * np.sqrt(np.clip(1 - u * u, 0, 1)), a=np.full_like(bt, 0.06)))
 
     # ===================== 2. SKYLINE + SUN (1.05 - 2.95 s) ====================
-    T0, STEP = 1.06, 0.1175
+    T0, STEP = 1.20, 0.1088
     st = lambda k: T0 + k * STEP
     # (start step, end step, roof semitone)
     blds = [(0.0, 1.5, 16), (1.5, 3.0, 26), (3.0, 4.5, 12), (5.0, 6.5, 19), (6.5, 7.5, 9),
@@ -115,20 +113,27 @@ def build(seed=7):
         yr = semi2y(roof)
         rects.append((t0, t1, yr))
         # vertical walls = broadband bursts from street level to the roof
-        D.bursts.append(dict(t=t0, ytop=yr, ybot=H + 40, amp=1.0))
-        D.bursts.append(dict(t=t1, ytop=yr, ybot=H + 40, amp=0.8))
+        D.bursts.append(dict(t=t0, ytop=yr, ybot=H + 320, amp=1.0))
+        D.bursts.append(dict(t=t1, ytop=yr, ybot=H + 320, amp=0.85))
         # roofline: a held pentatonic tone
         D.tone(t0, t1, roof, 0.055, att=0.01, rel=0.02)
         # windows: short pentatonic tones on a grid inside the building
-        rows = [p for p in PENT if 7 <= p <= roof - 3]
+        rows = [p for p in PENT[1::2] if 3 <= p <= roof - 3]
         ncol = max(1, int(round((k1 - k0) * 1.4)))
         for c in range(ncol):
             wt0 = st(k0 + (c + 0.2) * (k1 - k0) / ncol)
             wt1 = st(k0 + (c + 0.8) * (k1 - k0) / ncol)
             for r in rows:
                 if rng.random() < 0.55:
-                    amp = 0.05 * (0.6 + 0.4 * rng.random()) / np.sqrt(len(rows) / 4)
-                    D.tone(wt0, wt1, r, amp, att=0.006, rel=0.025, decay=4.0)
+                    amp = 0.085 * (0.6 + 0.4 * rng.random()) / np.sqrt(len(rows) / 4)
+                    D.tone(wt0, wt1, r, amp, att=0.014, rel=0.03, decay=3.0)
+    # buildings that share a wall: keep only the taller wall (two sweeps at once would beat)
+    keep = {}
+    for b in D.bursts:
+        k = round(b["t"], 4)
+        if k not in keep or b["ytop"] < keep[k]["ytop"]:
+            keep[k] = b
+    D.bursts = list(keep.values())
     # antenna on the tallest tower
     tt = st(11.0)
     D.bursts.append(dict(t=tt, ytop=semi2y(34), ybot=semi2y(28), amp=0.7))
@@ -161,7 +166,22 @@ def build(seed=7):
     tt_ = np.arange(sc_t - 26 / PPS, sc_t + 26 / PPS, DT)
     u = (tt_ - sc_t) / (26 / PPS)
     hh = 26 * np.sqrt(np.clip(1 - u * u, 0, 1))
-    D.bands.append(dict(t=tt_, ytop=sc_y - hh, ybot=sc_y + hh, a=np.full_like(tt_, 0.08)))
+    D.partial(tt_, sc_y - hh, 0.08, fade=0.006); D.partial(tt_, sc_y + hh, 0.08, fade=0.006)
+    D.tone(sc_t - 10 / PPS, sc_t + 10 / PPS, 25, 0.09, att=0.006, rel=0.012)
+    # stars: tiny high glints (quiet) scattered over the sky
+    for k in range(16):
+        ts_ = rng.uniform(0.05, 2.9)
+        sm = rng.choice([p for p in PENT if 36 <= p <= 46])
+        yy_ = semi2y(sm)
+        if 0.02 < ts_ < 1.2 and yy_ > 330:
+            continue
+        D.tone(ts_, ts_ + 0.014, sm, 0.02 * rng.uniform(0.5, 1), att=0.005, rel=0.02)
+    # below-picture warmth: a soft pad under the visible range (98-196 Hz, off the bottom edge)
+    for (t0, t1, notes) in [(0.0, 1.17, (-24, -17)), (1.15, 2.07, (-27, -20)), (2.05, 3.0, (-24, -17, -12))]:
+        for nsm in notes:
+            tt_ = np.arange(t0, t1, DT)
+            env = smooth01((tt_ - t0) / 0.06) * smooth01((t1 - tt_) / 0.06)
+            D.partial_raw(tt_, np.full_like(tt_, semi2y(nsm)), 0.05 * env)
     # rays
     for ang in np.radians(np.arange(12, 169, 13)):
         r0, r1 = 232, 292
@@ -169,7 +189,7 @@ def build(seed=7):
         y0, y1 = sc_y - r0 * np.sin(ang), sc_y - r1 * np.sin(ang)
         if abs(x1 - x0) < 14:   # near-vertical ray -> a band-limited burst
             if not occluded(np.array(sc_t + x0 / PPS), np.array(y0)):
-                D.bursts.append(dict(t=sc_t + 0.5 * (x0 + x1) / PPS, ytop=min(y0, y1), ybot=max(y0, y1), amp=0.45))
+                D.bursts.append(dict(t=sc_t + 0.5 * (x0 + x1) / PPS, ytop=min(y0, y1), ybot=max(y0, y1), amp=1.0))
             continue
         n = max(int(abs(x1 - x0) / PPS / DT), 3)
         tt_ = sc_t + np.linspace(x0, x1, n) / PPS

@@ -69,7 +69,7 @@ def backdrop(h, w):
     base = np.array([0.0012, 0.0014, 0.0060]) * (1 - 0.5 * yy[..., None]) + np.array([0.0030, 0.0010, 0.0060]) * yy[..., None]
     img = np.broadcast_to(base, (h, w, 3)).copy()
     # faint octave guides (G), like an instrument's graticule
-    for s in range(12, 54, 12):
+    for s in range(12, 48, 12):
         y = int(round(Dz.semi2y(s)))
         img[y - 1:y + 1] += np.array([0.010, 0.012, 0.030])
     return img
@@ -89,21 +89,14 @@ def synth(D, seed=3):
         f = y2f(np.interp(ts, t, y))
         ph = 2 * np.pi * np.cumsum(f) / SR + rng.uniform(0, 2 * np.pi)
         out[n] += np.interp(ts, t, a) * np.sin(ph)
-    # broadband bursts: zero-phase pulses with a 1/f spectrum, band-limited to the wall height
-    L = 8192
-    fr = np.fft.rfftfreq(L, 1 / SR); fr[0] = 1
+    # broadband bursts = walls: one very fast downward pitch sweep per wall (a kick-drum
+    # gesture).  It dwells on each semitone for a time proportional to the analysis cell, so
+    # the drawn line is straight, evenly bright and leans < 1 px per 100 px of height.
     for b in D.bursts:
-        ftop, fbot = y2f(b["ytop"]), y2f(b["ybot"])
-        st_hi = 12 * np.log2(fr / ftop); st_lo = 12 * np.log2(fr / fbot)
-        mag = 0.5 * erfc(st_hi / (0.9 * np.sqrt(2))) * 0.5 * erfc(-st_lo / (0.9 * np.sqrt(2)))
-        mag *= 1.0 / np.maximum(fr, 150)
-        ir = np.fft.irfft(mag)
-        ir = np.roll(ir, L // 2) * np.hanning(L) ** 0.5
-        ir *= b["amp"] * 0.20 / np.abs(ir).max() * min(1.0, (ftop / 900) ** 0.35)
-        c = int(b["t"] * SR)
-        i0 = c - L // 2
-        s0, s1 = max(i0, 0), min(i0 + L, len(out))
-        out[s0:s1] += ir[s0 - i0:s1 - i0]
+        out_w, hold = wall(b)
+        c = int((b["t"] - hold) * SR)
+        s0 = max(c, 0); s1 = min(c + len(out_w), len(out))
+        out[s0:s1] += out_w[: s1 - s0]
     # noise-filled regions via STFT masking
     if D.bands:
         nper, hop = 2048, 128
@@ -122,6 +115,47 @@ def synth(D, seed=3):
         nz = nz[: len(out)]
         out[: len(nz)] += nz * 2.2
     return out[: NS + SR // 10]
+
+
+WALL_C = 0.06
+
+
+def wall(b):
+    s_top = 12 * np.log2(y2f(b["ytop"]) / F_LO)
+    s_bot = 12 * np.log2(y2f(b["ybot"]) / F_LO)
+    ss = np.linspace(s_top + 0.3, s_bot, 4000)                 # descending semitones
+    f = F_LO * 2 ** (ss / 12)
+    sig_t = 1 / (2 * np.pi * f * (2 ** (gabor_q(np.maximum(f, F_LO)) / 12) - 1))
+    dwell = WALL_C * sig_t * (1 + 9 * np.exp(-(s_top + 0.3 - ss) / 3.0))   # ease in at the roof
+    dwell = np.where(ss < 0, np.maximum(dwell, 0.0035), dwell)    # off-screen: a slower kick tail
+    tt = np.r_[0, np.cumsum(dwell[:-1] * np.abs(np.diff(ss)))]
+    # hold on the roof note while fading in (an onset faster than the analysis cell would
+    # splash energy above the roof), then dive
+    f_top = F_LO * 2 ** (ss[0] / 12)
+    hold = 2.2 / (2 * np.pi * f_top * (2 ** (gabor_q(f_top) / 12) - 1))
+    ss = np.r_[ss[0], ss]; f = np.r_[f[0], f]; tt = np.r_[0, tt + hold]
+    n = np.arange(int(tt[-1] * SR) + 1)
+    fi = np.interp(n / SR, tt, f)
+    si = np.interp(n / SR, tt, ss)
+    ph = 2 * np.pi * np.cumsum(fi) / SR
+    env = smooth01_(n / SR / hold) * smooth01_((s_top + 0.3 - si) / 0.6 + 0.5)
+    env *= np.where(si < 0, np.exp(si / 7.0) * 0.8 + 0.2 * 0, 1.0)
+    env *= smooth01_((n[-1] - n) / (0.004 * SR))
+    return b["amp"] * WALL_A * env * np.sin(ph), hold
+
+
+WALL_A = 0.38
+
+
+def smooth01_(x):
+    x = np.clip(x, 0, 1)
+    return x * x * (3 - 2 * x)
+
+
+def gabor_q(fc):
+    """analysis bandwidth (semitones, Gaussian sigma) for a row at fc: a balanced Gabor cell,
+    equal blur in display x and y"""
+    return np.sqrt(PPS / (PX_SEMI * 2 * np.pi * (2 ** (1 / 12) - 1) * fc))
 
 
 def smooth_in(y, ytop, ybot, w):
@@ -158,7 +192,7 @@ def analyse(x):
     rows = np.arange(H) + 0.5
     for i, y in enumerate(rows):
         fc = float(y2f(y))
-        q = np.sqrt(PPS / (PX_SEMI * 2 * np.pi * (2 ** (1 / 12) - 1) * fc))   # balanced Gabor cell: equal blur in x and y (px)
+        q = gabor_q(fc)
         sf = fc * (2 ** (q / 12) - 1)
         k0, k1 = int((fc - 6 * sf) / df), int((fc + 6 * sf) / df) + 1
         k = np.arange(max(k0, 1), k1)
@@ -185,8 +219,9 @@ def target_canvas(D):
         xs = p["t"] * PPS; ys = p["y"]
         tt = np.arange(p["t"][0], p["t"][-1], 0.25 / PPS)
         xs = tt * PPS; ys = np.interp(tt, p["t"], p["y"]); aa = np.interp(tt, p["t"], p["a"])
-        xi = np.clip(np.round(xs).astype(int), 0, W - 1); yi = np.clip(np.round(ys).astype(int), 0, H - 1)
-        np.maximum.at(A, (yi, xi), aa.astype(np.float32))
+        xi = np.round(xs).astype(int); yi = np.round(ys).astype(int)
+        ok = (xi >= 0) & (xi < W) & (yi >= 0) & (yi < H)
+        np.maximum.at(A, (yi[ok], xi[ok]), aa[ok].astype(np.float32))
     A = gaussian_filter(A, (3.0, 1.0)) * np.sqrt(2 * np.pi) * 3.0
     B = np.zeros_like(A)
     for b in D.bursts:
@@ -222,17 +257,13 @@ if __name__ == "__main__":
         Image.fromarray(render_full(A, 20 * np.log10(0.16))).save(os.path.join(HERE, "target.png"))
         print("partials", len(D.partials), "bursts", len(D.bursts), "bands", len(D.bands))
     if stage == "synth":
-        x = synth(D)
+        x = synth(D)[:NS]
+        x[-720:] *= np.linspace(1, 0, 720) ** 2          # 15 ms tail fade at 3.0 s
         raw = os.path.join(SCR, "raw.wav")
         x = x / np.abs(x).max() * 0.5
         wavfile.write(raw, SR, x.astype(np.float32))
         I, tp = measure_lufs(raw)
-        g = 10 ** ((-16.0 - I) / 20)
-        y = soft_limit(x * g)
-        # second pass: fine-tune after the limiter
-        p2 = os.path.join(SCR, "lim.wav"); wavfile.write(p2, SR, y.astype(np.float32))
-        I2, _ = measure_lufs(p2)
-        y = soft_limit(x * g * 10 ** ((-16.0 - I2) / 20))
+        y = x * 10 ** ((-16.0 - I) / 20)      # plain gain, no limiter: nothing may smear the picture
         fin = os.path.join(HERE, "audio.wav")
         wavfile.write(fin, SR, y.astype(np.float32))
         print("raw I", I, "-> final", measure_lufs(fin), "peak", np.abs(y).max())
