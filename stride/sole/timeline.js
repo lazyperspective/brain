@@ -141,8 +141,8 @@ function frameParams(t) {
   const Dw = l2w(D, P);
   const nrmW = [0, 0, 1];
   // exterior camera: low ground-level, 3/4 lateral, slow push
-  const C0 = [0.95 - 0.10 * t, 0.15, 4.45 - 0.25 * Math.min(t, 0.6)];
-  const T0 = [-0.10, 0.50, 0.0];
+  const C0 = [1.05 - 0.10 * t, 0.16, 5.5 - 0.30 * Math.min(t, 0.6)];
+  const T0 = [-0.05, 0.78, 0.0];
   let cam = C0, tgt = T0, fov = 44, focus = 0, ap = 22;
   const DIVE0 = 0.40, DIVE1 = 0.80, EXIT0 = 2.20, EXIT1 = 2.52;
   const close = add3(Dw, mul3(nrmW, 0.012));
@@ -151,8 +151,8 @@ function frameParams(t) {
     cam = lerp3(C0, close, u); tgt = lerp3(T0, Dw, Math.pow(easeOut((t - DIVE0) / (DIVE1 - DIVE0), 2), 0.8));
     fov = lerp(44, 26, u);
   }
-  const Cend = [1.15, 0.30, 4.6];
-  const Tend = [0.25, 0.80, 0.0];
+  const Cend = [1.25, 0.22, 5.7];
+  const Tend = [0.35, 1.05, 0.0];
   if (t >= EXIT0) {
     const u = easeOut((t - EXIT0) / (EXIT1 - EXIT0 + 0.28), 3.2);
     cam = lerp3(close, Cend, u); tgt = lerp3(Dw, Tend, easeOut((t - EXIT0) / 0.6, 2.2)); fov = lerp(26, 46, u);
@@ -181,7 +181,7 @@ function frameParams(t) {
   ic[1] += exitRise;
   const look = sstep(0.9, 1.5, t) * (1 - sstep(1.75, 2.15, t));
   const ahead = iPath(s + 3);
-  const it = [ahead[0], ahead[1] + 0.35 + 3.2 * look - 0.9 * sstep(1.75, 2.15, t) + exitRise * 0.9, ahead[2]];
+  const it = [ahead[0], ahead[1] + 0.25 + 1.6 * look - 0.9 * sstep(1.75, 2.15, t) + exitRise * 0.9, ahead[2]];
   const iroll = 0.10 * Math.sin(t * 1.3) - 0.06;
   const waveS = lerp(-14, 12, clamp((t - 0.75) / 1.25, 0, 1));
   const waveA = sstep(0.70, 1.00, t);

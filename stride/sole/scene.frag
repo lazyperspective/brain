@@ -115,7 +115,7 @@ float sdUpper(vec3 p){
   float d = smin(smin(toe,vamp,0.22), smin(inst,heel,0.25), 0.25);
   d = smax(d, -(p.y-yt+0.04), 0.03);
   // collar top line: low over the ankle, rising at heel tab and at tongue
-  float collar = 1.00 + 0.10*smoothstep(-0.95,-1.25,p.x) + 0.20*smoothstep(-0.25,0.05,p.x) - 0.06*exp(-pow((p.x+0.55)/0.22,2.));
+  float collar = 0.98 + 0.16*smoothstep(-0.95,-1.30,p.x) + 0.24*smoothstep(-0.28,0.10,p.x) - 0.10*exp(-pow((p.x+0.52)/0.25,2.))*smoothstep(0.1,0.3,abs(p.z));
   d = smax(d, p.y-collar, 0.06);
   return d;
 }
@@ -134,8 +134,10 @@ float sdLeg(vec3 p, out float sockMask){
   float d2 = sdRoundCone(p, b - back*0.04, c - back*0.02, 0.345, 0.46);
   float d = smin(d1, d2, 0.25);
   d = smin(d, sdRoundCone(p, a - back*0.17 + sd*0.05, a - back*0.10 + sd*1.4, 0.10, 0.16), 0.12); // achilles
+  d = smin(d, sdRoundCone(p, a - back*0.16 + sd*1.9, a - back*0.12 + sd*3.0, 0.30, 0.40), 0.35);    // calf
+  d = smin(d, length(p - (a + back*0.0 + vec3(0.,0.,0.20) + sd*0.12)) - 0.10, 0.08);                 // ankle bone
   float h = dot(p-a, sd);
-  sockMask = 1. - smoothstep(1.05, 1.08, h);
+  sockMask = 1. - smoothstep(0.62, 0.65, h);
   return d;
 }
 
@@ -155,7 +157,7 @@ float mapE(vec3 p){
     float u = sdUpper(q);
     u = smax(u, -m + 0.008, 0.02);
     if (u < d){ d = u; gMat = 3.; }
-  } else d = bnd + 0.3;
+  } else d = bnd*0.7;
   float sm;
   float l = sdLeg(p, sm);
   l = smax(l, -(sdUpper(q)-0.01), 0.04);
@@ -247,7 +249,7 @@ vec3 groundNormal(vec3 p, out float wet, out float rough){
   // aggregate bumps
   vec2 e = vec2(0.004,0.);
   float h0 = fbm2(xz*28.), hx = fbm2((xz+e.xy)*28.), hz = fbm2((xz+e.yx)*28.);
-  vec3 n = normalize(vec3(-(hx-h0)/e.x*0.010, 1., -(hz-h0)/e.x*0.010));
+  vec3 n = normalize(vec3(-(hx-h0)/e.x*0.0045, 1., -(hz-h0)/e.x*0.0045));
   n = normalize(mix(n, vec3(0,1,0), pd*0.85));
   // ripples from heel impact and toe-off
   for(int k=0;k<2;k++){
@@ -309,7 +311,7 @@ vec3 shadeE(vec3 p, vec3 rd, float mat, float vv){
   vec3 nl = n; nl.xy = rot(uShoeAng)*nl.xy;
   vec3 alb; float rough = 0.5; float spec = 0.04; float sheen = 0.; float sss = 0.;
   if (mat == 1.){           // midsole foam: pearl with warm translucency
-    alb = vec3(0.80,0.78,0.76);
+    alb = mix(vec3(0.52,0.56,0.62), vec3(0.74,0.72,0.70), smoothstep(0.0,0.9,vv));
     float micro = noise3(q*220.);
     alb *= 0.93 + 0.07*micro;
     // faint iridescent pearl
@@ -333,8 +335,8 @@ vec3 shadeE(vec3 p, vec3 rd, float mat, float vv){
   } else if (mat == 4.){    // sock (charcoal knit)
     alb = vec3(0.035,0.036,0.04)*(0.8+0.4*hash21(floor(vec2(p.y*90., atan(p.z,p.x)*40.))));
     rough = 0.8; sheen = 0.8;
-  } else {                  // skin
-    alb = vec3(0.30,0.16,0.11); rough = 0.35; spec = 0.03; sss = 0.6;
+  } else {                  // black running tights, satin sheen
+    alb = vec3(0.012,0.012,0.015); rough = 0.38; spec = 0.05; sheen = 0.6;
   }
   float ao = aoE(p, n);
   vec3 col = vec3(0.);
@@ -426,6 +428,7 @@ vec4 exterior(vec3 ro, vec3 rd){
     rcol += C1*0.15*pow(max(dot(r,L1),0.), mix(800., 20., rough));
     rcol += C2*0.15*pow(max(dot(r,L2),0.), mix(800., 20., rough));
     col = dcol*(1.-wet*0.6) + rcol*fr*wet*mix(0.55, 1.0, 1.-rough)*occ;
+    col = mix(col, envE(rd*vec3(1.,-1.,1.))*0.5 + envE(vec3(rd.x,0.01,rd.z))*0.2, smoothstep(7., 28., tg));
     depth = tg;
   } else if (td < 0.){
     col = envE(rd); depth = 60.;
@@ -524,13 +527,13 @@ vec3 waveCol(float x){
   return vec3(1.0,0.80,0.52)*front*2.2 + vec3(1.0,0.42,0.22)*rip*0.9;
 }
 vec3 fogColI(vec3 rd){
-  return mix(vec3(0.004,0.012,0.028), vec3(0.012,0.035,0.070), smoothstep(-0.6,0.9,rd.y));
+  return mix(vec3(0.003,0.008,0.020), vec3(0.010,0.028,0.060), smoothstep(-0.6,0.9,rd.y));
 }
 
 vec4 interior(vec3 ro, vec3 rd){
   vec3 acc = vec3(0.); float T = 1.0;
   float t = 0.03, firstT = -1., prevT = 0.;
-  const float dens = 0.07;
+  const float dens = 0.11;
   for(int layer=0; layer<6; layer++){
     float hit = -1.;
     for(int i=0;i<64;i++){
@@ -566,11 +569,11 @@ vec4 interior(vec3 ro, vec3 rd){
     // soft internal light: each cell glows faintly in its own tint
     float hc = hash21(cid.xy + cid.z*7.7);
     vec3 cellTint = mix(vec3(0.10,0.35,0.70), vec3(0.35,0.55,0.85), hc);
-    vec3 base = cellTint*(0.05 + 0.25*edge);
+    vec3 base = cellTint*(0.015 + 0.16*edge*edge);
     vec3 energy = (wc + rc)*(0.25 + 1.4*edge);
     vec3 sky = mix(vec3(0.05,0.12,0.25), vec3(0.15,0.30,0.55), 0.5+0.5*reflect(rd,n).y);
-    vec3 c = base + energy + fr*irid*sky*1.4 + fr*energy*0.6;
-    float a = clamp(0.05 + 0.85*fr + 0.55*edge, 0., 0.93);
+    vec3 c = base + energy + fr*irid*sky*0.9 + fr*energy*0.6;
+    float a = clamp(0.03 + 0.75*fr + 0.5*edge*edge, 0., 0.93);
     acc += T*a*c; T *= 1.-a;
     t = hit + 0.02;
     prevT = hit;
