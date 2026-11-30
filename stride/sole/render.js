@@ -141,7 +141,7 @@ void main(){
   }, { sceneSrc, VS, DOF, DOWN, BLUR, FINAL, W, H, scale });
 
   const isPng = OUT.endsWith('.png');
-  const ffArgs = ['-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${W}x${H}`, '-r', String(FPS), '-i', '-', '-vf', 'vflip'];
+  const ffArgs = ['-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${W}x${H}`, '-r', String(FPS), '-i', '-', '-vf', (W === 1080 ? 'vflip' : 'vflip,scale=1080:1350:flags=lanczos,unsharp=5:5:0.35:5:5:0.0')];
   if (isPng) ffArgs.push('-frames:v', '1', OUT);
   else ffArgs.push('-c:v', 'libx264', '-preset', 'slow', '-crf', '16', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', OUT);
   const ff = spawn('ffmpeg', ffArgs, { stdio: ['pipe', 'inherit', 'inherit'] });

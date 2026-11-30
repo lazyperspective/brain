@@ -22,7 +22,7 @@ const pick = (arr) => arr[Math.floor(rng() * arr.length)];
 // damped spring 0..1 with a small overshoot (~9%)
 function spring(x) { if (x <= 0) return 0; if (x >= 1) return 1; return 1 - Math.exp(-6.5 * x) * Math.cos(8.5 * x) * (1 - x * x * x * 0.0) ; }
 
-const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(1);
 renderer.setSize(W, H);
 renderer.shadowMap.enabled = true;
@@ -275,8 +275,9 @@ const groundMat = patchGlow(new THREE.MeshStandardMaterial({ color: 0xb9a189, ro
            diffuseColor.rgb *= 0.78 + 0.22 * n1 + 0.18 * (n2 - 0.5) + 0.12 * (n3 - 0.5); }`,
 });
 const _gm = groundMat.onBeforeCompile; groundMat.onBeforeCompile = (sh) => { _gm(sh); sh.uniforms.uNoise = { value: noiseTex }; };
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000, 1, 1).rotateX(-Math.PI / 2), groundMat);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000, 400, 400).rotateX(-Math.PI / 2), groundMat);
 ground.position.y = -0.03;
+groundMat.polygonOffset = true; groundMat.polygonOffsetFactor = 6; groundMat.polygonOffsetUnits = 60;
 ground.receiveShadow = true;
 scene.add(ground);
 
@@ -931,6 +932,7 @@ function updateCamera(t) {
   // gentle drift + micro float
   camera.position.y += 0.012 * Math.sin(t * 2.1) * (1 - p);
   camera.fov = lerp(CAM.fov0, CAM.fov1, sstep5(0.5, 2.9, t));
+  camera.near = clamp(dist * 0.05, 0.08, 3.0);
   camera.updateProjectionMatrix();
   camera.lookAt(target);
   return { dist, p };
