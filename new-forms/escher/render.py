@@ -33,7 +33,7 @@ def hexlin(h):
 
 
 SAND = hexlin('#dcb88e')
-SAND_TOP = hexlin('#ecd3ad')
+SAND_TOP = hexlin('#e4c79f')
 SAND_IN = hexlin('#c99a6e')
 ROBE = hexlin('#a8432e')
 HOOD = hexlin('#8e3324')
@@ -41,7 +41,7 @@ WINDOW = hexlin('#3a4d68')
 SKY_ZEN = hexlin('#3f86c9')
 SKY_HOR = hexlin('#bfe0f4')
 HAZE = hexlin('#d6eaf6')
-SUN_COL = hexlin('#fff0d8') * 2.5
+SUN_COL = hexlin('#fff0d8') * 2.2
 BOUNCE = hexlin('#e9b98a')
 
 # ------------------------------------------------------------------ geometry
@@ -479,7 +479,7 @@ def render(f):
     wwid = 0.17
     winy = []
     win = np.zeros(len(P), np.float32)
-    for ytop in (-3.2, -8.2, -13.2, -18.2, -23.2):
+    for ytop in (-5.2, -10.2, -15.2, -20.2, -25.2):
         yb = ytop - 2.1
         archc = ytop - wwid * wsp
         inrect = (np.abs(wx) * wsp < wwid * wsp) & (yv < archc) & (yv > yb)

@@ -646,8 +646,11 @@ if __name__ == '__main__':
                               '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-', '-c:v', 'libx264', '-crf', '16',
                               '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out],
                              stdin=subprocess.PIPE)
-        for f in range(NF):
-            p.stdin.write(frame(f).tobytes())
-            print('frame', f, flush=True)
+        import multiprocessing as mp
+        nw = int(sys.argv[3]) if len(sys.argv) > 3 else 2
+        with mp.Pool(nw) as pool:
+            for f, fr in enumerate(pool.imap(frame, range(NF))):
+                p.stdin.write(fr.tobytes())
+                print('frame', f, flush=True)
         p.stdin.close()
         p.wait()

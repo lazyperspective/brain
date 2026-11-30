@@ -19,22 +19,33 @@ def schedule(t):
     a = smoother((t - 0.4) / 1.6)
     return a * DT_MAX / W, 1 / 60 + a * (EXPO_MAX - 1 / 60)
 
+_R = None
+
+def work(i):
+    global _R
+    if _R is None:
+        _R = Renderer()
+    t = i / FPS
+    k, e = schedule(t)
+    return _R.frame(t, k, e)
+
 def main():
-    r = Renderer()
+    from multiprocessing import Pool
+    # create the pool BEFORE ffmpeg so workers don't inherit (and hold open) its stdin pipe
+    pool = Pool(2)   # two workers: the machine is shared with other renders
     ff = subprocess.Popen(
         ['ffmpeg', '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24',
          '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-', '-c:v', 'libx264', '-crf', '16',
          '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart',
          os.path.join(HERE, 'slitscan.mp4')], stdin=subprocess.PIPE)
-    for i in range(N):
-        t = i / FPS
-        k, e = schedule(t)
-        im = r.frame(t, k, e)
+    for i, im in enumerate(pool.imap(work, range(N))):
         ff.stdin.write(im.tobytes())
         if i == STILL:
             Image.fromarray(im).save(os.path.join(HERE, 'slitscan.png'))
         print(i, flush=True)
+    pool.close(); pool.join()
     ff.stdin.close(); ff.wait()
+    print('DONE', flush=True)
 
 if __name__ == '__main__':
     main()
