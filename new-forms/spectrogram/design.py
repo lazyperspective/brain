@@ -68,15 +68,15 @@ def build(seed=7):
 
     # ======================= 1. BIRD (0.05 - 0.95 s) ==========================
     tc, half = 0.50, 0.43
-    y_body, R = 600.0, 300.0
+    y_body, R = 470.0, 175.0
     # leading-edge height profile of a gull wing vs distance from body (0..1)
-    prof = PchipInterpolator([0, 0.10, 0.40, 0.68, 0.86, 1.0],
-                             [0, 0.30, 1.00, 0.93, 0.78, 0.55])
-    thick = lambda a: 8 + 95 * (1 - a) ** 1.25 * smooth01(a / 0.08 + 0.35)
+    prof = PchipInterpolator([0, 0.08, 0.25, 0.42, 0.65, 0.85, 1.0],
+                             [0, 0.20, 0.72, 1.00, 0.93, 0.72, 0.45])
+    thick = lambda a: 6 + 80 * (1 - a) ** 1.4 * smooth01(a / 0.06 + 0.5)
     t = np.arange(tc - half, tc + half, DT)
     s = (t - tc) / half
     a = np.abs(s)
-    tilt = 18 * s                               # slight bank: right wing higher
+    tilt = 12 * s                               # slight bank: right wing higher
     lead = y_body - R * prof(a) - tilt
     lead = lead + 10 * np.exp(-(s / 0.05) ** 2)  # soften the V at the body
     trail = lead + thick(a)
@@ -97,7 +97,7 @@ def build(seed=7):
     # body + head: a small closed arc pair
     bt = np.arange(tc - 0.045, tc + 0.045, DT)
     u = (bt - tc) / 0.045
-    cy = y_body + 52
+    cy = y_body + 40
     D.partial(bt, cy - 34 * np.sqrt(np.clip(1 - u * u, 0, 1)), 0.12, fade=0.01)
     D.partial(bt, cy + 30 * np.sqrt(np.clip(1 - u * u, 0, 1)), 0.10, fade=0.01)
     D.bands.append(dict(t=bt, ytop=cy - 30 * np.sqrt(np.clip(1 - u * u, 0, 1)),
@@ -120,11 +120,11 @@ def build(seed=7):
         # roofline: a held pentatonic tone
         D.tone(t0, t1, roof, 0.055, att=0.01, rel=0.02)
         # windows: short pentatonic tones on a grid inside the building
-        rows = [p for p in PENT if 4 <= p <= roof - 3]
-        ncol = int(round((k1 - k0) * 2))
+        rows = [p for p in PENT if 7 <= p <= roof - 3]
+        ncol = max(1, int(round((k1 - k0) * 1.4)))
         for c in range(ncol):
-            wt0 = st(k0 + (c + 0.28) * (k1 - k0) / ncol)
-            wt1 = st(k0 + (c + 0.72) * (k1 - k0) / ncol)
+            wt0 = st(k0 + (c + 0.2) * (k1 - k0) / ncol)
+            wt1 = st(k0 + (c + 0.8) * (k1 - k0) / ncol)
             for r in rows:
                 if rng.random() < 0.55:
                     amp = 0.05 * (0.6 + 0.4 * rng.random()) / np.sqrt(len(rows) / 4)
@@ -141,14 +141,14 @@ def build(seed=7):
         return occ
 
     # sun: concentric tone circles, centre between the low buildings
-    sc_t, sc_y = st(8.0), semi2y(22)
-    rad_px = [205, 160, 118, 78, 40]
+    sc_t, sc_y = st(8.0), semi2y(25)
+    rad_px = [200, 140, 82]
     for i, r in enumerate(rad_px):
         rt = r / PPS
         tt_ = np.arange(sc_t - rt, sc_t + rt, DT)
         u = (tt_ - sc_t) / rt
         h = r * np.sqrt(np.clip(1 - u * u, 0, 1))
-        amp = 0.11 - 0.012 * i
+        amp = 0.11 - 0.015 * i
         for sign in (-1, 1):
             yy = sc_y + sign * h
             vis = ~occluded(tt_, yy)
@@ -158,9 +158,9 @@ def build(seed=7):
                 if j1 - j0 > 8:
                     D.partial(tt_[j0:j1], yy[j0:j1], amp, fade=0.008)
     # sun core: a warm filled disc of noise (very soft)
-    tt_ = np.arange(sc_t - 18 / PPS, sc_t + 18 / PPS, DT)
-    u = (tt_ - sc_t) / (18 / PPS)
-    hh = 18 * np.sqrt(np.clip(1 - u * u, 0, 1))
+    tt_ = np.arange(sc_t - 26 / PPS, sc_t + 26 / PPS, DT)
+    u = (tt_ - sc_t) / (26 / PPS)
+    hh = 26 * np.sqrt(np.clip(1 - u * u, 0, 1))
     D.bands.append(dict(t=tt_, ytop=sc_y - hh, ybot=sc_y + hh, a=np.full_like(tt_, 0.08)))
     # rays
     for ang in np.radians(np.arange(12, 169, 13)):
