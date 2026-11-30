@@ -93,8 +93,8 @@ def synth(D, seed=3):
     # gesture).  It dwells on each semitone for a time proportional to the analysis cell, so
     # the drawn line is straight, evenly bright and leans < 1 px per 100 px of height.
     for b in D.bursts:
-        out_w, hold = wall(b)
-        c = int((b["t"] - hold) * SR)
+        out_w, anchor = wall(b)
+        c = int((b["t"] - anchor) * SR)
         s0 = max(c, 0); s1 = min(c + len(out_w), len(out))
         out[s0:s1] += out_w[: s1 - s0]
     # noise-filled regions via STFT masking
@@ -117,34 +117,45 @@ def synth(D, seed=3):
     return out[: NS + SR // 10]
 
 
-WALL_C = 0.06
+WALL_C = 0.03
 
 
 def wall(b):
+    """One wall = one pitch sweep between the roof note and below the picture.
+    Far from the roof it sweeps so fast it draws a straight vertical line (an impulse);
+    near the roof it slows in proportion to the analysis cell, so no energy splashes above
+    the roofline: the corner comes out rounded instead.  'down' (right walls) dives from the
+    roof like a kick drum; 'up' (left walls) rises and settles into the roof note.
+    returns (signal, seconds from signal start to the wall's vertical part)"""
     s_top = 12 * np.log2(y2f(b["ytop"]) / F_LO)
     s_bot = 12 * np.log2(y2f(b["ybot"]) / F_LO)
-    ss = np.linspace(s_top + 0.3, s_bot, 4000)                 # descending semitones
+    ss = np.linspace(s_top, s_bot, 6000)                      # descending semitones
     f = F_LO * 2 ** (ss / 12)
     sig_t = 1 / (2 * np.pi * f * (2 ** (gabor_q(np.maximum(f, F_LO)) / 12) - 1))
-    dwell = WALL_C * sig_t * (1 + 9 * np.exp(-(s_top + 0.3 - ss) / 3.0))   # ease in at the roof
+    d = s_top - ss
+    ease = 0.9 / (d + 0.45) * np.exp(-(d / 3.0) ** 2)
+    if s_bot > 0:                                              # short on-screen bar: ease both ends
+        d2 = ss - s_bot
+        ease = ease + 0.9 / (d2 + 0.45) * np.exp(-(d2 / 3.0) ** 2)
+    dwell = sig_t * (WALL_C + ease)
     dwell = np.where(ss < 0, np.maximum(dwell, 0.0035), dwell)    # off-screen: a slower kick tail
     tt = np.r_[0, np.cumsum(dwell[:-1] * np.abs(np.diff(ss)))]
-    # hold on the roof note while fading in (an onset faster than the analysis cell would
-    # splash energy above the roof), then dive
-    f_top = F_LO * 2 ** (ss[0] / 12)
-    hold = 2.2 / (2 * np.pi * f_top * (2 ** (gabor_q(f_top) / 12) - 1))
-    ss = np.r_[ss[0], ss]; f = np.r_[f[0], f]; tt = np.r_[0, tt + hold]
+    anchor = float(np.interp(min(5.0, 0.5 * (s_top - s_bot)), d, tt))
+    if b.get("dir", "down") == "up":
+        tt = tt[-1] - tt[::-1]; ss = ss[::-1]; f = f[::-1]; anchor = tt[-1] - anchor
     n = np.arange(int(tt[-1] * SR) + 1)
     fi = np.interp(n / SR, tt, f)
     si = np.interp(n / SR, tt, ss)
     ph = 2 * np.pi * np.cumsum(fi) / SR
-    env = smooth01_(n / SR / hold) * smooth01_((s_top + 0.3 - si) / 0.6 + 0.5)
-    env *= np.where(si < 0, np.exp(si / 7.0) * 0.8 + 0.2 * 0, 1.0)
-    env *= smooth01_((n[-1] - n) / (0.004 * SR))
-    return b["amp"] * WALL_A * env * np.sin(ph), hold
+    T = n[-1] / SR
+    fade = max(np.interp(0.8, d, tt), 3.0 * sig_t[0])         # fade the roof end slowly
+    tn = n / SR
+    env = np.minimum(Dz.gstep(tn / max(fade, 1e-3)), Dz.gstep((T - tn) / max(fade, 1e-3)))
+    env *= np.where(si < 0, np.exp(si / 7.0), 1.0)
+    return b["amp"] * WALL_A * env * np.sin(ph), anchor
 
 
-WALL_A = 0.38
+WALL_A = 0.4
 
 
 def smooth01_(x):

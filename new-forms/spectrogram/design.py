@@ -31,6 +31,15 @@ def f2y(f):
     return H - 12.0 * np.log2(np.asarray(f, float) / F_LO) * PX_SEMI
 
 
+from scipy.special import erf
+
+
+def gstep(x):
+    """0->1 over x in [0,1] with an (almost) Gaussian spectrum: no splatter in the picture"""
+    x = np.clip(x, 0, 1)
+    return 0.5 * (1 + erf((x - 0.5) * 4.4)) / 0.99908 - 0.00046
+
+
 def smooth01(x):
     x = np.clip(x, 0, 1)
     return x * x * (3 - 2 * x)
@@ -48,7 +57,7 @@ class Design:
         if len(t) < 2:
             return
         # soft ends so nothing clicks
-        ramp = np.minimum(smooth01((t - t[0]) / fade), smooth01((t[-1] - t) / fade))
+        ramp = np.minimum(gstep((t - t[0]) / fade), gstep((t[-1] - t) / fade))
         self.partial_raw(t, y, a * ramp)
 
     def partial_raw(self, t, y, a):
@@ -56,7 +65,7 @@ class Design:
 
     def tone(self, t0, t1, semi, amp, att=0.008, rel=0.03, decay=0.0):
         t = np.arange(t0, t1 + rel, DT)
-        env = np.where(t < t1, smooth01((t - t0) / att), smooth01(1 - (t - t1) / rel))
+        env = np.where(t < t1, gstep((t - t0) / att), gstep(1 - (t - t1) / rel))
         env = env * np.exp(-decay * (t - t0))
         self.partial_raw(t, np.full_like(t, semi2y(semi)), amp * env)
 
@@ -82,24 +91,24 @@ def build(seed=7):
     trail = lead + thick(a)
     tipfade = smooth01((1 - a) / 0.10)
     # (a) bright leading-edge chirp: one continuous gliding partial (an arc)
-    D.partial(t, lead, 0.16 * tipfade, fade=0.03)
+    D.partial(t, lead, 0.09 * tipfade, fade=0.03)
     # (b) harmonic stack: the same glide at ratios 3/2 and 2 drawn BELOW the edge
     #     would land off-picture, so the "harmonics" are the wing's feathers:
     #     parallel chirps a pentatonic interval apart, ending at staggered points
-    for k, (dsemi, reach, amp) in enumerate([(2, 0.92, 0.10), (4, 0.80, 0.085), (7, 0.62, 0.07)]):
+    for k, (dsemi, reach, amp) in enumerate([(2, 0.92, 0.06), (4, 0.80, 0.05), (7, 0.62, 0.042)]):
         dy = dsemi * PX_SEMI
         m = a < reach
         fade = smooth01((reach - a) / 0.12)
         yy = np.minimum(lead + dy, trail - 2)
         D.partial(t[m], yy[m], (amp * fade * tipfade)[m], fade=0.03)
     # (c) soft feather fill between the edges (air under the wing)
-    D.bands.append(dict(t=t, ytop=lead + 6, ybot=trail, a=0.05 * tipfade))
+    D.bands.append(dict(t=t, ytop=lead + 6, ybot=trail, a=0.03 * tipfade))
     # body + head: a small closed arc pair
     bt = np.arange(tc - 0.045, tc + 0.045, DT)
     u = (bt - tc) / 0.045
     cy = y_body + 40
-    D.partial(bt, cy - 34 * np.sqrt(np.clip(1 - u * u, 0, 1)), 0.12, fade=0.01)
-    D.partial(bt, cy + 30 * np.sqrt(np.clip(1 - u * u, 0, 1)), 0.10, fade=0.01)
+    D.partial(bt, cy - 34 * np.sqrt(np.clip(1 - u * u, 0, 1)), 0.07, fade=0.01)
+    D.partial(bt, cy + 30 * np.sqrt(np.clip(1 - u * u, 0, 1)), 0.06, fade=0.01)
 
     # ===================== 2. SKYLINE + SUN (1.05 - 2.95 s) ====================
     T0, STEP = 1.20, 0.1088
@@ -113,20 +122,21 @@ def build(seed=7):
         yr = semi2y(roof)
         rects.append((t0, t1, yr))
         # vertical walls = broadband bursts from street level to the roof
-        D.bursts.append(dict(t=t0, ytop=yr, ybot=H + 320, amp=1.0))
-        D.bursts.append(dict(t=t1, ytop=yr, ybot=H + 320, amp=0.85))
-        # roofline: a held pentatonic tone
-        D.tone(t0, t1, roof, 0.055, att=0.01, rel=0.02)
+        D.bursts.append(dict(t=t0, ytop=yr, ybot=H + 320, amp=1.0, dir="up"))
+        D.bursts.append(dict(t=t1, ytop=yr, ybot=H + 320, amp=0.85, dir="down"))
+        # roofline: a held pentatonic tone between the rounded corners
+        D.tone(t0 + 0.012, t1 - 0.045, roof, 0.07, att=0.03, rel=0.04)
         # windows: short pentatonic tones on a grid inside the building
-        rows = [p for p in PENT[1::2] if 3 <= p <= roof - 3]
-        ncol = max(1, int(round((k1 - k0) * 1.4)))
+        rows = [p for p in PENT if 4 <= p <= roof - 3]
+        ia, ib = t0 + 0.035, t1 - 0.035
+        ncol = max(1, int(round((ib - ia) / 0.07)))
         for c in range(ncol):
-            wt0 = st(k0 + (c + 0.2) * (k1 - k0) / ncol)
-            wt1 = st(k0 + (c + 0.8) * (k1 - k0) / ncol)
+            wt0 = ia + (c + 0.15) * (ib - ia) / ncol
+            wt1 = ia + (c + 0.85) * (ib - ia) / ncol
             for r in rows:
-                if rng.random() < 0.55:
-                    amp = 0.085 * (0.6 + 0.4 * rng.random()) / np.sqrt(len(rows) / 4)
-                    D.tone(wt0, wt1, r, amp, att=0.014, rel=0.03, decay=3.0)
+                if rng.random() < 0.5:
+                    amp = 0.10 * (0.65 + 0.35 * rng.random()) / np.sqrt(len(rows) / 5)
+                    D.tone(wt0 - 0.012, wt1 - 0.02, r, amp, att=0.04, rel=0.05, decay=2.0)
     # buildings that share a wall: keep only the taller wall (two sweeps at once would beat)
     keep = {}
     for b in D.bursts:
@@ -153,7 +163,7 @@ def build(seed=7):
         tt_ = np.arange(sc_t - rt, sc_t + rt, DT)
         u = (tt_ - sc_t) / rt
         h = r * np.sqrt(np.clip(1 - u * u, 0, 1))
-        amp = 0.11 - 0.015 * i
+        amp = 0.105 - 0.014 * i
         for sign in (-1, 1):
             yy = sc_y + sign * h
             vis = ~occluded(tt_, yy)
@@ -161,7 +171,7 @@ def build(seed=7):
             idx = np.flatnonzero(np.diff(np.r_[0, vis.astype(int), 0]))
             for j0, j1 in zip(idx[::2], idx[1::2]):
                 if j1 - j0 > 8:
-                    D.partial(tt_[j0:j1], yy[j0:j1], amp, fade=0.008)
+                    D.partial(tt_[j0:j1], yy[j0:j1], amp, fade=0.025)
     # sun core: a warm filled disc of noise (very soft)
     tt_ = np.arange(sc_t - 26 / PPS, sc_t + 26 / PPS, DT)
     u = (tt_ - sc_t) / (26 / PPS)
@@ -175,13 +185,13 @@ def build(seed=7):
         yy_ = semi2y(sm)
         if 0.02 < ts_ < 1.2 and yy_ > 330:
             continue
-        D.tone(ts_, ts_ + 0.014, sm, 0.02 * rng.uniform(0.5, 1), att=0.005, rel=0.02)
+        D.tone(ts_, ts_ + 0.014, sm, 0.03 * rng.uniform(0.5, 1), att=0.006, rel=0.02)
     # below-picture warmth: a soft pad under the visible range (98-196 Hz, off the bottom edge)
     for (t0, t1, notes) in [(0.0, 1.17, (-24, -17)), (1.15, 2.07, (-27, -20)), (2.05, 3.0, (-24, -17, -12))]:
         for nsm in notes:
             tt_ = np.arange(t0, t1, DT)
             env = smooth01((tt_ - t0) / 0.06) * smooth01((t1 - tt_) / 0.06)
-            D.partial_raw(tt_, np.full_like(tt_, semi2y(nsm)), 0.05 * env)
+            D.partial_raw(tt_, np.full_like(tt_, semi2y(nsm)), 0.08 * env)
     # rays
     for ang in np.radians(np.arange(12, 169, 13)):
         r0, r1 = 232, 292
@@ -198,7 +208,7 @@ def build(seed=7):
             tt_, yy = tt_[::-1], yy[::-1]
         vis = ~occluded(tt_, yy)
         if vis.mean() > 0.6:
-            D.partial(tt_[vis], yy[vis], 0.08, fade=0.006)
+            D.partial(tt_[vis], yy[vis], 0.06, fade=0.006)
     D.rects = rects
     D.sun = (sc_t, sc_y, rad_px)
     return D
