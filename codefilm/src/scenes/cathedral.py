@@ -645,9 +645,10 @@ def show(st, t):
         hit = 1.6 * F.pulse(t, 34.5, 0.005, 0.35) + sum(F.pulse(t, tb, 0.01, 0.3) for tb in (35.0, 35.5))
         warm = C["amber"] * 0.6 + C["sodium"] * 0.4
         add(np.where(K_["stone"], 0.75, 0.0) * fin * (1 + 0.4 * hit), warm)
-        add(lines * fin * (1.2 + 0.6 * hit), C["projector"] * 0.6 + C["amber"] * 0.4)
+        add(lines * fin * (1.2 + 0.6 * hit) * np.where(K_["tower"], 0.4, 1.0), C["projector"] * 0.4 + C["amber"] * 0.6)
         add(K_["glass"] * fin * 1.5, GLASS_PAL[K_["gidx"]])
-        tier = K_["tier"]; add(K_["tower"] * fin * 0.6, SHOW_PAL[(tier + 2) % len(SHOW_PAL)])
+        tier = K_["tier"]                                                    # the tower: bands of gold and cyan, saturated
+        add(K_["tower"] * fin * 0.9, np.where((tier % 2 == 0)[:, None], C["amber"][None], CYAN[None]))
         roof = k == CB.ROOF
         glint = np.exp(-((L.sl - (CB.NAVE_Z0 + (t - 34.5) * 70.0)) / 6.0) ** 2) * roof
         add(glint * 2.0 * fin + roof * 0.5 * fin, TILE_RGB[np.clip(L.tile, 0, 3)] * 0.6 + 0.4)
@@ -658,6 +659,8 @@ def show(st, t):
     lit = Li > 1e-4
     st.color = np.where(lit[:, None], st.color * (1 - ac[:, None] * 0.88) + lc * ac[:, None] * 0.88, st.color).astype(np.float32)
     st.bright = (st.bright + 1.3 * Li ** 0.8).astype(np.float32)
+    cap = 2.3                                                                 # highlights roll off; stone never clips white
+    st.bright = np.where(st.bright > 1.6, 1.6 + (cap - 1.6) * (1 - np.exp(-(st.bright - 1.6) / (cap - 1.6))), st.bright).astype(np.float32)
     st.weight = np.clip(st.weight + 0.6 * a, 0, 1).astype(np.float32)
     _roof(st, t)
     _rose(st, t)
@@ -826,22 +829,23 @@ def _sparks(st, t):
     if not (33.9 < t < 36.25): return
     for i, (ii, s_, q, d, rnd) in enumerate(plan):
         tb, ctr, col, R0 = BURSTS[i]; ctr = np.asarray(ctr, float); dt = t - tb
-        launch = np.array([ctr[0] * 0.7, CB.RIDGE + 1.0, ctr[2] * 0.7 + 8.0])
-        if dt < -0.45: continue
+        launch = ctr + np.array([-16.0, -70.0, -14.0])                 # from the square beside the tower: the trail reads
+        if dt < -0.5: continue
         trail = q < TRAIL; qq = np.where(trail, q, 0).astype(float)
         if dt < 0:                                                    # the comet climbs: head bright, trail fading
-            u = F.ease_out((dt + 0.45) / 0.45, 2.0)
-            lag = np.clip(qq * 0.035, 0, 0.5)
+            u = F.ease_out((dt + 0.5) / 0.5, 2.0)
+            lag = np.clip(qq * 0.045, 0, 0.5)
             ul = np.clip(u - lag, 0, 1); Pm = launch[None] + (ctr - launch)[None] * ul[:, None]
             st.pos[ii] = CB.world(Pm)
-            a = (1 - qq / TRAIL) ** 1.5 * (s_ == 0) * trail * (u > lag)
-            st.alpha[ii] = a.astype(np.float32); st.color[ii] = C["amber"] * 0.6 + C["sodium"] * 0.4
-            st.bright[ii] = (1.8 - 0.1 * qq).astype(np.float32)
-            st.weight[ii] = 0.7; st.scale[ii] = (L.scale[ii] * (1.5 - 0.08 * qq)).astype(np.float32)
+            a = (1 - qq / TRAIL) ** 1.2 * (s_ < 3) * trail * (u > lag)
+            st.pos[ii] = st.pos[ii] + (CB.wvec(d) * 0.35 * CB.K * (s_ > 0)[:, None])  # three strands make a thick comet
+            st.alpha[ii] = a.astype(np.float32); st.color[ii] = C["amber"] * 0.5 + np.array([1.0, 0.95, 0.85]) * 0.5
+            st.bright[ii] = (2.4 - 0.15 * qq).astype(np.float32)
+            st.weight[ii] = 0.9; st.scale[ii] = (L.scale[ii] * (2.6 - 0.15 * qq)).astype(np.float32)
             st._spark_dir[i] = (ii, np.broadcast_to(ctr - launch, (len(ii), 3)) / np.linalg.norm(ctr - launch))
             continue
         tau = np.maximum(dt - qq * 0.045, 0.0)                        # each trail glyph is where the head was a moment ago
-        Rt = R0 * (0.92 + 0.08 * rnd) * (1 - np.exp(-tau / 0.5))
+        Rt = R0 * (0.92 + 0.08 * rnd) * (0.06 + 0.94 * (1 - np.exp(-tau / 0.5)))
         g = 9.0
         Pm = ctr[None] + d * Rt[:, None] - np.array([0, 1.0, 0]) * (0.5 * g * tau * tau)[:, None]
         vel = d * (R0 / 0.5 * np.exp(-tau / 0.5))[:, None] - np.array([0, 1.0, 0]) * (g * tau)[:, None]
@@ -853,7 +857,7 @@ def _sparks(st, t):
         tw = 0.5 + 0.5 * np.sin(F.TAU * 7.0 * dt + rnd * 6.28)
         a_tr = (1 - qq / TRAIL) ** 1.4 * fade
         a_cr = F.window(dt, 0.6, life - 0.05, 0.1, 0.1) * (0.4 + 0.6 * tw)
-        st.alpha[ii] = np.where(trail, a_tr, a_cr).astype(np.float32)
+        st.alpha[ii] = (np.where(trail, a_tr, a_cr) * np.where(qq > 0, F.ss(dt, 0.0, 0.08), F.ss(dt, 0.0, 0.05))).astype(np.float32)
         white = np.exp(-dt / 0.07)
         cc = col * (1 - white) + np.array([1.0, 0.97, 0.9]) * white
         st.color[ii] = np.where(trail[:, None], cc[None] * (1 - 0.25 * qq[:, None] / TRAIL) + 0.0, np.array([1.0, 0.95, 0.85])[None]).astype(np.float32)

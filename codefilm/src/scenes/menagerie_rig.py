@@ -247,7 +247,7 @@ def tiger_pose(t, t0=12.5):
          "head": 0.10 * (1 - ext) + 0.18 * reach, "t1": -0.15 + 0.25 * np.sin(2 * np.pi * (t - t0) * 0.9),
          "t2": -0.25 + 0.35 * np.sin(2 * np.pi * (t - t0) * 0.9 - 0.9)}
     # the arc of the leap, right to left across the stage
-    x = -420 + 860 * u; y = -620 - 560 * np.sin(np.pi * u) * 0.9 + 120 * u
+    x = -260 + 520 * u; y = -560 - 380 * np.sin(np.pi * u) + 100 * u
     rot = -0.30 * (1 - 2 * u) - 0.05
     return A, (x, y, rot)
 
@@ -264,22 +264,22 @@ def hummingbird():
     def tail(x, y):
         return F.sd_polygon(x, y, [(70, -585), (205, -470), (230, -420), (175, -440), (150, -395), (110, -455), (40, -540)])
     def stem(x, y):
-        return np.minimum(F.sd_polyline(x, y, [(-560, 0), (-585, -200), (-560, -420), (-505, -560)], [16, 14, 12, 10]),
-                          F.sd_polyline(x, y, [(-575, -260), (-680, -330), (-760, -310)], [10, 26, 4]))   # a leaf
+        return np.minimum(F.sd_polyline(x, y, [(-575, 0), (-600, -200), (-585, -400), (-540, -520)], [16, 14, 12, 10]),
+                          F.sd_polyline(x, y, [(-592, -250), (-690, -330), (-770, -300)], [10, 30, 4]))   # a leaf
     def flower(x, y):
-        # a trumpet flower: a long tube swelling into a flared mouth of five lobes, open toward the bird
-        tube = seg(x, y, -540, -585, -430, -655, 18, 34)
-        ang = np.arctan2(y + 660, x + 410)
-        rr = 62 + 16 * np.cos(5 * ang)
-        mouth = np.maximum(F.sd_circle(x, y, -410, -662, 1) - rr, -(x + 470))
-        d = F.smin(tube, mouth, 20)
-        d = np.minimum(d, F.sd_polygon(x, y, [(-545, -575), (-580, -540), (-615, -575), (-570, -610)]))   # sepals
-        return d
-    parts = dict(body=body, bill=bill, tail=tail, stem=stem, flower=flower)
-    bone_of = dict(body="root", bill="head", tail="tail", stem="stem", flower="flower")
+        # a hibiscus turned three-quarters toward the bird: five broad petals with ruffled, curling edges
+        dx, dy = (x - FLOWER_C[0]) / 0.68, y - FLOWER_C[1]
+        th = np.arctan2(dy, dx); r = np.hypot(dx, dy)
+        rr = FLOWER_R * (0.60 + 0.40 * np.abs(np.cos(2.5 * th + 0.3)) ** 0.55) + 9 * np.sin(13 * th) + 6 * np.sin(23 * th + 1)
+        d = (r - rr) * 0.68
+        return np.minimum(d, seg(x, y, -540, -520, FLOWER_C[0] - 20, FLOWER_C[1] + 40, 14, 22))   # calyx
+    def stamen(x, y):
+        return np.minimum(seg(x, y, FLOWER_C[0], FLOWER_C[1], -392, -672, 9, 6), F.sd_circle(x, y, -392, -672, 13))
+    parts = dict(body=body, bill=bill, tail=tail, stem=stem, flower=flower, stamen=stamen)
+    bone_of = dict(body="root", bill="head", tail="tail", stem="stem", flower="flower", stamen="flower")
     bones = {"root": (None, (-20, -590)), "head": ("root", (-120, -640)), "tail": ("root", (60, -560)),
-             "stem": (None, (-560, 0)), "flower": ("stem", (-505, -560))}
-    return Animal("hummingbird", parts, bone_of, bones, (-780, -760, 260, 10))
+             "stem": (None, (-575, 0)), "flower": ("stem", (-540, -520))}
+    return Animal("hummingbird", parts, bone_of, bones, (-800, -820, 260, 10))
 
 
 def hummingbird_pose(t, t0=13.5):
@@ -291,6 +291,7 @@ def hummingbird_pose(t, t0=13.5):
 
 
 WING_SHOULDER = np.array([-30.0, -620.0])
+FLOWER_C, FLOWER_R = np.array([-505.0, -655.0]), 150.0
 
 
 def wing_fan(r, ph, t, side):
@@ -307,7 +308,7 @@ def wing_fan(r, ph, t, side):
 # ================================================================================================================
 # KOI: a straight fish in its rest pose, bent onto a circle each frame
 # ================================================================================================================
-KOI_L = 620.0
+KOI_L = 720.0
 
 
 @functools.lru_cache(maxsize=1)
@@ -321,19 +322,17 @@ def koi():
     def pecs(x, y):
         d = 1e4
         for sg in (-1, 1):
-            d = np.minimum(d, F.sd_polygon(x, y, [(0.17 * L, sg * 0.11 * L), (0.21 * L, sg * 0.23 * L), (0.29 * L, sg * 0.28 * L),
-                                                   (0.33 * L, sg * 0.21 * L), (0.30 * L, sg * 0.12 * L)]))
-            d = np.minimum(d, F.sd_polygon(x, y, [(0.50 * L, sg * 0.08 * L), (0.58 * L, sg * 0.19 * L), (0.64 * L, sg * 0.17 * L),
-                                                   (0.62 * L, sg * 0.07 * L)]))                       # pelvic fins
+            d = np.minimum(d, F.sd_polygon(x, y, [(0.18 * L, sg * 0.11 * L), (0.22 * L, sg * 0.19 * L), (0.28 * L, sg * 0.21 * L),
+                                                   (0.29 * L, sg * 0.13 * L)]))
         return d
     def tailfin(x, y):
-        return F.sd_polygon(x, y, [(0.72 * L, 0), (0.88 * L, 0.18 * L), (1.06 * L, 0.30 * L), (1.02 * L, 0.10 * L),
-                                   (0.97 * L, 0), (1.02 * L, -0.10 * L), (1.06 * L, -0.30 * L), (0.88 * L, -0.18 * L)])
+        return F.sd_polygon(x, y, [(0.74 * L, 0), (0.86 * L, 0.13 * L), (0.95 * L, 0.18 * L), (0.93 * L, 0.05 * L),
+                                   (0.90 * L, 0), (0.93 * L, -0.05 * L), (0.95 * L, -0.18 * L), (0.86 * L, -0.13 * L)])
     return Animal("koi", dict(body=body, pecs=pecs, tail=tailfin), dict(body="root", pecs="root", tail="root"),
                   {"root": (None, (0, 0))}, (-10, -0.35 * L, 1.08 * L, 0.35 * L))
 
 
-KOI_R = 300.0
+KOI_R = 335.0
 KOI_C = np.array([0.0, -680.0])
 
 
@@ -357,9 +356,11 @@ def koi_place(x, y, t, which, t0=14.5):
 @functools.lru_cache(maxsize=1)
 def stag():
     def torso(x, y):
-        return smin_all([ell(x, y, 205, -665, 135, 150), ell(x, y, 20, -660, 225, 105), ell(x, y, -225, -680, 135, 125),
-                         ell(x, y, 150, -770, 95, 55), ell(x, y, 285, -740, 70, 75)], 45)       # deep chest, slim waist
-    def neck(x, y): return F.smin(seg(x, y, 255, -720, 348, -935, 74, 46), ell(x, y, 300, -800, 62, 70), 30)   # the ruff
+        return smin_all([ell(x, y, 210, -650, 150, 185), ell(x, y, 20, -660, 230, 112), ell(x, y, -225, -680, 140, 130),
+                         ell(x, y, 150, -785, 100, 60), ell(x, y, 290, -725, 85, 95)], 45)      # deep chest, slim waist
+    def neck(x, y):
+        ruff = ell(x, y, 300, -790, 100, 115) + 9 * np.sin(np.arctan2(y + 790, x - 300) * 11)       # shaggy mane ruff
+        return F.smin(seg(x, y, 255, -720, 350, -935, 100, 58), ruff, 35)
     def head(x, y):
         d = F.smin(seg(x, y, 352, -958, 492, -895, 44, 21), ell(x, y, 378, -930, 56, 44), 20)
         d = np.minimum(d, seg(x, y, 345, -985, 300, -1050, 18, 6))                    # ears
@@ -402,26 +403,26 @@ def stag_pose(t, t0=15.5):
 
 def stag_yaw(t):
     """how far the stag has turned its head toward us (radians)"""
-    return 0.95 * float(F.sss((t - 15.7) / (HEAD_UP + 0.15 - 15.7)))
+    return 1.05 * float(F.sss((t - 15.7) / (HEAD_UP + 0.15 - 15.7)))
 
 
 def antler_tree():
-    """the antlers as a tree of 3D polylines in head space (x forward, y down, z toward the viewer), mirrored for the
-    far antler: a main beam that sweeps up, back and out, with brow, bez and trez tines reaching forward, and a crown
-    of tines at the top.  Returns a list of (points (k,3), depth level, rows of text)."""
+    """a red deer's antlers as 3D polylines in head space (x forward, y down, z out to the side), mirrored for the far
+    antler: a thick beam curving up, back and out, brow and bez tines reaching forward over the face, a trez tine, and a
+    cup-shaped crown of tines at the top.  Returns a list of (points (k,3), depth level, rows of text)."""
     out = []
     for sz in (1.0, -1.0):
-        b = np.array([[0, 0, 30], [-30, -95, 75], [-70, -200, 125], [-95, -300, 165], [-90, -390, 190], [-60, -465, 200]], float)
+        b = np.array([[0, 0, 30], [-40, -90, 95], [-85, -190, 165], [-105, -290, 225], [-95, -385, 265], [-65, -455, 285]], float)
         b[:, 2] *= sz
-        out.append((b, 0, 4))
-        def tine(p0, d, lev, rows):
+        out.append((b, 0, 5))
+        def tine(p0, d, lev, rows, curl=0.22):
             d = np.asarray(d, float); d[2] *= sz
-            mid = p0 + d * 0.5 + np.array([0, -0.18 * np.linalg.norm(d), 0])
+            mid = p0 + d * 0.5 + np.array([0, -curl * np.linalg.norm(d), 0])
             out.append((np.array([p0, mid, p0 + d]), lev, rows))
-        tine(b[0] + (b[1] - b[0]) * 0.35, [125, -45, 25], 1, 2)                 # brow tine, out over the face
-        tine(b[1] + (b[2] - b[1]) * 0.15, [110, -70, 20], 1, 2)                 # bez
-        tine(b[2] + (b[3] - b[2]) * 0.3, [95, -95, 35], 1, 2)                    # trez
-        top = b[-1]
-        for d in ([75, -95, 25], [10, -120, 55], [-60, -95, 40], [40, -125, -5], [-15, -85, 95]):   # the crown
-            tine(b[-2] + (top - b[-2]) * 0.6, d, 2, 1)
+        tine(b[0] + (b[1] - b[0]) * 0.35, [175, -55, 30], 1, 3)                 # brow tine, out over the face
+        tine(b[1] + (b[2] - b[1]) * 0.10, [155, -80, 25], 1, 3)                 # bez
+        tine(b[2] + (b[3] - b[2]) * 0.45, [120, -125, 45], 1, 2)                # trez
+        cup = b[-2] + (b[-1] - b[-2]) * 0.5
+        for d in ([95, -150, 20], [30, -185, 75], [-50, -165, 110], [-115, -120, 70], [55, -170, -45], [-20, -140, 160]):
+            tine(cup, d, 2, 2, curl=0.15)                                          # the crown, a cup of tines
     return out

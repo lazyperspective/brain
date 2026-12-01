@@ -53,9 +53,11 @@ def figure(name):
     A = getattr(RG, name)() if name != "koi" else RG.koi()
     want = int(len(ids) * (1 - REFLECT))
     if name == "stag":
-        n_ant = 1900; want -= n_ant
+        n_ant = 3000; want -= n_ant
     if name == "hummingbird":
         want -= 2400
+    if name == "koi":
+        want -= 1500
     if name == "koi":
         sdf = A.sdf; bbox = A.bbox
     else:
@@ -98,7 +100,7 @@ def to_world(X, Y, depth=0.0):
     return STAGE[None] + X[:, None] * U_[None] + Y[:, None] * V_[None] + np.asarray(depth)[..., None] * N_[None]
 
 
-STAGE_CAM = dict(pos=np.array([-80.0, 1120.0, -420.0]), target=np.array([-80.0, -220.0, -575.0]), focal=1000.0)
+STAGE_CAM = dict(pos=np.array([-80.0, 930.0, -270.0]), target=np.array([-80.0, -220.0, -540.0]), focal=1000.0)
 
 
 def stage_camera(t):
@@ -117,9 +119,9 @@ SKY_TOP, SKY_BOT, HORIZON = deep.DUSK_TOP, deep.DUSK_BOT, deep.DUSK_HORIZON
 
 
 def stage_look(t):
-    return Look(bg_top=SKY_TOP, bg_bottom=SKY_BOT, bg_glow=(540.0, 860.0, 520.0, HORIZON),
-                fog=np.array([0.07, 0.035, 0.06]), fog_density=1 / 3200.0, fog_start=1500.0, bloom=0.75, bloom_threshold=0.5,
-                bloom_radius=1.3, additive=0.25, occlusion=3.0, vignette=0.34)
+    return Look(bg_top=SKY_TOP, bg_bottom=SKY_BOT, bg_glow=(540.0, 880.0, 420.0, HORIZON),
+                fog=np.array([0.012, 0.018, 0.045]), fog_density=1 / 3400.0, fog_start=1400.0, bloom=0.95, bloom_threshold=0.42,
+                bloom_radius=1.35, additive=0.25, occlusion=3.0, vignette=0.38)
 
 
 def look(t):
@@ -133,8 +135,16 @@ def look(t):
 # the animals, posed at time t: positions (world), roll, colour, brightness, weight, scale
 # ================================================================================================================
 PAL = S.MENAGERIE
-FIG = dict(horse=(0.84, 0.0, 0.0), tiger=(0.78, 60.0, -10.0), hummingbird=(1.12, 210.0, 0.0), koi=(0.95, 0.0, 30.0),
-           stag=(0.90, -40.0, 0.0))                                          # each figure's scale and offset on the stage
+# each animal glows in its own strong colour against the night
+GOLD_DEEP, WHITE_GOLD = np.array([0.90, 0.52, 0.12]), np.array([1.0, 0.84, 0.48])
+EMBER_RED, FIRE = np.array([0.95, 0.18, 0.05]), np.array([1.0, 0.52, 0.10])
+HOT_ORANGE = np.array([1.0, 0.46, 0.06])
+MAGENTA = np.array([1.0, 0.12, 0.62])
+HIBISCUS_DEEP, HIBISCUS, HIBISCUS_EDGE = np.array([0.85, 0.02, 0.25]), np.array([1.0, 0.16, 0.42]), np.array([1.0, 0.55, 0.70])
+KOI_RED = np.array([1.0, 0.14, 0.05])
+SILVER, CROWN_GOLD = np.array([0.86, 0.90, 0.98]), np.array([1.0, 0.80, 0.35])
+FIG = dict(horse=(0.70, 20.0, 0.0), tiger=(0.60, 20.0, 40.0), hummingbird=(0.86, 225.0, 0.0), koi=(1.0, 0.0, 60.0),
+           stag=(0.70, -70.0, 0.0))                                          # each figure's scale and offset on the stage
 
 
 def _pose_rigged(name, t, angles, root):
@@ -148,54 +158,53 @@ def animal_state(name, t):
     x, y, sd, part = f["x"], f["y"], f["sd"], f["part"]
     depth = np.clip(-sd, 0, 120) * 0.6                                     # rounder in the middle
     keep = 0.2
+    rim = F.ss(sd, -16, -2)                                                # every figure carries a rim of light
     if name == "horse":
         A, root = RG.horse_pose(t); X, Y, R = _pose_rigged(name, t, A, root)
         far = np.char.startswith(part.astype(str), "F")
         mane = (part == "mane") | np.char.startswith(part.astype(str), "tail")
-        # mane and tail stream back in the wind of the gallop
+        # mane and tail stream back in the wind of the gallop, and burn
         X = X - mane * (18 + 14 * np.sin(2 * np.pi * 2.1 * t + y * 0.03))
         Y = Y + mane * 8 * np.sin(2 * np.pi * 2.1 * t + x * 0.02)
-        light = np.clip(0.55 - (y + 650) / 900 + 0.35 * F.ss(-sd, 0, 60), 0, 1)
-        col = F.ramp(light, [0, 0.5, 1], [PAL["ember"] * 0.55, PAL["gold"], PAL["ivory"]])
-        col = np.where(mane[:, None], PAL["ivory"][None] * 0.95, col)
-        col = np.where(far[:, None], col * 0.55, col)
+        light = np.clip(0.6 - (y + 650) / 900 + 0.35 * F.ss(-sd, 0, 60), 0, 1)
+        col = F.ramp(light, [0, 0.55, 1], [GOLD_DEEP, WHITE_GOLD, np.array([1.0, 0.95, 0.82])])
+        fire = F.ramp(np.clip(0.5 + 0.5 * np.sin(x * 0.02 - 9 * t) * F.ss(-sd, 0, 30), 0, 1), [0, 0.5, 1], [EMBER_RED, FIRE, np.array([1.0, 0.85, 0.35])])
+        col = np.where(mane[:, None], fire, col)
+        col = np.where(far[:, None], col * 0.5, col)
         depth = np.where(far, -90.0, depth)
-        rim = F.ss(sd, -14, -2)
-        bright = 1.15 + 0.55 * light + 0.4 * rim + 0.3 * mane
-        weight = 0.45 + 0.55 * light
+        bright = 1.15 + 0.35 * light + 0.55 * rim + 0.55 * mane
+        weight = 0.5 + 0.5 * light
     elif name == "tiger":
         A, root = RG.tiger_pose(t); X, Y, R = _pose_rigged(name, t, A, root)
         far = np.isin(part, ["f2u", "f2l", "h2u", "h2l"])
-        # stripes: bold bands of dark, heavy glyphs across the body, finer on the head and legs
+        # stripes: bold bands of true-black, heavy glyphs across the hot orange
         bands = np.sin(0.034 * x + 1.6 * np.sin(0.011 * y + 0.002 * x) + 0.9 * F.noise(np.stack([x, y, 0 * x], -1), 0, scale=90, seed=k_(5)))
-        stripe = (np.abs(bands) > 0.80) & (sd < -6) & (part != "head")
-        stripe |= (part == "head") & (np.abs(np.sin(0.09 * (x - 420) + 0.5 * np.sin(0.05 * y))) > 0.88) & (y < -40)
+        stripe = (np.abs(bands) > 0.78) & (sd < -6) & (part != "head")
+        stripe |= (part == "head") & (np.abs(np.sin(0.09 * (x - 420) + 0.5 * np.sin(0.05 * y))) > 0.86) & (y < -40)
         belly = F.ss(y, 40, 110) * (part == "torso") + (part == "head") * F.ss(y, -10, 40) * F.ss(x, 500, 560)
-        col = PAL["ember"][None] * (0.85 + 0.3 * F.ss(-y, -60, 120))[:, None]
-        col = col * (1 - belly[:, None]) + PAL["ivory"][None] * belly[:, None]
-        col = np.where(stripe[:, None], np.array([0.10, 0.045, 0.035])[None], col)
-        col = np.where(far[:, None], col * 0.55, col)
+        col = HOT_ORANGE[None] * (0.9 + 0.25 * F.ss(-y, -60, 120))[:, None]
+        col = col * (1 - belly[:, None]) + np.array([1.0, 0.95, 0.85])[None] * belly[:, None]
+        col = np.where(stripe[:, None], np.array([0.012, 0.006, 0.004])[None], col)
+        col = np.where(far[:, None], col * 0.5, col)
         depth = np.where(far, -90.0, depth)
-        rim = F.ss(sd, -14, -2)
-        bright = np.where(stripe, 0.4, 1.3 + 0.35 * rim + 0.2 * belly)
-        weight = np.where(stripe, 1.0, 0.5 + 0.25 * belly)
-        keep = np.where(stripe, 0.05, 0.2)
+        bright = np.where(stripe, 0.25, 1.6 + 0.6 * rim + 0.2 * belly)
+        weight = np.where(stripe, 1.0, 0.55 + 0.25 * belly)
+        keep = np.where(stripe, 0.0, 0.12)
     elif name == "hummingbird":
         A, root = RG.hummingbird_pose(t); X, Y, R = _pose_rigged(name, t, A, root)
         bird = np.isin(part, ["body", "bill", "tail"])
         gorget = (part == "body") & (np.hypot(x + 110, y + 600) < 55)
-        irid = F.hsv(0.40 + 0.08 * np.sin(x * 0.02 + t * 3) + 0.05 * np.sin(y * 0.03), 0.65, 0.95)
-        col = np.where(bird[:, None], irid * 0.8 + PAL["jade"] * 0.2, 0)
-        col = np.where(gorget[:, None], PAL["rose"][None] * 1.1, col)
-        col = np.where((part == "bill")[:, None], np.array([0.25, 0.22, 0.25])[None], col)
-        petal = part == "flower"
-        throat = petal & (x > -470)
-        col = np.where(petal[:, None], PAL["rose"] * 0.7 + PAL["violet"] * 0.3, col)
-        col = np.where(throat[:, None], PAL["gold"][None], col)
-        col = np.where((part == "stem")[:, None], PAL["jade"] * 0.75, col)
-        rim = F.ss(sd, -12, -2)
-        bright = 1.2 + 0.4 * rim + 0.3 * bird + 0.3 * throat
-        weight = np.where(bird, 0.7, 0.55)
+        irid = F.hsv(0.40 + 0.07 * np.sin(x * 0.025 + t * 4) + 0.05 * np.sin(y * 0.03 - t * 3), 0.85, 1.0)   # emerald, shifting
+        col = np.where(bird[:, None], irid, 0)
+        col = np.where(gorget[:, None], MAGENTA[None] * (0.8 + 0.3 * np.sin(x * 0.05 + t * 5))[:, None], col)
+        col = np.where((part == "bill")[:, None], np.array([0.30, 0.26, 0.30])[None], col)
+        petal = part == "flower"; centre = np.hypot(x - RG.FLOWER_C[0], y - RG.FLOWER_C[1]) / RG.FLOWER_R
+        col = np.where(petal[:, None], F.ramp(centre, [0, 0.25, 0.6, 1.0], [np.array([0.35, 0.0, 0.08]), HIBISCUS_DEEP, HIBISCUS, HIBISCUS_EDGE]), col)
+        col = np.where((part == "stamen")[:, None], np.array([1.0, 0.82, 0.25])[None], col)
+        col = np.where((part == "stem")[:, None], np.array([0.15, 0.6, 0.35])[None], col)
+        bright = 1.55 + 0.6 * rim + 0.3 * bird + 0.5 * (part == "stamen")
+        weight = np.where(bird | petal, 0.72, 0.55)
+        keep = 0.12
     elif name == "koi":
         which = f["which"]
         X, Y, R = RG.koi_place(x, y, t, which)
@@ -204,16 +213,14 @@ def animal_state(name, t):
         orange = np.where(which == 0, patch > 0.25, patch > -0.45)            # kohaku: white with red; and its twin, red with white
         head = (x < 0.14 * RG.KOI_L)
         orange = np.where(which == 0, orange | head, orange & ~head)          # tancho-red crown on the white one
-        bodyp = (part == "body")
-        finp = ~bodyp
-        red = np.array([1.0, 0.36, 0.16])
-        col = np.where(orange[:, None], red * 0.85 + PAL["ember"] * 0.15, PAL["ivory"][None] * 1.0)
-        col = np.where(finp[:, None], PAL["ivory"] * 0.8 + PAL["gold"] * 0.2 + red * 0.25 * orange[:, None], col)
-        rim = F.ss(sd, -12, -2)
-        bright = np.where(finp, 1.15, 1.35 + 0.15 * (~orange)) + 0.4 * rim
-        weight = np.where(finp, 0.3, 0.62 + 0.25 * orange)
-        alpha_fin = np.where(finp, 0.7, 1.0)
+        finp = part != "body"
+        col = np.where(orange[:, None], KOI_RED[None], np.array([1.0, 0.99, 0.96])[None])
+        col = np.where(finp[:, None], np.array([1.0, 0.92, 0.85]) * 0.9 + KOI_RED * 0.1, col)
+        bright = np.where(finp, 1.1, 1.45 + 0.05 * (~orange)) + 0.55 * rim
+        weight = np.where(finp, 0.25, 0.65 + 0.25 * orange)
+        alpha_fin = np.where(finp, 0.55, 1.0)
         depth = np.where(finp, depth * 0.3 - 20, depth)
+        keep = 0.1
     else:
         X, Y, R, col, bright, weight, depth = stag_body(t, f, x, y, sd, part, depth)
     k, ox, oy = FIG[name]
@@ -223,7 +230,7 @@ def animal_state(name, t):
         lowest = Y[hoof].max() if hoof.any() else 0.0
         Y = Y - lowest - 30 * RG.gallop_air(t)
     P = to_world(X, Y, depth)
-    kp = np.broadcast_to(np.asarray(keep, float), (n,))[:, None]           # always a trace of the syntax colour
+    kp = np.broadcast_to(np.asarray(keep, float), (n,))[:, None] * 0.75    # always a trace of the syntax colour
     col = col * (1 - kp) + m.syntax[ids] * kp
     sc = np.full(n, f["scale"] * k)
     alpha = alpha_fin if name == "koi" else np.ones(n)
@@ -241,14 +248,40 @@ def stag_body(t, f, x, y, sd, part, depth):
     X = np.where(head, hx + (X - hx) * np.cos(yaw), X)                       # the head turns toward us: foreshortened
     depth = np.where(head, depth + (X - hx) * 0 + 40 * np.sin(yaw), depth)
     far = np.char.startswith(part.astype(str), "F")
-    light = np.clip(0.5 - (y + 640) / 800 + 0.4 * F.ss(-sd, 0, 50), 0, 1)
-    col = F.ramp(light, [0, 0.5, 1], [PAL["ember"] * 0.45, PAL["gold"] * 0.9, PAL["ivory"]])
-    col = np.where(far[:, None], col * 0.55, col)
+    light = np.clip(0.55 - (y + 640) / 800 + 0.4 * F.ss(-sd, 0, 50), 0, 1)
+    col = F.ramp(light, [0, 0.55, 1], [GOLD_DEEP * 0.8, SILVER * 0.85 + CROWN_GOLD * 0.15, np.array([1.0, 1.0, 1.0])])
+    ruff = (part == "neck") & (x < 330)
+    col = np.where(ruff[:, None], col * 0.85 + CROWN_GOLD * 0.15, col)
+    col = np.where(far[:, None], col * 0.5, col)
     depth = np.where(far, -80.0, depth)
-    rim = F.ss(sd, -14, -2)
-    bright = 1.15 + 0.5 * light + 0.4 * rim
-    weight = 0.45 + 0.55 * light
+    rim = F.ss(sd, -16, -2)
+    bright = 1.15 + 0.35 * light + 0.55 * rim
+    bright = np.where(head, bright * (0.55 + 0.45 * np.cos(yaw)), bright)   # the turned head is denser on screen
+    weight = 0.5 + 0.5 * light
     return X, Y, R, col, bright, weight, depth
+
+
+def koi_streamers(t, n):
+    """thin strokes of code trailing from each koi: a fan of tail streamers and long pectoral ribbons, rippling, laid in
+    the fish's rest frame and bent round the circle with it"""
+    L = RG.KOI_L
+    strokes = []
+    for w in (0, 1):
+        for k in range(7):                                                  # the tail fan
+            y0 = (k - 3) / 3 * 0.15 * L
+            strokes.append((w, 0.88 * L, y0 * 0.8, 0.42 * L + 0.08 * L * np.cos(k), 0.9 * y0 / L, k * 0.7))
+        for sg in (-1, 1):                                                  # pectoral ribbons
+            for j in range(2):
+                strokes.append((w, 0.26 * L, sg * (0.15 + 0.03 * j) * L, 0.30 * L, sg * (0.5 + 0.2 * j) * 0.25, 3 + sg + j))
+    per = max(n // len(strokes), 2)
+    i = np.arange(n); k = np.minimum(i // per, len(strokes) - 1); u = (i - k * per) / per
+    S_ = np.array(strokes); w, x0, y0, ln, spread, ph = [S_[k, c] for c in range(6)]
+    def at(uu):
+        x = x0 + ln * uu
+        y = y0 + spread * L * uu ** 1.2 + 0.06 * L * uu ** 1.5 * np.sin(2 * np.pi * 1.4 * (t - 14.5) - 5.5 * uu + ph)
+        return RG.koi_place(x, y, t, w)
+    X, Y, _ = at(u); X2, Y2, _ = at(u + 0.01)
+    return X, Y, np.arctan2(Y2 - Y, X2 - X), 1 - u
 
 
 @functools.lru_cache(maxsize=1)
@@ -261,7 +294,7 @@ def antler_layout():
     for pts, lev, rows in RG.antler_tree():
         seglen = np.linalg.norm(np.diff(pts, axis=0), axis=1); cum = np.r_[0, np.cumsum(seglen)]; Ltot = cum[-1]
         for r in range(rows):
-            sc0 = 1.25 if lev == 0 else 1.05
+            sc0 = 1.45 if lev == 0 else 1.15
             s_ = 0.0
             while s_ < Ltot and k < len(ids):
                 u = s_ / Ltot; sc = sc0 * (1 - 0.4 * u)
@@ -337,14 +370,24 @@ def pose_all(name, t):
         col[wg] = irid * 0.75 + m.syntax[wg] * 0.25; br[wg] = 1.25 + 0.4 * (r / 345); wt[wg] = 0.2
         sc[wg] = f["scale"] * 1.3 * FIG[name][0]; al[wg] = np.where(side > 0, 0.75, 0.45) * (0.55 + 0.45 * (r / 280))
         br[wg] = 1.5 + 0.5 * (r / 345); wt[wg] = 0.35
+    if name == "koi":                                                      # long translucent fins and tail streamers
+        ns = min(1500, len(left)); sg = left[:ns]; left = left[ns:]
+        X, Y, Rr, A_ = koi_streamers(t, ns)
+        kf, oxf, oyf = FIG[name]
+        pos[sg] = to_world(X * kf + oxf, Y * kf + oyf, -15.0)
+        roll[sg] = Rr; col[sg] = np.array([1.0, 0.9, 0.85]) * 0.75 + KOI_RED * 0.25 * (A_ > 0.5)[:, None]
+        col[sg] = col[sg] * 0.88 + m.syntax[sg] * 0.12
+        br[sg] = 1.6; wt[sg] = 0.3; sc[sg] = f["scale"] * kf * 0.95; al[sg] = 0.6 * A_ + 0.3
     if name == "stag":
         aids, X, Y, Z, Rr, grow, asc, spare = antlers(t, f)
         kf, oxf, oyf = FIG[name]; X, Y, Z = X * kf + oxf, Y * kf + oyf, Z * kf
         pos[aids] = to_world(X, Y, Z * 0.8 + 40)
-        roll[aids] = Rr; col[aids] = PAL["gold"] * 0.75 + PAL["ivory"] * 0.25
-        col[aids] = col[aids] * 0.82 + m.syntax[aids] * 0.18
-        lv = antler_layout()[3]
-        br[aids] = (0.75 + 0.45 * np.clip(lv, 0, 1.2)) * (0.8 + 0.2 * grow); wt[aids] = 0.55 + 0.25 * np.clip(lv, 0, 1); sc[aids] = asc * FIG[name][0]; al[aids] = grow
+        roll[aids] = Rr
+        lv = antler_layout()[3]; tip = np.clip(lv - np.floor(lv), 0, 1) * (lv > 0.5) + np.clip(lv, 0, 1) * (lv <= 1)
+        col[aids] = CROWN_GOLD * (0.75 + 0.25 * tip[:, None]) + np.array([1.0, 0.97, 0.85]) * (0.25 * tip)[:, None]
+        col[aids] = col[aids] * 0.88 + m.syntax[aids] * 0.12
+        br[aids] = (0.95 + 0.45 * np.clip(lv, 0, 2) / 2) * (0.75 + 0.25 * grow); wt[aids] = 0.55 + 0.3 * np.clip(lv / 2, 0, 1)
+        sc[aids] = asc * FIG[name][0]; al[aids] = grow
         hide = grow <= 0
         # ungrown branches wait inside the head, invisible
         pos[aids[hide]] = to_world(X[hide] * 0 + X[0], Y[hide] * 0 + Y[0], 0 * X[hide])
@@ -428,10 +471,11 @@ def sea_state(t, base):
     lat = (P[:, 0] - C[0]) / dist
     path = np.exp(-(lat / (0.10 + 0.12 * (1 - far))) ** 2)
     glint = np.clip(deep.caustic(P[:, 0] * 0.6, P[:, 1] * 0.25, t * 1.3), 0, 1)
-    c = (PAL["violet"] * 0.32 + PAL["sky"] * 0.10) * (1 - far[:, None]) + (PAL["rose"] * 0.35 + PAL["ember"] * 0.35) * far[:, None]
-    c = c * (1 - path[:, None] * 0.6) + (PAL["gold"] * 0.7 + PAL["ivory"] * 0.3) * (path * 0.6)[:, None]
-    c = c * 0.8 + m.syntax[used] * 0.2
-    lv = 0.45 + 0.55 * far ** 1.2 + 0.35 * glint + path * (0.4 + 1.3 * glint)
+    night = np.array([0.10, 0.20, 0.42]); moon = np.array([1.0, 0.88, 0.62])
+    c = night * (1 - far[:, None] * 0.4) + np.array([0.25, 0.30, 0.50]) * (far[:, None] * 0.4)
+    c = c * (1 - path[:, None] * 0.75) + moon * (path * 0.75)[:, None]
+    c = c * 0.85 + m.syntax[used] * 0.15
+    lv = 0.30 + 0.35 * far ** 1.2 + 0.30 * glint + path * (0.3 + 2.2 * glint ** 1.5)
     out.color[used] = out.color[used] * (1 - w2) + c * w2
     out.bright[used] = out.bright[used] * (1 - w) + lv * w
     out.weight[used] = out.weight[used] * (1 - w) + (0.12 + 0.25 * glint + 0.15 * far + 0.45 * path * glint) * w
@@ -456,7 +500,8 @@ def _flock_local():
     """each flock glyph's place in the unit ball twice over: where it sat in the whale, and where it will sit in the
     horse, so the murmuration starts as the whale loosened and ends as the horse folded up"""
     m = B.mat(); c = deep.cast(); sk = c["skin"]; f = figure("horse")
-    lw = F.rand_sphere(m, k_(12)) * np.array([0.9, 0.5, 0.6]) + np.array([0.75, 0.0, 0.0])   # spray: around the head
+    ja, jv = deep.spray_jets()                                      # spray: its jets fan out ahead of the head, in order
+    lw = np.stack([0.55 + 0.5 * jv, 0.55 * np.sin(ja) * (0.3 + 0.7 * jv), 0.5 * np.cos(ja) * (0.3 + 0.7 * jv)], -1)
     lw[sk.ids] = np.stack([(0.42 - np.clip(sk.s, 0, 1)) * 2.0, -np.clip(sk.b / 260.0, -1, 1) * 0.6, np.clip(sk.z / 260.0, -1, 1) * 0.5], -1)
     lh = F.rand_sphere(m, k_(13)) * 0.9
     x, y = f["x"], f["y"]

@@ -103,7 +103,7 @@ def caustic(x, y, t):
 RAYS = np.array([[-3300, -1500, 120], [-2700, -500, 150], [-2300, -1900, 100], [-1700, -900, 170], [-1200, 100, 110],
                  [-700, -1300, 160], [-200, -400, 120], [300, -1000, 140], [800, 0, 100], [-1000, -2300, 190],
                  [1300, -500, 120], [-2900, 400, 90]], float)
-RAY_N, RAY_LEN, STREAK = 4800, 1900.0, 9
+RAY_N, RAY_LEN, STREAK = 4800, 2600.0, 9
 
 
 @functools.lru_cache(maxsize=1)
@@ -124,7 +124,7 @@ def ray_field(P, t):
         o = np.array([x + 60 * np.sin(0.35 * t + k * 1.7), y, 0.0])
         d = P - o; along = d @ SUN; perp = np.linalg.norm(d - along[:, None] * SUN[None], axis=1)
         shim = 0.6 + 0.4 * np.sin(1.1 * t + k * 2.1) * np.sin(0.63 * t + k)
-        out += np.exp(-(perp / w) ** 2) * np.exp(-np.maximum(along, 0) / 1500.0) * (along > -50) * shim
+        out += np.exp(-(perp / w) ** 2) * np.exp(-np.maximum(along, 0) / 2200.0) * (along > -50) * shim
     return out
 
 
@@ -136,7 +136,7 @@ def rays_state(t):
     l = (l0 + speed * (t - T0) + pos_in * S.CW * 1.6) % RAY_LEN
     P = o + l[:, None] * SUN + (lat * w)[:, None] * side + (dep * w)[:, None] * fwd
     shim = 0.6 + 0.4 * np.sin(1.1 * t + ray * 2.1) * np.sin(0.63 * t + ray)
-    fade = F.ss(l, 0, 200) * np.exp(-l / 1300.0) * (1 - F.ss(l, RAY_LEN * 0.75, RAY_LEN))
+    fade = F.ss(l, 0, 200) * np.exp(-l / 2200.0) * (1 - F.ss(l, RAY_LEN * 0.8, RAY_LEN))
     core = np.exp(-(lat ** 2 + dep ** 2))
     return P, fade * shim * (0.35 + 0.65 * core)
 
@@ -351,11 +351,12 @@ def camera(t):
     if t < 3.4:
         w = float(F.sss((t - T0) / 0.9)); lc = B.lift_camera(t)
         cam = lc.lerp(cam, w); cam.down = lc.down * (1 - w) + np.array([0, 0, 1.0]) * w
+        cam.aperture = cam.aperture * (1 - 0.7 * float(F.sss((t - T0) / 0.5)))       # the rain in sharp focus
     return cam
 
 
-DUSK_TOP, DUSK_BOT = np.array([0.008, 0.012, 0.045]), np.array([0.040, 0.030, 0.075])   # the menagerie's sky too
-DUSK_HORIZON = np.array([0.21, 0.09, 0.10])
+DUSK_TOP, DUSK_BOT = np.array([0.002, 0.004, 0.014]), np.array([0.008, 0.014, 0.040])   # night: the menagerie's sky too
+DUSK_HORIZON = np.array([0.10, 0.11, 0.16])                       # a low moon's glow on the horizon
 
 
 def look(t, cam):
@@ -368,12 +369,16 @@ def look(t, cam):
     glow = np.array([0.05, 0.16, 0.18])
     if z[0] > 0: lk.bg_glow = (float(np.clip(x[0], -300, 1380)), float(np.clip(y[0], -500, 1350)), 560.0, glow)
     else: lk.bg_glow = (540.0, -560.0, 560.0, glow * 0.6)
-    if t < 4.0 and under < 1:                                      # still above, in the lead's light
-        a = B.lift_look(t); a.bg_glow = (540.0, -560.0, 560.0, np.array([0.0, 0.0, 0.0])); lk = a.lerp(lk, under)
-    elif under < 1:                                                # surfaced with the whale: dusk over the sea
-        a = Look(bg_top=DUSK_TOP, bg_bottom=DUSK_BOT, bg_glow=(540.0, 860.0, 520.0, DUSK_HORIZON),
-                 fog=np.array([0.07, 0.035, 0.06]), fog_density=1 / 3200.0, fog_start=1500.0, bloom=0.75, bloom_threshold=0.5,
-                 bloom_radius=1.3, additive=0.25, occlusion=3.0, vignette=0.34)
+    if t < 4.0 and under < 1:                                      # still above, in the lead's light, but the water
+        a = B.lift_look(t); a.bg_glow = (540.0, -560.0, 560.0, np.array([0.0, 0.0, 0.0]))   # glows up as the rain lands
+        lk = a.lerp(lk, max(under, 0.75 * float(F.sss((t - T0) / 0.8))))
+        lk.bloom = max(lk.bloom, 0.85 * float(F.sss((t - T0) / 0.5)) + lk.bloom * (1 - float(F.sss((t - T0) / 0.5))))
+    elif under < 1:                                                # surfaced with the whale: night over the sea
+        bx, by, bz, _ = cam.project((BREACH + np.array([0.0, -250.0, -650.0]))[None])   # the moon behind the breach
+        a = Look(bg_top=DUSK_TOP, bg_bottom=DUSK_BOT, bg_glow=(float(np.clip(bx[0], 0, 1080)), float(np.clip(by[0], 0, 1350)), 520.0,
+                                                           np.array([0.13, 0.16, 0.28])),
+                 fog=np.array([0.012, 0.018, 0.045]), fog_density=1 / 3400.0, fog_start=1400.0, bloom=0.95, bloom_threshold=0.42,
+                 bloom_radius=1.35, additive=0.25, occlusion=3.0, vignette=0.38)
         lk = a.lerp(lk, under)
     return lk, under
 
@@ -402,10 +407,15 @@ def state(t):
     sink = ~surf & landed                                          # the rest fall through and sink, slowing
     vh = 2 * np.maximum(c["z0"], 20) / fall; ds = np.maximum(t - hit, 0)
     pos[sink, 2] = (-sh + vh * 0.3 * (1 - np.exp(-ds / 0.3)) + 90 * ds)[sink]
-    splash = np.exp(-np.maximum(t - hit, 0) / 0.10) * landed
+    splash = np.exp(-np.maximum(t - hit, 0) / 0.18) * landed
     col = a.color.astype(np.float64); br = a.bright.astype(np.float64); wt = a.weight.astype(np.float64)
     sc = a.scale.astype(np.float64); alpha = np.ones(n)
-    br = br + 1.4 * splash
+    # the rain pours: falling ribbons brighten and go luminous as they gather speed, and flash where they pierce the water
+    pour = e * (1 - landed)
+    col = col * (1 - 0.55 * pour[:, None]) + np.array([0.72, 0.95, 1.0]) * (0.55 * pour)[:, None]
+    br = br + 1.3 * pour + 2.2 * splash
+    wt = wt + 0.45 * pour + 0.4 * splash
+    sc = sc * (1 + 0.25 * pour)
     # ---- the surface, from below: cyan lines, caustic ridges heavier and warmer, brightest overhead
     s_ = np.nonzero(surf)[0]
     cau = caustic(h[s_, 0], h[s_, 1], t)
@@ -418,7 +428,7 @@ def state(t):
               + (S.DEEP["sun"] * 0.8 + m.syntax[s_] * 0.2) * cc)
     edge = F.ss(h[s_, 1], -960, -700) * F.ss(-h[s_, 0], -2980, -2650) * F.ss(h[s_, 0], -2050, -1750)
     u_ = under
-    s_br = (0.95 + 1.5 * cau * (0.5 + snell) + 1.1 * snell + 0.5 * far) * u_ + (1 - u_) * (0.6 + 0.6 * cau)
+    s_br = (0.95 + 1.5 * cau * (0.5 + snell) + 1.1 * snell + 0.5 * far) * u_ + (1 - u_) * (1.15 + 1.4 * cau)   # glowing from above too
     s_wt = 0.30 + 0.65 * np.clip(cau, 0, 1) * (0.5 + 0.5 * snell) + 0.2 * snell
     col[s_] = col[s_] * (1 - sw[:, None]) + sc_col * sw[:, None]
     br[s_] = br[s_] * (1 - sw) + s_br * sw
@@ -474,7 +484,13 @@ def inhabit(t, c, cam, pos, col, br, wt, sc, roll, alpha, hit):
     pose = whale_pose(round(t, 5))
     P, nrm, udir = WH.place(pose)
     wc, wb, ww = WH.shade(pose, P, nrm, cam.pos, TO_SUN)
-    wb = wb * (1 - 0.3 * float(F.ss(t, 9.7, 10.15)))                     # out of the water, in the dusk, it is not lit from above
+    sil = float(F.ss(t, 9.75, 10.15))                                     # out of the water: backlit by the moon
+    if sil > 0:
+        Vc = np.asarray(cam.pos)[None] - P; Vc /= np.linalg.norm(Vc, axis=1, keepdims=True)
+        rimw = (1 - np.abs((nrm * Vc).sum(1))) ** 2
+        wc = wc * (1 - 0.65 * sil) + np.array([0.80, 0.88, 1.0]) * (rimw * sil * 0.9)[:, None]
+        wb = wb * (1 - 0.35 * sil) + 1.4 * rimw * sil
+        ww = ww * (1 - 0.3 * sil) + 0.4 * rimw * sil
     lr = c["line_rand"][wid]
     order = np.clip(sk.s / WH.S_END, 0, 1) * 0.65 + 0.35 * lr
     order = np.where(sk.part >= 2, 0.45 + 0.4 * lr, order)
@@ -490,9 +506,14 @@ def inhabit(t, c, cam, pos, col, br, wt, sc, roll, alpha, hit):
     RP, lum = rays_state(t)
     tr = F.sss(F.clamp01((t - 3.45 - 0.5 * c["line_rand"][rid]) / 0.6))
     rc = S.DEEP["sun"] * 0.5 + S.DEEP["foam"] * 0.3 + m.syntax[rid] * 0.2
-    _take(rid, tr, pos, col, br, wt, sc, RP, rc, 0.45 + 1.9 * lum, 0.15 + 0.8 * np.clip(lum, 0, 1), 1.45)
-    alpha[rid] = alpha[rid] * (1 - tr) + np.clip(0.1 + 1.2 * lum, 0, 1) * tr
-    roll[rid] = _screen_roll(cam, RP, SUN) * tr
+    Bv = 0.45 + 1.9 * lum; Wv = 0.15 + 0.8 * np.clip(lum, 0, 1); Av = np.clip(0.1 + 1.2 * lum, 0, 1)
+    fs, FP, fglint = far_school(t)                                       # a third of them: a far school in the deep
+    RP[fs] = FP; Bv[fs] = 1.05 + 1.6 * fglint; Wv[fs] = 0.45; Av[fs] = 0.95
+    rc[fs] = np.array([0.70, 0.86, 0.95]) * 0.85 + m.syntax[rid[fs]] * 0.15
+    rdir = np.broadcast_to(SUN, RP.shape).copy(); rdir[fs] = np.array([1.0, 0.0, 0.0])
+    _take(rid, tr, pos, col, br, wt, sc, RP, rc, Bv, Wv, 1.45)
+    alpha[rid] = alpha[rid] * (1 - tr) + Av * tr
+    roll[rid] = _screen_roll(cam, RP, rdir) * tr
     # ---- the bait ball
     bid = c["bait"]
     BP, bvel, glint = bait_state(t, pose)
@@ -507,15 +528,36 @@ def inhabit(t, c, cam, pos, col, br, wt, sc, roll, alpha, hit):
     tm = np.full(len(mid_), float(F.sss((t - 3.4) / 0.9)))
     _take(mid_, tm, pos, col, br, wt, sc, MP, mcol, 0.85 + 0.6 * mcol.max(1), 0.3 + 0.65 * mcol.max(1), 1.1)
     roll[mid_] = _screen_roll(cam, MP, mu) * tm
-    # ---- the rest: plankton and drifting motes, dark in the water and lit inside the shafts
+    # ---- the rest: plankton and drifting motes, dark in the water and lit inside the shafts; some of it a far school
     rest = c["rest"]
     PP = plankton(t)
     tp = F.sss(F.clamp01((t - 3.5 - 0.6 * c["line_rand"][rest]) / 0.7))
     lum = np.clip(ray_field(PP, t), 0, 1.3)
     pc = S.DEEP["plankton"] * 0.5 + S.DEEP["sun"] * 0.3 + m.syntax[rest] * 0.2
-    _take(rest, tp, pos, col, br, wt, sc, PP, pc, 0.45 + 1.6 * lum, 0.12 + 0.6 * lum, 0.9)
-    alpha[rest] = alpha[rest] * (1 - tp) + np.clip(0.30 + 1.0 * lum, 0, 1) * tp
+    Bv = 0.45 + 1.6 * lum; Wv = 0.12 + 0.6 * lum; Av = np.clip(0.30 + 1.0 * lum, 0, 1)
+    _take(rest, tp, pos, col, br, wt, sc, PP, pc, Bv, Wv, 0.9)
+    alpha[rest] = alpha[rest] * (1 - tp) + Av * tp
     roll[rest] = _screen_roll(cam, PP, SUN) * tp
+
+
+@functools.lru_cache(maxsize=1)
+def _far_school_consts():
+    """a second school, far off and deep below the whale's glide, so the dark lower water has life in it"""
+    c = cast(); m = B.mat(); r = c["rays"]
+    sel = np.nonzero(F.rand(m, k_(50))[r] < 0.34)[0]
+    cam = rig_camera(5.2); R = cam.basis()
+    centre = np.asarray(cam.pos) + R[2] * 2500 + R[1] * 950 + R[0] * 150
+    rr = F.rand(m, k_(51))[r[sel]] ** 0.5; ph = F.TAU * F.rand(m, k_(52))[r[sel]]; hh = 2 * F.rand(m, k_(53))[r[sel]] - 1
+    return sel, centre, rr, ph, hh
+
+
+def far_school(t):
+    sel, c, rr, ph, hh = _far_school_consts()
+    th = ph + 0.9 * t
+    rad = 520 * rr * (1 + 0.25 * np.sin(2 * th + t))
+    P = c + np.stack([rad * np.cos(th) * 1.4, rad * np.sin(th), 260 * hh * (1 - 0.5 * rr)], -1)
+    P = P + 60 * F.curl(P, t, scale=400, speed=0.4, seed=k_(54))
+    return sel, P, np.clip(np.sin(th * 2 + 1.3 * t), 0, 1) ** 10
 
 
 @functools.lru_cache(maxsize=1)
@@ -581,20 +623,35 @@ GRAV = 3000.0                                     # stylised: the splash falls b
 
 @functools.lru_cache(maxsize=1)
 def _spray_consts():
+    """the breach's water, as smooth fields rather than dice, so it moves in sheets and streams:
+    the crown is the torn surface around the hole, thrown up in fingers that vary smoothly round the ring;
+    the deep's glyphs (bait ball, manta) come up as jets, each jet a run of code in reading order"""
     m = B.mat(); c = cast(); role = c["role"]
     h = m.home.astype(np.float64)
     dsurf = np.hypot(h[:, 0] - BREACH[0], h[:, 1] - BREACH[1])
-    crown = (role == 1) & (dsurf < 520)                                # the sheet around the breach is torn up
+    crown = (role == 1) & (dsurf < 560)                                # the sheet around the breach is torn up
     deep = (role == 3) | (role == 4)                                   # the bait ball and the manta come up with it
     spray = crown | deep
-    r1, r2, r3, r4 = F.rand(m, k_(40)), F.rand(m, k_(41)), F.rand(m, k_(42)), F.rand(m, k_(44))
-    ang = F.TAU * r4 + 0.35 * F.noise(np.stack([h[:, 0], h[:, 1], 0 * r4], -1), 0, scale=90.0, seed=k_(48))
-    r5, r6 = F.rand(m, k_(45)), F.rand(m, k_(46))
-    t_launch = np.where(crown, T_BREACH + 0.02 + 0.10 * dsurf / 520 + 0.12 * r2, T_BREACH + 0.05 + 0.42 * r2 ** 1.3)
-    rad = np.where(crown, dsurf, 60 + 380 * np.sqrt(r3))
-    vup = np.where(crown, (700 + 1300 * r5 ** 0.7) * (1.15 - 0.5 * dsurf / 520), 1500 + 1100 * r3 * (1 - 0.4 * r2))
-    vout = np.where(crown, 250 + 700 * r6, 200 + 500 * r1 * r3)
+    a_c = np.arctan2(h[:, 1] - BREACH[1], h[:, 0] - BREACH[0])
+    finger = 0.5 + 0.5 * np.sin(7 * a_c + 1.5 * np.sin(3 * a_c))      # seven fingers of the crown
+    q = dsurf / 560
+    # jets: rank the deep glyphs in reading order; JETS runs of code, each launched over time like water from a hose
+    JETS = 26
+    rank = np.zeros(m.n); dd = np.nonzero(deep)[0]; rank[dd] = np.arange(len(dd)) / max(len(dd), 1)
+    k = np.floor(rank * JETS); v = rank * JETS - k
+    a_j = F.TAU * k / JETS + 0.25 * np.sin(k * 2.3)
+    ang = np.where(crown, a_c, a_j)
+    t_launch = np.where(crown, T_BREACH + 0.02 + 0.14 * q, T_BREACH + 0.04 + 0.05 * (k % 4) + 0.38 * v)
+    rad = np.where(crown, dsurf, 70 + 70 * (k % 3))
+    vup = np.where(crown, (850 + 900 * finger) * (1.25 - 0.6 * q), 1650 + 450 * np.sin(k * 1.7) - 300 * v)
+    vout = np.where(crown, 260 + 420 * finger + 200 * q, 220 + 160 * np.cos(k * 2.9))
     return spray, crown, ang, t_launch, rad, vup, vout
+
+
+def spray_jets():
+    """for each deep spray glyph: (jet angle, position along its jet 0..1), for whoever continues the spray"""
+    spray, crown, ang, tl, rad, vup, vout = _spray_consts()
+    return ang, np.clip((tl - T_BREACH - 0.04) / 0.53, 0, 1)
 
 
 def spray_positions(t):
@@ -605,8 +662,9 @@ def spray_positions(t):
     base = BREACH + np.stack([rad * dirx, rad * diry, np.zeros_like(rad)], -1)
     P = base + np.stack([vout * dirx * dt, vout * diry * dt, -vup * dt + 0.5 * GRAV * dt * dt], -1)
     # sheets of water tear into ragged fingers and droplets: smooth turbulence that grows with time in the air
-    grow = np.clip(dt, 0, None)[:, None] ** 1.2 * 420.0
-    return P + grow * F.curl(base * 1.3, 0.0, scale=170.0, speed=0.0, seed=k_(47)), dt
+    grow = np.clip(dt, 0, None)[:, None] ** 1.3 * 380.0
+    key = np.stack([np.cos(ang) * 400 + rad, np.sin(ang) * 400, vup * 0.3], -1)   # smooth over the sheet: it tears, not scatters
+    return P + grow * F.curl(key, 0.0, scale=420.0, speed=0.0, seed=k_(47)), dt
 
 
 def breach(t, c, cam, pos, col, br, wt, sc, alpha):
@@ -630,7 +688,7 @@ def breach(t, c, cam, pos, col, br, wt, sc, alpha):
     wl = F.ss(dt, -0.05, 0.12) * spray
     foam = S.DEEP["foam"] * 0.75 + m.syntax * 0.25
     col[:] = col * (1 - wl[:, None]) + foam * wl[:, None]
-    br[:] = br * (1 - wl) + (1.1 + 0.9 * np.exp(-np.maximum(dt, 0) / 0.25)) * wl
+    br[:] = br * (1 - wl) + (0.85 + 0.45 * np.exp(-np.maximum(dt, 0) / 0.25)) * wl
     wt[:] = wt * (1 - wl) + 0.35 * wl
     sc[:] = sc * (1 - wl) + 1.15 * wl
     alpha[:] = np.maximum(alpha, wl)
