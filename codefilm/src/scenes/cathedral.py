@@ -74,8 +74,10 @@ def _spline(t):
     if t <= ts[0]: return vals[0]
     if t >= ts[-1]: return vals[-1]
     i = int(np.searchsorted(ts, t) - 1); u = (t - ts[i]) / (ts[i + 1] - ts[i])
-    def tan(j):                                                    # zero tangents at the ends: the move eases in and out
+    def tan(j):                                                    # zero tangents at the ends and at held keys
         if j <= 0 or j >= len(ts) - 1: return 0 * vals[j]
+        if min(np.linalg.norm(vals[j, :3] - vals[j - 1, :3]), np.linalg.norm(vals[j, :3] - vals[j + 1, :3])) < 1.5:
+            return 0 * vals[j]                                     # a hold: the camera settles and stays (no overshoot)
         return (vals[j + 1] - vals[j - 1]) / (ts[j + 1] - ts[j - 1])
     h = ts[i + 1] - ts[i]; u2, u3 = u * u, u * u * u
     return ((2 * u3 - 3 * u2 + 1) * vals[i] + (u3 - 2 * u2 + u) * h * tan(i) + (-2 * u3 + 3 * u2) * vals[i + 1]
@@ -285,8 +287,9 @@ def crowd_hide(pos, cam, t):
 def apply_crowd(st, t, weight=1.0):
     """cut the crowd out of the picture, and light the backdrop's edge around every head and shoulder: the rim"""
     L = CB.layout()
-    dc = np.linalg.norm(np.asarray(st.camera.pos) - CB.world(CB.CROWD_EYE)) / CB.K
-    weight = weight * float(F.ss(dc, 14.0, 7.0))                              # we are among them only near their spot
+    fwd = CB.CROWD_AT - CB.CROWD_EYE; fwd[1] = 0; fwd /= np.linalg.norm(fwd)  # we stand behind the crowd, or not at all
+    ahead = float((CB.metres(np.asarray(st.camera.pos)[None])[0] - CB.CROWD_EYE) @ fwd)
+    weight = weight * float(F.ss(CB.NEAR_ROW - ahead, 1.5, 3.0))
     ph = L.kind == CB.PHONE
     st.alpha[ph] = (st.alpha[ph] * weight).astype(np.float32)
     if weight <= 0: return st
@@ -562,7 +565,7 @@ def _whale_screen():
     x, y, _, _ = camera(26.95).project(CB.layout().pos); return x, y
 
 
-WHALE_PATH = [(470.0, 740.0), (510.0, 735.0), (550.0, 722.0), (590.0, 700.0)]      # in the shot's own image
+WHALE_PATH = [(520.0, 745.0), (550.0, 740.0), (580.0, 728.0), (615.0, 708.0)]      # in the shot's own image
 WHALE_BODY = np.array([(0.50, 0.0), (0.47, -0.045), (0.38, -0.085), (0.22, -0.11), (0.05, -0.115), (-0.10, -0.10),
                        (-0.18, -0.085), (-0.21, -0.118), (-0.235, -0.085), (-0.30, -0.055), (-0.38, -0.02), (-0.41, -0.01),
                        (-0.41, 0.012), (-0.30, 0.04), (-0.15, 0.075), (0.0, 0.10), (0.15, 0.115), (0.30, 0.105),
@@ -577,7 +580,7 @@ def _whale(t, x, y):
     dark gap, over a dim deep-blue sea with fine caustics.  Returns (intensity, colour, darkness) per glyph."""
     tau = t - 26.45; s = float(np.clip(tau / 1.05, 0, 1))
     c, hd = _bez(WHALE_PATH, s)
-    Lw = 640.0
+    Lw = 610.0
     dx, dy = x - c[0], y - c[1]
     a = (dx * hd[0] + dy * hd[1]) / Lw; q = (-dx * hd[1] + dy * hd[0]) / Lw
     ph = F.TAU * 1.3 * tau

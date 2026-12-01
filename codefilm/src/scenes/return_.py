@@ -1,13 +1,17 @@
 """scenes/return_.py -- 36.5 to 40.0 s, the return.
 
-On the downbeat at 36.5 a ripple leaves the heart of the cathedral, the way the first ripple left the caret: every
-character it passes flashes, lifts off the stone and turns weightless.  Then the whole building streams home as a
-reverse murmuration: each glyph swings out through a shared gathering point above the page, falls in over its own home
-from where it once floated, and lands on its exact line and column with a tick of light (and a key click in the
-score).  The far corners of the codebase land first; the landing converges on the caret like a tide coming in; the five
-characters of run() are the very last, and the caret swallows them, because at frame 0 they have not been typed yet.
-From 39.45 s the picture is boundaries.home(t), the editor at rest, identical to frame 0; the caret blinks once and is
-lit on the last frame, as it is on the first.
+The finale has left the cathedral glowing.  On the downbeat at 36.5 a ripple leaves the rose, the way the first ripple
+left the caret: every line of code it passes peels off the stone as a ribbon of luminous text, flashes, and spirals out
+toward us.  The camera pulls back out of the square, fast, and the ribbons chase it: they gather into one great sheet,
+the whole codebase set in its own lines, folded and rippling in depth like a murmuration seen from inside, while the
+church shrinks into the night behind it.  Every line in the sheet is already where it will be on the screen; only its
+depth is wrong.  When the camera comes to rest in front of the editor the sheet flattens: the codebase around the
+page lands first, out of frame, then the page's own lines fly forward one after another from the top, each snapping
+into its row and column with a tick of light (a key click in the score) while its line number appears in the gutter.
+The five characters of run() fly into the caret and vanish, because in frame 0 they have not been typed yet.  From
+39.45 s the picture is boundaries.home(t), identical to frame 0, and the caret blinks.
+
+Every glyph is always in a line of text: nothing is ever loose, so nothing reads as snow.
 """
 import functools
 import numpy as np
@@ -15,117 +19,200 @@ from .. import boundaries as B
 from ..engine import fields as F, style as S
 from ..engine.state import Camera, Look, mix
 
-T0, T1, REST = 36.5, 40.0, 39.45            # scene range; from REST on the picture is the editor, exactly
+T0, T1, REST = 36.5, 40.0, 39.45
+CAM_T0, CAM_T1 = 36.6, 38.3                  # the pull-back out of the square, to the editor's camera
+ROW_T0, ROW_T1 = 38.36, 39.12                # the page's rows land, top to bottom
+APPROACH = 0.30                              # each line's flight out of the flock into its row
+CX, CY = S.W / 2, S.H / 2
+
+
+def _line_ids(m):
+    key = m.file.astype(np.int64) * 100000 + m.line
+    _, inv = np.unique(key, return_inverse=True)
+    return inv
 
 
 @functools.lru_cache(maxsize=1)
 def _plan():
-    """everything about the flight that does not depend on t: where the ripple starts, who leaves and lands when"""
+    """everything that does not depend on t"""
     m = B.mat(); a = B.B5(T0); cam = a.camera
-    # the ripple's origin: the point of the form nearest the centre of the picture at 36.5
-    x, y, z, _ = cam.project(a.pos); vis = (z > cam.near) & (a.alpha > 0.05) & (x > 0) & (x < S.W) & (y > 0) & (y < S.H)
-    if vis.sum() < 10: vis = np.ones(m.n, bool)
-    c = np.argmin(np.where(vis, np.hypot(x - S.W / 2, y - S.H * 0.45), np.inf))
-    origin = a.pos[c].astype(np.float64)
-    d = np.linalg.norm(a.pos - origin, axis=1); d = np.where(vis, d, np.percentile(d[vis], 95) * (1 + 0.3 * F.rand(m, 301)))
-    tau_lift = T0 + 0.7 * np.clip(d / np.percentile(d, 98), 0, 1.2) + 0.03 * F.rand(m, 302)
-    # landing order: far from the caret first, the caret's own line last
-    h = m.home.astype(np.float64); ch = m.caret_home.astype(np.float64)
-    dc = np.hypot((h[:, 0] - ch[0]) * 0.85, h[:, 1] - ch[1]); dn = dc / dc.max()
-    dv = np.hypot(h[:, 0] - ch[0], h[:, 1] - ch[1]); dv = dv / dv[m.viewport].max()
-    tau_land = np.where(m.viewport, 38.45 + 0.66 * (1 - np.clip(dv, 0, 1)) ** 1.15, 37.7 + 0.45 * (1 - dn) ** 1.5)
-    tau_land = tau_land + 0.035 * F.rand(m, 303)
-    tau_land[m.typed_order] = 39.22 + 0.035 * np.arange(len(m.typed_order))
-    tau_go = np.minimum(tau_lift + 0.22 + 0.08 * F.rand(m, 304), tau_land - 1.0)
-    H = 120 + 260 * (0.5 + 0.5 * F.noise(h, 0, scale=600, seed=8)) + 60 * F.rand(m, 305)   # falls in from this high
-    # a coherent sheet: each glyph's place in the stream is where it stood in the picture at 36.5
-    u = np.clip(x / S.W, -0.3, 1.3); v = np.clip(y / S.H, -0.3, 1.3)
-    sheet = np.stack([(u - 0.5) * 1100, (v - 0.5) * 900, 220 * F.noise(a.pos, 0, scale=500, seed=9)], -1)
-    lift_dir = -np.asarray(cam.basis()[2]) * 0.6 + np.array([0, -0.8, 0])  # toward the camera and up
-    return origin, tau_lift, tau_go, tau_land, H, sheet, lift_dir, cam
-
-
-FLOCK_PATH = np.array([[0, 0, 0], [540.0, 250.0, -1500.0], [560.0, 520.0, -650.0], [540.0, 640.0, -260.0]])
-
-
-def _flock_center(t):
-    """the flock's centre: from the heart of the building, out and over, down onto the page"""
-    origin = _plan()[0]; P = FLOCK_PATH.copy(); P[0] = origin + np.array([0, -150.0, -200.0])
-    s = float(F.sss((t - 36.8) / 2.3)); return ((1 - s) ** 3) * P[0] + 3 * (1 - s) ** 2 * s * P[1] + 3 * (1 - s) * s * s * P[2] + s ** 3 * P[3]
+    x, y, z, _ = cam.project(a.pos)
+    vis = (z > cam.near) & (a.alpha > 0.05) & (x > -50) & (x < S.W + 50) & (y > -50) & (y < S.H + 50)
+    # the ripple's heart: the rose, if the cathedral says where it is; else the brightest dense part of the picture
+    ox, oy = S.W * 0.4, S.H * 0.6
+    try:
+        from . import cathedral_build as CB
+        r = (CB.layout().kind == CB.ROSE) & vis
+        if r.sum() > 20: ox, oy = float(np.median(x[r])), float(np.median(y[r]))
+    except Exception:
+        pass
+    ln = _line_ids(m); nl = ln.max() + 1
+    # per line: where its glyphs are on screen at 36.5 (hidden glyphs borrow their line's visible ones)
+    sx = np.where(vis, x, np.nan); sy = np.where(vis, y, np.nan)
+    cnt = np.bincount(ln, vis.astype(float), nl)
+    lx = np.bincount(ln, np.nan_to_num(sx), nl) / np.maximum(cnt, 1)
+    ly = np.bincount(ln, np.nan_to_num(sy), nl) / np.maximum(cnt, 1)
+    lx = np.where(cnt > 0, lx, ox + 700 * (np.random.default_rng(3).random(nl) - 0.5))
+    ly = np.where(cnt > 0, ly, oy - 500 * np.random.default_rng(4).random(nl))
+    dist = np.hypot(lx - ox, ly - oy); dn = np.clip(dist / np.percentile(dist, 97), 0, 1.15)
+    g = np.random.default_rng(11); rl = g.random(nl)
+    t_dep = T0 + 0.08 + 0.58 * dn + 0.05 * rl                       # a ripple out from the rose
+    # landing: off-screen lines first (they land out of frame), then the page's rows from the top
+    row = m.row
+    in_view = m.viewport
+    rowl = np.full(nl, -1); np.maximum.at(rowl, ln, np.where(in_view, row, -1))
+    hx = m.home[:, 0].astype(np.float64); hy = m.home[:, 1].astype(np.float64)
+    lhx = np.bincount(ln, hx, nl) / np.bincount(ln, minlength=nl); lhy = np.bincount(ln, hy, nl) / np.bincount(ln, minlength=nl)
+    far = np.hypot((lhx - 540) / 1.3, lhy - 675); farn = far / far.max()
+    t_land = np.where(rowl >= 0, ROW_T0 + (ROW_T1 - ROW_T0) * np.clip(rowl, 0, S.CARET_ROW) / S.CARET_ROW + 0.012 * rl,
+                      38.25 + 0.5 * (1 - farn) ** 0.7 + 0.04 * rl)
+    last = ln[m.typed_order[0]] if len(m.typed_order) else -1
+    if last >= 0: t_land[last] = ROW_T1 + 0.05                       # run() goes home into the caret, last of all
+    D0 = 900 + 1300 * rl                                             # each line's depth behind its row in the sheet
+    lum = m.syntax * 0.78 + np.array([0.85, 0.92, 1.0], np.float32) * 0.22
+    return dict(ln=ln, t_dep=t_dep, t_land=t_land, D0=D0, rl=rl, lum=lum, last=last, ox=ox, oy=oy, rowl=rowl)
 
 
 def _camera(t):
-    """from the cathedral's camera home to the editor's, swinging wide on the way so the flock is in the picture"""
-    a = B.B5(min(t, T0 + 0.6)).camera; e = Camera.editor()
-    s = float(F.sss((t - 36.7) / (38.95 - 36.7)))
-    mid_pos = np.array([560.0, 820.0, -3100.0]); fc = _flock_center(t)
-    pos = (1 - s) ** 2 * np.asarray(a.pos) + 2 * (1 - s) * s * mid_pos + s * s * e.pos
-    tgt = (1 - s) ** 2 * np.asarray(a.target) + 2 * (1 - s) * s * fc + s * s * e.target
-    cam = a.lerp(e, s); cam.pos, cam.target = pos, tgt
-    cam.focus = float(np.linalg.norm(fc - pos)) * (1 - s) + S.CAM_D * s
-    cam.aperture = float((a.aperture * (1 - s) + 4.0 * np.sin(np.pi * s)) * (1 - F.ss(s, 0.75, 1.0)))
+    """the pull-back: B5's camera (still drifting) to the editor's, along a gentle arc, the lens closing as it lands"""
+    a = B.B5(min(t, CAM_T0)).camera; e = Camera.editor()
+    s = float(F.sss((t - CAM_T0) / (CAM_T1 - CAM_T0)))
+    lift = np.array([0.0, -900.0, 0.0]) * np.sin(np.pi * s)         # rise a little on the way, so the sheet is seen from above
+    pos = np.asarray(a.pos) * (1 - s) + e.pos * s + lift
+    fa = np.asarray(a.target) - np.asarray(a.pos); fa /= np.linalg.norm(fa)
+    fe = e.target - e.pos; fe /= np.linalg.norm(fe)
+    om = np.arccos(np.clip(fa @ fe, -1, 1)); fwd = (np.sin((1 - s) * om) * fa + np.sin(s * om) * fe) / max(np.sin(om), 1e-9) if om > 1e-6 else fe
+    cam = Camera(pos, pos + fwd * 1000.0, np.array([0.0, 1.0, 0.0]), focal=float(a.focal * (1 - s) + e.focal * s), near=40.0)
+    cam.focus = float(2400 * (1 - s) + S.CAM_D * s)
+    cam.aperture = float((a.aperture * (1 - s) + 1.5 * np.sin(np.pi * s)) * (1 - F.ss(s, 0.7, 1.0)))
     return cam
+
+
+FLOCK_C = np.array([560.0, 800.0])         # where the folded codebase hovers on screen while the page is written
+SHEET_K = 0.6                              # the sheet is the page at this size on screen
+
+
+def sheet_depth(t):
+    return 3700.0 - 1100.0 * float(F.ss(t, 37.3, 38.6))           # the sheet keeps coming toward us
+
+
+def sheet(t, cam, P):
+    """the flock: the whole codebase, every line still a line, set as one folded, twisting sheet of text that hovers in
+    depth.  Each glyph keeps its place in its line (so every line reads), the sheet is the page shrunk and rolled, and
+    it twists about its long axis in a travelling fold, which is how a murmuration looks from inside it.  Returns
+    world positions and depth (camera z) for every glyph."""
+    m = B.mat(); ln = P["ln"]
+    hx = m.home[:, 0].astype(np.float64); hy = m.home[:, 1].astype(np.float64)
+    gather = float(F.sss((t - 36.8) / 1.3))
+    k = SHEET_K + 0.04 * np.sin(1.3 * t)
+    U = (hx - 540.0) * k; V = (hy - 600.0) * k * 0.9
+    th = -0.42 * (1 - float(F.sss((t - 37.0) / 1.4)))                 # the whole sheet rolls level as it comes
+    phi = 1.0 * np.sin(U / 300.0 - 2.3 * t + 0.6) * (0.75 + 0.25 * np.cos(0.9 * t))    # the travelling twist
+    Vy, Vz = V * np.cos(phi), V * np.sin(phi)
+    ripple = 10 * np.sin(hx / 120.0 - 3.0 * t + P["rl"][ln] * 6.0)   # each line ripples along its length, as in B1
+    cx = FLOCK_C[0] + 40 * np.sin(0.8 * t); cy = FLOCK_C[1] - 30 * np.cos(0.7 * t) - 120 * (1 - gather)
+    c, s_ = np.cos(th), np.sin(th)
+    sxp = cx + c * U - s_ * (Vy + ripple); syp = cy + s_ * U + c * (Vy + ripple)
+    # in 3D: the sheet banks round to face us, a swell rolls through it, it pitches level -- a murmuration turning
+    G0 = sheet_depth(t)
+    Xs = (sxp - CX) * G0 / cam.focal; Ys = (syp - CY) * G0 / cam.focal
+    bank = float(F.ss(t, 37.05, 38.45))
+    psi = -0.80 * (1 - bank) + 0.10 * np.sin(1.7 * t) * (1 - bank)
+    chi = 0.42 * (1 - bank)
+    Zs = 2.4 * Vz * G0 / cam.focal + 260 * np.sin(Xs / 620.0 - 2.6 * t) * np.cos(Ys / 700.0 + 0.8 * t) * (1 - 0.6 * bank)
+    x1 = Xs * np.cos(psi) + Zs * np.sin(psi); z1 = -Xs * np.sin(psi) + Zs * np.cos(psi)
+    y2 = Ys * np.cos(chi) - z1 * np.sin(chi); z2 = Ys * np.sin(chi) + z1 * np.cos(chi)
+    G = G0 + z2 + 200 * P["rl"][ln]
+    R = cam.basis(); X, Y = x1, y2
+    us = np.cos(psi) * R[0] + np.sin(psi) * np.sin(chi) * R[1] - np.sin(psi) * np.cos(chi) * R[2]
+    vs = np.cos(chi) * R[1] + np.sin(chi) * R[2]
+    return np.asarray(cam.pos)[None] + X[:, None] * R[0] + Y[:, None] * R[1] + G[:, None] * R[2], G, us, vs
 
 
 def state(t):
     if t >= REST: return B.home(t)
-    m = B.mat(); origin, tau_lift, tau_go, tau_land, H, sheet, lift_dir, cam0 = _plan()
-    a = B.B5(min(t, T0 + 1.0))                                           # the form, still moving for a moment
+    m = B.mat(); P = _plan(); ln = P["ln"]
+    a = B.B5(min(t, 37.3))                                            # the church, still breathing for a moment
     home = B.home(t)
-    # 1. lift: a flash and a short rise, rippling out from the heart of the building
-    al = np.maximum(t - tau_lift, 0); pl = 1 - np.exp(-al / 0.3) * (1 + al / 0.3)
-    flash = F.ss(t - tau_lift, 0.0, 0.04) * np.exp(-np.maximum(t - tau_lift - 0.04, 0) / 0.12)   # 0 on the boundary frame
-    lifted = a.pos + lift_dir[None] * ((60 + 80 * F.rand(m, 307)) * pl)[:, None]
-    # 2. into the flock, which carries everyone over the page
-    fc = _flock_center(t); hd = _flock_center(t + 0.05) - fc
-    # each glyph's place in the flock drifts from where it stood on the facade to a small map of where it lives
-    # on the page, so that late in the flight the flock is the page, folded up, and it unfolds into it
-    w = float(F.sss((t - 37.9) / 0.8))                                  # the page's own glyphs unfold late
-    wg = np.where(m.viewport, w, F.sss((t - 36.9) / 0.6))[:, None]     # the rest sort themselves by destination early
-    loc_a = np.clip(sheet / np.array([550.0, 450.0, 220.0]), -1.3, 1.3) * 0.75 + 0.3 * F.rand_sphere(m, 311)
-    hh = m.home.astype(np.float64)
-    loc_b = np.stack([np.tanh((hh[:, 0] - 540) / 1400) * 1.35, np.clip(-(hh[:, 1] - 675) / 700, -1.4, 1.3),
-                      0.35 * F.rand_sphere(m, 312)[:, 2]], -1)
-    loc = loc_a * (1 - wg) + loc_b * wg
-    dims = np.array([560.0, 330.0, 360.0]) * np.array([1 + 0.15 * w, 1 + 0.1 * w, 1 - 0.6 * w])
-    hdn = hd / max(np.linalg.norm(hd), 1e-6); hdn = hdn * (1 - w) + np.array([1.0, 0, 0]) * w
-    from ..engine.flights import flock
-    Fp = flock(m, t, fc, hdn, dims, seed=23, local=loc, waves=1.0 - 0.6 * w, curl_amt=0.3 - 0.15 * w)
-    e_in = F.sss((t - tau_go) / 0.75)
-    arc = np.sin(np.pi * e_in)[:, None] * 120 * F.curl(lifted, t, scale=400, speed=0.6, seed=24)
-    Pa = lifted * (1 - e_in)[:, None] + Fp * e_in[:, None] + arc
-    # 3. down onto its own home, from above, as the editor's page fills toward the caret
-    hp = m.home.astype(np.float64).copy(); hp[m.typed_order] = m.caret_home + np.array([1.0, 0, 0])
-    lead = np.where(m.viewport, np.minimum(np.maximum(tau_land - tau_go - 0.8, 0.45), 1.1), 0.5)
-    t_leave = tau_land - lead
-    e_out = F.clamp01((t - t_leave) / (tau_land - t_leave)); eo = F.sss(e_out)
-    c2 = hp + np.stack([0 * H, -0.2 * H, -H], -1)
-    D = ((1 - eo) ** 2)[:, None] * Fp + (2 * (1 - eo) * eo)[:, None] * c2 + (eo ** 2)[:, None] * hp
-    P = Pa * (1 - eo)[:, None] + D * eo[:, None]
-    q = np.maximum(e_in * 0.5, 0.5 + 0.5 * eo) * (e_in > 0)               # 0 lifted .. 0.5 in the flock .. 1 home
-    # 4. looks: stone colours -> luminous syntax in the flock -> the editor's colours on landing
-    st = mix(a, home, F.ss(q, 0.25, 0.75).astype(np.float32), pos=P.astype(np.float32))
-    lum = m.syntax * 0.85 + np.array([0.8, 0.9, 1.0], np.float32) * 0.15
-    fly = (np.sqrt(np.clip(np.sin(np.pi * q), 0, 1)))[:, None] * (q < 0.999)[:, None]
-    st.color = (st.color * (1 - fly) + lum * fly).astype(np.float32)
-    tick = np.exp(-np.maximum(t - tau_land, 0) / 0.07) * (t >= tau_land)
-    st.bright = (st.bright * (1 + 0.6 * flash * (1 - e_in)) * (1 - 0.1 * fly[:, 0]) + 1.3 * tick).astype(np.float32)
-    st.weight = np.where(eo >= 1, S.REGULAR + 0.4 * tick, st.weight * (1 - fly[:, 0]) + 0.3 * fly[:, 0]).astype(np.float32)
-    st.scale = (st.scale * (1 - 0.22 * fly[:, 0])).astype(np.float32)
-    st.alpha = np.where(m.typed, (1 - F.ss(eo, 0.8, 1.0)) * np.maximum(a.alpha, 0.0), st.alpha).astype(np.float32)
-    st.scale = np.where(m.typed, st.scale * (1 - 0.8 * F.ss(eo, 0.75, 1.0)), st.scale).astype(np.float32)
-    cam = _camera(t); st.camera = cam
+    cam = _camera(t)
+    Wf, G, us, vs = sheet(t, cam, P)
+    tl = P["t_land"][ln]
+    w_app = F.clamp01((t - (tl - APPROACH)) / APPROACH)               # 0 in the flock .. 1 in its row
+    # 1. peel: a line leaves the stone with a flash, its glyphs close behind one another from its left end
+    td = P["t_dep"][ln] + 0.0012 * np.minimum(m.col, 80)
+    e = F.sss((t - td) / 0.9)
+    flash = F.ss(t - td, 0.0, 0.05) * np.exp(-np.maximum(t - td - 0.05, 0) / 0.16)
+    R = cam.basis(); cp = np.asarray(cam.pos); f = cam.focal
+    def to_cam(W): Q = (W - cp) @ R.T; z = np.maximum(Q[:, 2], 60.0); return Q[:, 0] / z, Q[:, 1] / z, z
+    ua, va, za = to_cam(a.pos.astype(np.float64)); uf, vf, zf = to_cam(Wf)
+    za = np.maximum(za, 200.0)
+    # from the stone into the flock: screen paths that curl gently about the rose (coherent streams), depth in log
+    u_ = ua * (1 - e) + uf * e; v_ = va * (1 - e) + vf * e
+    sw = 0.38 * np.sin(np.pi * e) * (0.8 + 0.4 * P["rl"][ln])
+    cs, sn = np.cos(sw), np.sin(sw); oxn, oyn = (P["ox"] - CX) / f, (P["oy"] - CY) / f
+    u1 = oxn + cs * (u_ - oxn) - sn * (v_ - oyn); v1 = oyn + sn * (u_ - oxn) + cs * (v_ - oyn)
+    z1 = np.exp(np.log(za) * (1 - e) + np.log(zf) * e)
+    # out of the flock into its row: up and over, a quick flight, the snap of a small overshoot, a tick of light
+    hp = m.home.astype(np.float64).copy()
+    if P["last"] >= 0: hp[m.typed_order] = m.caret_home.astype(np.float64) + np.array([1.0, 0, 0])
+    uh, vh, zh = to_cam(hp); zh = np.maximum(zh, 600.0)
+    q = F.ease_io(w_app, 2.4); qd = F.ease_out_back(w_app, 1.6)
+    u2 = u1 * (1 - q) + uh * q; v2 = v1 * (1 - q) + vh * q - 0.10 * np.sin(np.pi * q) * (0.6 + 0.4 * P["rl"][ln])
+    z2 = np.exp(np.log(z1) * (1 - qd) + np.log(zh) * qd) if True else z1
+    z2 = np.where(qd > 1, zh * (1 - 0.06 * (qd - 1)), z2)
+    pos = cp[None] + np.stack([u2 * z2, v2 * z2, z2], -1) @ R
+    landed = w_app >= 1
+    pos = np.where(landed[:, None], hp, pos)
+    if P["last"] >= 0:                                                 # run() flies into the caret
+        ty = m.typed_order; wt = F.ss(w_app[ty], 0.35, 1.0)
+        pos[ty] = pos[ty] * (1 - wt)[:, None] + (m.caret_home + np.array([1.0, 0, 0]))[None] * wt[:, None]
+    G = np.where(w_app > 0, z2, np.where(e < 1, z1, G))
+    # 2. looks: stone -> luminous syntax in the sheet -> the editor's own colours on landing
+    st = mix(a, home, F.ss(e, 0.1, 0.9).astype(np.float32), pos=pos.astype(np.float32))
+    fly = (F.ss(e, 0.0, 0.5) * (1 - F.ss(w_app, 0.7, 1.0)))[:, None]
+    st.color = (st.color * (1 - fly) + P["lum"] * fly).astype(np.float32)
+    tick = np.exp(-np.maximum(t - P["t_land"][ln], 0) / 0.06) * (t >= P["t_land"][ln])
+    depthdim = np.clip(2200.0 / G, 0.55, 1.0) ** 0.5
+    st.bright = (st.bright * (1 - fly[:, 0]) + fly[:, 0] * (1.05 + 0.3 * P["rl"][ln]) * depthdim
+                 + 1.2 * flash * (1 - e) + 1.1 * tick).astype(np.float32)
+    transit = (e > 0) & ~landed
+    st.bright = np.where(transit, np.minimum(st.bright, 1.55 + 0.6 * tick), st.bright).astype(np.float32)
+    st.weight = np.where(landed, S.REGULAR + 0.45 * tick,
+                         st.weight * (1 - fly[:, 0]) + (0.32 + 0.3 * flash) * fly[:, 0]).astype(np.float32)
+    sc_sheet = SHEET_K * sheet_depth(t) / cam.focal                            # type at the sheet's own scale: never condensed
+    sc_fly = sc_sheet * (1 - q) + q                                     # growing to the editor's size as it lands
+    st.scale = np.where(landed, 1.0, a.scale * (1 - e) + sc_fly * e).astype(np.float32)
+    hidden = a.alpha < 0.05                                             # reserve glyphs (inside, under the square)
+    st.alpha = np.where(hidden, a.alpha + (1 - a.alpha) * F.ss(e, 0.55, 0.95), np.maximum(st.alpha, F.ss(e, 0.0, 0.4))).astype(np.float32)
+    if P["last"] >= 0:
+        ty = m.typed_order; st.alpha[ty] = (1 - F.ss(w_app[ty], 0.7, 1.0)) * st.alpha[ty]
+        st.scale[ty] = st.scale[ty] * (1 - 0.85 * F.ss(w_app[ty], 0.5, 1.0))
+    # orientation: off the stone's surfaces, facing the camera in the sheet (= lying on the page at the end)
     st.u = st.v = None
-    if a.u is not None:                                                  # surfaces let go of their glyphs gradually
-        w = F.ss(e_in, 0.0, 0.5)[:, None]; R = cam.basis()
-        st.u = (a.u * (1 - w) + R[0] * w).astype(np.float32); st.v = (a.v * (1 - w) + R[1] * w).astype(np.float32)
-    st.roll = None if a.roll is None else (a.roll * (1 - F.ss(e_in, 0, 0.5))).astype(np.float32)
-    s = float(F.sss((t - 37.6) / (39.3 - 37.6)))
+    if a.u is not None:
+        wo = F.ss(e, 0.0, 0.6)[:, None]
+        qq = q[:, None]; tu = us[None] * (1 - qq) + R[0][None] * qq; tv = vs[None] * (1 - qq) + R[1][None] * qq
+        U = a.u * (1 - wo) + tu * wo; V = a.v * (1 - wo) + tv * wo
+        U /= np.maximum(np.linalg.norm(U, axis=1, keepdims=True), 1e-9); V /= np.maximum(np.linalg.norm(V, axis=1, keepdims=True), 1e-9)
+        landed3 = landed[:, None]
+        st.u = np.where(landed3, np.array([1.0, 0, 0]), U).astype(np.float32)
+        st.v = np.where(landed3, np.array([0, 1.0, 0]), V).astype(np.float32)
+    st.roll = None
+    st.camera = cam
+    # 3. the light: the square's night -> the sheet's glow -> the editor
+    s = float(F.sss((t - 37.3) / 1.5))
     lk = a.look.lerp(B.editor_look(), s)
-    mid = float(np.sin(np.pi * F.clamp01((t - 37.0) / 2.2)))
-    lk.additive = lk.additive * (1 - mid) + 0.3 * mid; lk.bloom = lk.bloom * (1 - mid) + 0.55 * mid
-    lk.bloom_threshold = lk.bloom_threshold * (1 - mid) + 0.6 * mid
+    mid = float(np.sin(np.pi * F.clamp01((t - 36.6) / 2.3)))
+    lk.bloom = lk.bloom * (1 - mid) + 0.6 * mid; lk.bloom_threshold = lk.bloom_threshold * (1 - mid) + 0.5 * mid
+    lk.additive = lk.additive * (1 - mid) + 0.08 * mid; lk.occlusion = lk.occlusion * (1 - mid) + 3.0 * mid
+    lk.bg_glow = None if s > 0.5 else lk.bg_glow
+    lk.vignette = lk.vignette * (1 - s)
     st.look = lk
-    ui = float(F.ss(t, 38.9, 39.4))
-    st.extra, st.rects = B.chrome(t, ui=ui, typed=0, caret=B.caret_on(t))
+    # 4. the editor's furniture: each line number appears as its line lands; the bar and the caret at the very end
+    st.extra, st.rects = B.chrome(t, ui=float(F.ss(t, 39.1, 39.4)), typed=0, caret=B.caret_on(t))
+    ex = st.extra
+    if len(ex["pos"]):
+        r = np.round((ex["pos"][:, 1] - S.TOP - 11 + S.MIDLINE * S.FS) / S.LH).astype(int)
+        trow = ROW_T0 + (ROW_T1 - ROW_T0) * np.clip(r, 0, S.CARET_ROW) / S.CARET_ROW
+        ex["alpha"] = F.ss(t, trow, trow + 0.12).astype(np.float32)
     return st
