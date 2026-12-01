@@ -118,7 +118,19 @@ def lift_camera(t):
     off = np.array([0.0, np.sin(el) * dist, -np.cos(el) * dist]); dn = np.array([0.0, np.cos(el), np.sin(el)])
     cy, sy = np.cos(yaw), np.sin(yaw); Rz = np.array([[cy, -sy, 0], [sy, cy, 0], [0, 0, 1]])
     return Camera(pivot + Rz @ off, pivot - np.array([0, 0, 120.0 * c]), Rz @ dn, focal=S.CAM_D,
-                  focus=dist, aperture=P["aperture"] * c)
+                  focus=dist, aperture=P["aperture"] * c * (1 - 0.5 * surge(t)))     # sharper as the ribbons come
+
+
+def surge(t):
+    """0 -> 1 from 1.6 s: the floating codebase gathers energy and comes toward us before it falls into the sea"""
+    return float(F.ss(t, 1.6, 2.75))
+
+
+def _toward_camera():
+    """the direction from the plain toward the laid-back camera (B1's camera at the end of the crane)"""
+    P = LIFT_CAM; el, yaw = np.radians(P["elev"]), np.radians(P["yaw"])
+    d = np.array([0.0, np.sin(el), -np.cos(el)]); cy, sy = np.cos(yaw), np.sin(yaw)
+    return np.array([[cy, -sy, 0], [sy, cy, 0], [0, 0, 1]]) @ d
 
 
 def lift_look(t):
@@ -129,6 +141,9 @@ def lift_look(t):
     lk.bg_top = S.EDITOR_BG_TOP * (1 - c) + np.array([0.010, 0.014, 0.030]) * c
     lk.bg_bottom = S.EDITOR_BG_BOT * (1 - c) + np.array([0.004, 0.006, 0.014]) * c
     lk.vignette = 0.35 * c
+    g = surge(t) * (1 - float(F.ss(t, 2.7, 3.3)))                       # the glow rises with the surge, and hands
+    lk.bloom += 0.25 * g; lk.bloom_threshold -= 0.07 * g; lk.exposure = 1.0 + 0.12 * g
+    lk.bg_bottom = lk.bg_bottom + np.array([0.020, 0.012, 0.004]) * g   # a warm light under the plain
     return lk
 
 
@@ -147,11 +162,18 @@ def weightless(t):
     pos = h + drift
     pos[:, 2] -= H * p + 10 * age * p + wave
     pos[:, 1] -= 18 * p * np.sin(0.7 * t + ph_l)                       # lines bob a little, out of step
+    g = surge(t)                                                       # a gentle surge toward us, then a drift
+    toward = (170 * g * g + 70 * max(t - 2.75, 0)) * (0.8 + 0.4 * rl)
+    pos = pos + _toward_camera()[None] * toward[:, None] * p[:, None]
     st.pos = pos.astype(np.float32)
     flash = np.exp(-((t - tau - 0.05) / 0.09) ** 2) * (t > ENTER - 0.05)
-    st.color = (m.syntax * (1 - 0.8 * p[:, None]) + lum * 0.8 * p[:, None]).astype(np.float32)
-    st.bright = (1.0 + 0.35 * p + 0.35 * p * rl + 1.5 * flash).astype(np.float32)
-    st.weight = (S.REGULAR * (1 - p) + 0.17 * p + 0.45 * flash).astype(np.float32)
+    rich = np.clip(m.syntax * 1.12 + np.array([0.10, 0.05, 0.0], np.float32), 0, 1)   # syntax colour, warmed
+    col = m.syntax * (1 - 0.8 * p[:, None]) + lum * 0.8 * p[:, None]
+    gp = (g * p)[:, None]
+    st.color = (col * (1 - 0.65 * gp) + rich * 0.65 * gp).astype(np.float32)
+    gb = g * (1 - float(F.ss(t, 2.7, 3.3)))                            # over to the rain's own light as it pours
+    st.bright = ((1.0 + 0.35 * p + 0.35 * p * rl) * (1 + 0.5 * gb * p) + 1.5 * flash).astype(np.float32)
+    st.weight = (S.REGULAR * (1 - p) + (0.17 + 0.16 * g) * p + 0.45 * flash).astype(np.float32)
     # orientation: a glyph lies along its ribbon (tangent follows the ripple) and the ribbon pitches a little
     u = np.stack([np.ones_like(x), np.zeros_like(x), -slope], -1); u /= np.linalg.norm(u, axis=1, keepdims=True)
     beta = (0.28 * tilt_l + 0.12 * np.sin(0.9 * t + ph_l)) * p
