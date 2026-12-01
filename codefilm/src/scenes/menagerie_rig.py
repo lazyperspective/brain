@@ -402,23 +402,21 @@ def stag_yaw(t):
 
 def antler_tree():
     """the antlers as a tree of 3D polylines in head space (x forward, y down, z toward the viewer), mirrored for the
-    far antler: a main beam sweeping up and back with brow, bez and trez tines, ending in a crown.  Returns a list of
-    (points (k,3), depth, parent index)."""
+    far antler: a main beam that sweeps up, back and out, with brow, bez and trez tines reaching forward, and a crown
+    of tines at the top.  Returns a list of (points (k,3), depth level, rows of text)."""
     out = []
-    def beam(sz):
-        P = np.array([[0, 0, 0], [-25, -110, 25], [-55, -230, 55], [-75, -340, 80], [-70, -450, 95], [-45, -540, 100]], float)
-        P[:, 2] *= sz
-        return P
     for sz in (1.0, -1.0):
-        b = beam(sz); ib = len(out); out.append((b, 0, -1))
-        def tine(i0, d, depth=1):
-            p0 = b[i0]; pts = np.array([p0, p0 + d * 0.5 + np.array([0, -0.15 * np.linalg.norm(d), 0]), p0 + d])
-            out.append((pts, depth, ib))
-        tine(1, np.array([110, -60, 20 * sz]))                                  # brow tine, forward over the face
-        tine(2, np.array([105, -85, 15 * sz]))                                   # bez
-        tine(3, np.array([90, -110, 25 * sz]))                                   # trez
+        b = np.array([[0, 0, 0], [-30, -95, 45], [-70, -200, 95], [-95, -300, 140], [-90, -390, 170], [-60, -465, 185]], float)
+        b[:, 2] *= sz
+        out.append((b, 0, 4))
+        def tine(p0, d, lev, rows):
+            d = np.asarray(d, float); d[2] *= sz
+            mid = p0 + d * 0.5 + np.array([0, -0.18 * np.linalg.norm(d), 0])
+            out.append((np.array([p0, mid, p0 + d]), lev, rows))
+        tine(b[0] + (b[1] - b[0]) * 0.35, [125, -45, 25], 1, 2)                 # brow tine, out over the face
+        tine(b[1] + (b[2] - b[1]) * 0.15, [110, -70, 20], 1, 2)                 # bez
+        tine(b[2] + (b[3] - b[2]) * 0.3, [95, -95, 35], 1, 2)                    # trez
         top = b[-1]
-        for d in ([60, -120, 20], [-10, -135, 40], [-75, -100, 30], [30, -150, -10]):   # the crown
-            dd = np.array(d, float); dd[2] *= sz
-            pts = np.array([b[-2], top, top + dd]); out.append((pts, 2, ib))
+        for d in ([75, -95, 25], [10, -120, 55], [-60, -95, 40], [40, -125, -5], [-15, -85, 95]):   # the crown
+            tine(b[-2] + (top - b[-2]) * 0.6, d, 2, 1)
     return out

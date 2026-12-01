@@ -328,7 +328,7 @@ def place(pose):
         Pr, Fr, Dr, Rr = _interp_frames(pose, np.full(sel.sum(), PEC_S))
         al, be = pose.pec[0] if side > 0 else pose.pec[1]
         root = Pr + (PEC_B * L) * Dr + side * (wid(PEC_S) * 0.72) * Rr
-        A = -0.40 * Fr + 0.60 * Dr + side * 0.69 * Rr; A /= np.linalg.norm(A, axis=1, keepdims=True)
+        A = -0.40 * Fr + 0.80 * Dr + side * 0.45 * Rr; A /= np.linalg.norm(A, axis=1, keepdims=True)
         A = _rot(A, Fr, np.full(sel.sum(), -side * al)); A = _rot(A, Dr, np.full(sel.sum(), side * be))
         C = -Fr - (-Fr * A).sum(1, keepdims=True) * A; C /= np.linalg.norm(C, axis=1, keepdims=True)
         rr = sk.s[sel] * PEC_LEN * L
@@ -396,9 +396,9 @@ def shade(pose, pos, nrm, cam_pos, light_dir, light=1.0):
     flc = under * below[:, None] + over * (1 - below[:, None])
     alb = np.where(fl[:, None], flc, alb)
     lam = np.clip((ndl + 0.45) / 1.45, 0, 1)                                 # wrapped: water scatters the sun
-    lum = 0.62 + 0.62 * lam ** 1.2 + 0.18 * np.clip(-ndl, 0, 1)              # sun from above, bounce from below
+    lum = 0.70 + 0.62 * lam ** 1.2 + 0.18 * np.clip(-ndl, 0, 1)              # sun from above, bounce from below
     rimv = (1 - np.abs(fac)) ** 4 * F.ss(ndl, -0.2, 0.5)
-    col = alb * lum[:, None] + RIM[None] * (0.45 * rimv)[:, None]
+    col = alb * lum[:, None] + RIM[None] * (0.28 * rimv)[:, None]
     # tubercles: knobs on the head catch the light and throw a little shadow
     knob = np.zeros(n)
     body = part <= 1
@@ -432,20 +432,20 @@ def shade(pose, pos, nrm, cam_pos, light_dir, light=1.0):
         wr = 0.9 + 0.14 * np.cos(np.log(np.maximum(sk.ring[eye], 1)) * 9.0) * (1 - F.ss(r, 2.5, 4.5))   # wrinkles around the eye
         ce = np.where((r < 1.0)[:, None], iris, skin_c * (wr * (1 - 0.55 * lid))[:, None])
         rimlid = np.exp(-((r - 1.08) / 0.09) ** 2)
-        ce = ce + np.array([0.75, 0.85, 0.95])[None] * (0.6 * rimlid)[:, None]
+        ce = ce + np.array([0.55, 0.65, 0.75])[None] * (0.25 * rimlid)[:, None]
         # the catchlight, toward the light
         hx, hy = _eye_xy(sk)[eye].T
-        cl = np.exp(-(((hx / (EYE_R * L)) + 0.30) ** 2 + ((hy / (EYE_R * L)) + 0.32) ** 2) / 0.018)
-        ce = ce + np.array([1.0, 0.97, 0.9])[None] * (2.0 * cl)[:, None]
+        cl = np.exp(-(((hx / (EYE_R * L)) + 0.30) ** 2 + ((hy / (EYE_R * L)) + 0.32) ** 2) / 0.006)
+        ce = ce + np.array([1.0, 0.97, 0.9])[None] * (1.2 * cl)[:, None]
         col[eye] = ce
     lumc = col.max(1)
     # edge light: a thin bright rim around every chart's outline where it is the true silhouette
     edge = F.ss(sk.edge, -12.0, -3.0) * np.where(part <= 1, (sk.b < 0) * 1.0, np.where(part == 5, 0.0, 0.6))
-    col = col + RIM[None] * (0.22 * edge * light)[:, None]
+    col = col + RIM[None] * (0.10 * edge * light)[:, None]
     keep = 0.18
     col = col * (1 - keep) + m.syntax[sk.ids] * keep * np.clip(lumc, 0.25, 1.0)[:, None]
     weight = np.clip(0.42 + 0.6 * np.clip(lumc, 0, 1.1) ** 1.2, 0, 1)                   # dark skin is still dense ink
-    bright = 1.0 + 0.55 * np.clip(lumc, 0, 1.4) + 0.12 * edge
+    bright = 1.2 + 0.5 * np.clip(lumc, 0, 1.25) + 0.05 * edge
     if eye.any():
         r = sk.ring[eye] / (EYE_R * L)
         weight[eye] = np.where(r < 1.0, 0.55 + 0.4 * (r > 0.32), weight[eye])

@@ -50,17 +50,21 @@ def energy(t, band="overall"):
 # the camera: a crane and dolly through key positions (metres), smooth (Catmull-Rom) and held at both ends
 # ================================================================================================================
 #         time    eye                      target                 focal  aperture
-KEYS = [(24.45, (63.0, 1.3, -70.0),     (8.0, 50.0, 31.0),     1140.0, 0.35),
-        (26.4,  (61.0, 4.6, -66.0),     (7.0, 52.0, 31.0),     1210.0, 0.35),
-        (28.4,  (57.0, 2.2, -66.0),     (5.0, 44.0, 28.0),     1170.0, 0.35),
-        (30.4,  (44.0, 2.4, -62.0),     (2.0, 32.0, 6.0),      1220.0, 0.7),
-        (32.3,  (22.0, 7.5, -38.0),     (0.3, 23.0, 0.0),      1650.0, 0.8),
-        (32.9,  (38.0, 12.0, -52.0),    (18.0, 66.0, 38.0),    1260.0, 0.5),
-        (33.35, (50.0, 24.0, -48.0),    (24.5, 112.0, 47.0),   1420.0, 0.4),
-        (34.05, (59.0, 2.0, -69.0),     (6.0, 32.0, 30.0),     1120.0, 0.5),
-        (34.45, (63.0, 1.3, -70.0),     (9.0, 52.0, 32.0),     1000.0, 0.35),
-        (35.05, (62.0, 1.3, -69.5),     (8.0, 50.0, 30.0),     1010.0, 0.35),
-        (36.2,  (58.0, 1.3, -68.0),     (5.0, 44.0, 22.0),     1100.0, 0.35)]
+KEYS = [(24.45, (63.0, 1.3, -70.0),     (8.0, 50.0, 31.0),     1140.0, 0.25),   # the square: the church appears
+        (25.4,  (61.0, 2.2, -67.0),     (8.0, 50.0, 31.0),     1180.0, 0.25),   # coloured tracing
+        (26.45, (60.0, 1.6, -68.0),     (11.0, 47.0, 30.0),    1110.0, 0.25),   # the whale (projector's view)
+        (27.9,  (64.0, 2.4, -64.0),     (12.0, 48.0, 32.0),    1120.0, 0.25),   # the murmuration, the stag
+        (28.8,  (74.0, 10.0, -48.0),    (11.0, 46.0, 36.0),    1180.0, 0.3),    # stones fall; crane round to the south
+        (29.85, (72.0, 26.0, -14.0),    (6.0, 46.0, 44.0),     1320.0, 0.3),    # the roof
+        (30.9,  (24.0, 7.5, -40.0),     (0.3, 23.0, 0.0),      1600.0, 0.8),    # the rose
+        (32.15, (12.0, 9.0, -34.0),     (0.3, 22.0, 0.0),      1600.0, 0.8),
+        (32.8,  (2.0, 12.0, -27.0),     (0.0, 17.0, 45.0),     950.0, 0.5),     # down the nave
+        (33.4,  (3.0, 13.0, -22.0),     (0.0, 18.0, 48.0),     950.0, 0.5),
+        (33.95, (38.0, 14.0, -32.0),    (24.5, 84.0, 47.0),    1220.0, 0.4),    # up the tower
+        (34.4,  (46.0, 24.0, -38.0),    (24.5, 118.0, 47.0),   1350.0, 0.35),
+        (34.8,  (63.0, 1.3, -70.0),     (9.0, 56.0, 32.0),     1000.0, 0.25),   # the finale, wide
+        (35.2,  (62.0, 1.3, -69.5),     (8.0, 52.0, 30.0),     1010.0, 0.25),
+        (36.2,  (58.0, 1.3, -68.0),     (5.0, 44.0, 22.0),     1100.0, 0.35)]   # B5
 
 
 def _spline(t):
@@ -297,34 +301,26 @@ def glow_after(st, t):
 # ================================================================================================================
 @functools.lru_cache(maxsize=1)
 def _arrival_plan():
-    m = B.mat(); L = CB.layout(); ring_of, ang0, nr = B._tunnel_layout()
-    r = ring_of.astype(float); rnd = F.rand(m, 3011)
-    # each course of stone is laid as a ribbon: its glyphs leave their ring together, typed on left to right
-    key = L.part.astype(np.int64) * 100000 + np.round(L.hm * 3).astype(np.int64)
-    _, row = np.unique(key, return_inverse=True)
-    lo = np.full(row.max() + 1, np.inf); hi = np.full(row.max() + 1, -np.inf)
-    np.minimum.at(lo, row, L.sl); np.maximum.at(hi, row, L.sl)
-    along = (L.sl - lo[row]) / np.maximum(hi[row] - lo[row], 1e-6)
-    t_dep = 22.74 + 0.0068 * r + 0.07 * along + 0.01 * rnd
-    dur = np.full(m.n, 1.05)
+    """one motion: the tunnel draws back into the doorway, and the church blooms out of the door, the stone nearest
+    the portal first, the crowd pouring out toward us, the spire last"""
+    m = B.mat(); L = CB.layout(); ring_of, ang0, nr = B._tunnel_layout(); rnd = F.rand(m, 3011)
     crowd = (L.kind == CB.CROWD) | (L.kind == CB.PHONE)
-    rowd = L.aux[:, 1]
-    t_dep = np.where(crowd, 23.0 + 0.5 * np.clip((40 - rowd) / 31.5, 0, 1) + 0.12 * along + 0.04 * rnd, t_dep)
+    t_dep = 23.0 + 0.9 * L.order + 0.03 * rnd
     t_dep = np.where(L.kind == CB.ARCH, 99.0, t_dep)
+    dur = np.where(crowd, 0.75, 0.62)
     nw = CB.wvec(L.nrm)
     arch = np.nonzero(L.kind == CB.ARCH)[0]
     return dict(ring=ring_of, ang0=ang0, t_dep=t_dep, dur=dur, nw=nw, reserve=L.hidden.copy(), crowd=crowd, arch=arch, rnd=rnd)
 
 
 def _ring_now(t, P):
-    """the braking tunnel: spin decays and the rings concertina toward the portal; each ring opens outward, a ripple,
-    just before its glyphs leave for the church"""
+    """the braking tunnel: the spin decays and every ring behind the portal draws in to the doorway's size, so the
+    tunnel carries on through the door like a nave"""
     tau = t - T0; ring = P["ring"]; r = ring.astype(float)
     th = P["ang0"] + CB.ring_spin(ring) * CB.BRAKE_T * (1 - np.exp(-tau / CB.BRAKE_T))
     br = 1 + 0.035 * np.sin(F.TAU * tau * 2 - ring * 0.5) * (1 - F.sss(tau / 0.7))
-    inner = 1 - 0.56 * F.sss(tau / 0.8) * (ring >= CB.ARCHIVOLTS)              # the waiting rings draw into the doorway
-    opening = 1.5 * F.sss((t - (P["t_dep"] - 0.25)) / 0.4)
-    rad = B.T_R * br * inner * (1 + opening)
+    inner = 1 - 0.56 * F.sss(tau / 0.8) * (ring >= CB.ARCHIVOLTS)
+    rad = B.T_R * br * inner
     z = B.T_Z0 + r * B.T_GAP * (1 - 0.45 * F.sss(tau / 1.1))
     pos = np.stack([B.T_AX[0] + rad * np.cos(th), B.T_AX[1] + rad * np.sin(th), z], -1)
     tang = np.stack([-np.sin(th), np.cos(th), 0 * th], -1); radial = np.stack([np.cos(th), np.sin(th), 0 * th], -1)
@@ -356,12 +352,10 @@ def arrival(t):
     # flight progress for everything that leaves a ring
     p = F.sss((t - P["t_dep"]) / P["dur"])
     A = ring_pos; Bp = b.pos.astype(np.float64); D = np.linalg.norm(Bp - A, axis=1, keepdims=True)
-    c1 = A + radial * (0.18 * D) + (Bp - A) * 0.2
-    c2 = Bp - L.u.astype(np.float64) * np.minimum(0.3 * D, 450.0)          # each course slides in along itself
+    c1 = A + (Bp - A) / 3.0; c2 = A + (Bp - A) * (2.0 / 3.0)                # straight out of the door: a clean bloom
     cr = P["crowd"]
-    door = CB.world(np.array([0.0, 0.6, -4.0])); toward = CB.wvec(CB.CROWD_AT - CB.CROWD_EYE); toward[1] = 0
-    toward = toward / np.linalg.norm(toward)
-    c1[cr] = door + (A[cr] - door) * 0.1; c2[cr] = Bp[cr] + toward * (0.35 * D[cr]) + np.array([0, 40.0, 0])
+    door = CB.world(np.array([0.0, 0.8, -3.0]))
+    c1[cr] = door; c2[cr] = Bp[cr] + np.array([0, -30.0, 0])
     pp = p[:, None]
     pos = ((1 - pp) ** 3) * A + 3 * ((1 - pp) ** 2) * pp * c1 + 3 * (1 - pp) * pp * pp * c2 + pp ** 3 * Bp
     U = tang * (1 - pp) + b.u * pp; V = feet * (1 - pp) + b.v * pp

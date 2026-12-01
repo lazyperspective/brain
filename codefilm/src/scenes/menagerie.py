@@ -23,7 +23,7 @@ BEATS = (11.5, 12.5, 13.5, 14.5, 15.5)
 NAMES = ("horse", "tiger", "hummingbird", "koi", "stag")
 FLIGHT = 0.30                                      # each morph is a flight this long, landing on the beat
 REST = 16.3                                        # from here on, the picture is final_form(t)
-STAGE = np.array([640.0, -220.0, 0.0])           # the stage: a vertical plane standing on the sea, facing +y
+STAGE = np.array([220.0, -220.0, 0.0])           # the stage: a vertical plane standing on the sea, facing +y
 U_, V_, N_ = np.array([1.0, 0, 0]), np.array([0, 0, 1.0]), np.array([0, 1.0, 0])
 REFLECT = 0.05                                     # share of the flock kept back as glints on the water
 
@@ -53,7 +53,7 @@ def figure(name):
     A = getattr(RG, name)() if name != "koi" else RG.koi()
     want = int(len(ids) * (1 - REFLECT))
     if name == "stag":
-        n_ant = 1700; want -= n_ant
+        n_ant = 1900; want -= n_ant
     if name == "hummingbird":
         want -= 2400
     if name == "koi":
@@ -97,7 +97,7 @@ def to_world(X, Y, depth=0.0):
     return STAGE[None] + X[:, None] * U_[None] + Y[:, None] * V_[None] + np.asarray(depth)[..., None] * N_[None]
 
 
-STAGE_CAM = dict(pos=np.array([640.0, 1120.0, -420.0]), target=np.array([640.0, -220.0, -575.0]), focal=1000.0)
+STAGE_CAM = dict(pos=np.array([220.0, 1120.0, -420.0]), target=np.array([220.0, -220.0, -575.0]), focal=1000.0)
 
 
 def stage_camera(t):
@@ -112,7 +112,7 @@ def camera(t):
     return deep.camera(t).lerp(stage_camera(t), w)
 
 
-SKY_TOP, SKY_BOT, HORIZON = np.array([0.006, 0.008, 0.028]), np.array([0.030, 0.020, 0.050]), np.array([0.15, 0.065, 0.075])
+SKY_TOP, SKY_BOT, HORIZON = deep.DUSK_TOP, deep.DUSK_BOT, deep.DUSK_HORIZON
 
 
 def stage_look(t):
@@ -132,8 +132,8 @@ def look(t):
 # the animals, posed at time t: positions (world), roll, colour, brightness, weight, scale
 # ================================================================================================================
 PAL = S.MENAGERIE
-FIG = dict(horse=(0.80, 0.0, 0.0), tiger=(0.68, 40.0, -40.0), hummingbird=(1.45, 200.0, 0.0), koi=(0.95, 0.0, 30.0),
-           stag=(0.92, 0.0, 0.0))                                          # each figure's scale and offset on the stage
+FIG = dict(horse=(0.84, 0.0, 0.0), tiger=(0.78, 60.0, -10.0), hummingbird=(1.12, 210.0, 0.0), koi=(0.95, 0.0, 30.0),
+           stag=(0.90, -40.0, 0.0))                                          # each figure's scale and offset on the stage
 
 
 def _pose_rigged(name, t, angles, root):
@@ -160,8 +160,8 @@ def animal_state(name, t):
         col = np.where(far[:, None], col * 0.55, col)
         depth = np.where(far, -90.0, depth)
         rim = F.ss(sd, -14, -2)
-        bright = 0.95 + 0.5 * light + 0.45 * rim + 0.3 * mane
-        weight = 0.35 + 0.6 * light
+        bright = 1.15 + 0.55 * light + 0.4 * rim + 0.3 * mane
+        weight = 0.45 + 0.55 * light
     elif name == "tiger":
         A, root = RG.tiger_pose(t); X, Y, R = _pose_rigged(name, t, A, root)
         far = np.isin(part, ["f2u", "f2l", "h2u", "h2l"])
@@ -176,7 +176,7 @@ def animal_state(name, t):
         col = np.where(far[:, None], col * 0.55, col)
         depth = np.where(far, -90.0, depth)
         rim = F.ss(sd, -14, -2)
-        bright = np.where(stripe, 0.45, 1.05 + 0.35 * rim + 0.2 * belly)
+        bright = np.where(stripe, 0.4, 1.3 + 0.35 * rim + 0.2 * belly)
         weight = np.where(stripe, 1.0, 0.5 + 0.25 * belly)
         keep = np.where(stripe, 0.05, 0.2)
     elif name == "hummingbird":
@@ -193,7 +193,7 @@ def animal_state(name, t):
         col = np.where(throat[:, None], PAL["gold"][None], col)
         col = np.where((part == "stem")[:, None], PAL["jade"] * 0.75, col)
         rim = F.ss(sd, -12, -2)
-        bright = 1.0 + 0.4 * rim + 0.25 * bird + 0.3 * throat
+        bright = 1.2 + 0.4 * rim + 0.3 * bird + 0.3 * throat
         weight = np.where(bird, 0.7, 0.55)
     elif name == "koi":
         which = f["which"]
@@ -206,7 +206,7 @@ def animal_state(name, t):
         col = np.where(orange[:, None], PAL["ember"] * 1.0 + PAL["rose"] * 0.1, PAL["ivory"][None] * 0.95)
         col = np.where(finp[:, None], col * 0.6 + PAL["ivory"] * 0.4, col)
         rim = F.ss(sd, -12, -2)
-        bright = np.where(finp, 0.75, 1.05) + 0.4 * rim
+        bright = np.where(finp, 0.95, 1.3) + 0.4 * rim
         weight = np.where(finp, 0.25, 0.6 + 0.2 * orange)
         depth = np.where(finp, depth * 0.3 - 20, depth)
     else:
@@ -240,35 +240,33 @@ def stag_body(t, f, x, y, sd, part, depth):
     col = np.where(far[:, None], col * 0.55, col)
     depth = np.where(far, -80.0, depth)
     rim = F.ss(sd, -14, -2)
-    bright = 0.95 + 0.45 * light + 0.45 * rim
-    weight = 0.35 + 0.6 * light
+    bright = 1.15 + 0.5 * light + 0.4 * rim
+    weight = 0.45 + 0.55 * light
     return X, Y, R, col, bright, weight, depth
 
 
 @functools.lru_cache(maxsize=1)
 def antler_layout():
-    """text along the branches of the antler tree: each branch is a line of code, in reading order"""
-    m = B.mat(); f = figure("stag"); ids = f["antler"]
-    tree = RG.antler_tree()
-    out_pos, out_dir, out_depth, out_t, out_sc = [], [], [], [], []
+    """text along the branches of the antler tree: each branch is a line of code (beams several lines thick), in
+    reading order, the type thinning toward the tips"""
+    f = figure("stag"); ids = f["antler"]
+    out_pos, out_dir, out_lev, out_sc = [], [], [], []
     k = 0
-    for pts, depth, parent in tree:
+    for pts, lev, rows in RG.antler_tree():
         seglen = np.linalg.norm(np.diff(pts, axis=0), axis=1); cum = np.r_[0, np.cumsum(seglen)]; Ltot = cum[-1]
-        rows = 3 if depth == 0 else 1
         for r in range(rows):
-            sc = (1.15 if depth == 0 else 0.95)
-            step = 7 * sc * 1.05
-            ns = max(int(Ltot / step), 1)
-            for j in range(ns):
-                if k >= len(ids): break
-                s = (j + 0.5) * step; i = min(np.searchsorted(cum, s) - 1, len(seglen) - 1); fr = (s - cum[i]) / max(seglen[i], 1e-6)
+            sc0 = 1.25 if lev == 0 else 1.05
+            s_ = 0.0
+            while s_ < Ltot and k < len(ids):
+                u = s_ / Ltot; sc = sc0 * (1 - 0.4 * u)
+                i = min(np.searchsorted(cum, s_, side="right") - 1, len(seglen) - 1); fr = (s_ - cum[i]) / max(seglen[i], 1e-6)
                 p = pts[i] + (pts[i + 1] - pts[i]) * fr; d = (pts[i + 1] - pts[i]) / max(seglen[i], 1e-6)
                 lat = np.cross(d, [0, 0, 1.0]); lat = lat / max(np.linalg.norm(lat), 1e-6)
-                off = (r - (rows - 1) / 2) * 13 * sc * (1 - 0.5 * s / Ltot)
-                out_pos.append(p + lat * off); out_dir.append(d); out_depth.append(depth + s / Ltot)
-                out_t.append(s / Ltot); out_sc.append(sc * (1 - 0.35 * s / Ltot)); k += 1
+                off = (r - (rows - 1) / 2) * 12.5 * sc
+                out_pos.append(p + lat * off); out_dir.append(d); out_lev.append(lev + u); out_sc.append(sc)
+                k += 1; s_ += 7 * sc * 1.05
     n = k
-    return ids[:n], np.array(out_pos), np.array(out_dir), np.array(out_depth), np.array(out_sc), ids[n:]
+    return ids[:n], np.array(out_pos), np.array(out_dir), np.array(out_lev), np.array(out_sc), ids[n:]
 
 
 def antlers(t, f):
@@ -286,7 +284,7 @@ def antlers(t, f):
     X = bx + x1 * ca - P[:, 1] * sa; Y = by + x1 * sa + P[:, 1] * ca
     dx = D[:, 0] * c - D[:, 2] * s
     R = np.arctan2(dx * sa + D[:, 1] * ca, dx * ca - D[:, 1] * sa)
-    grow = np.clip((t - 15.5) / 0.75 * 3.0 - lev, 0, 1) if t < REST else np.ones(len(lev))
+    grow = np.clip((t - 15.52) / 0.72 * 3.0 - lev, 0, 1) if t < REST else np.ones(len(lev))   # beam, tines, crown
     return aids, X, Y, z1, R, grow, sc, spare
 
 

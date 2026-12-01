@@ -46,7 +46,7 @@ WIND = (17.42, 18.02)                             # rivers wind onto the globe; 
 EVERT = 18.5                                      # bar 10: inside out
 UNROLL = (19.5, 19.98)                            # the dome opens into a page; interference from 19.5
 ROLL = (20.5, 20.98)                              # bar 11: the page rolls up into the rosette
-FOLD = (21.45, 22.0)                              # the kick fill: rosette -> tunnel, the camera dives
+FOLD = (21.3, 22.0)                               # rosette -> tunnel: collapses hot through the kick fill, the dive
 
 WHITE = S.ABSTRACT["white"]
 P = S.ABSTRACT
@@ -413,7 +413,7 @@ def _wind(t, fl, gl):
 TAU_WALL = 0.42                                   # the page leans back like a floor
 A_WALL = np.array([0.0, -70.0, 1560.0])           # where the page's centre (the equator, front) settles
 M_C = np.array([0.0, 0.0, 1400.0])                # the rosette's centre
-WAVE = 210.0                                      # interference wavelength, world px
+WAVE = 300.0                                      # interference wavelength, world px
 
 
 def _page():
@@ -446,41 +446,27 @@ def _sheet_pose(t):
 
 
 def _sources(t):
-    """two strong wave sources and a weak third, drifting on the page (page coordinates)"""
-    return np.array([[-430 + 160 * np.sin(1.1 * t), -560 + 110 * np.cos(0.9 * t)],
-                     [470 + 140 * np.cos(1.3 * t + 1), -260 + 150 * np.sin(1.0 * t)],
-                     [-40 + 260 * np.sin(0.8 * t + 2), 520 + 90 * np.cos(1.2 * t)]])
+    """two coherent sources above the page, drifting apart, so the fringes between them fan down toward us"""
+    D = 520 + 120 * (t - UNROLL[0]); sw = 0.18 * np.sin(1.3 * (t - UNROLL[0]))
+    c, s_ = np.cos(sw), np.sin(sw)
+    return np.array([[-D * c, -760 - D * s_], [D * c, -760 + D * s_]])
 
 
-def _wall_xyz(X, Y, t):
-    ew, sw = np.array([1.0, 0, 0]), np.array([0, np.cos(TAU_WALL), -np.sin(TAU_WALL)])
-    return A_WALL + X[:, None] * ew + Y[:, None] * sw
+def _sweep(t):
+    """the fringes' phase: a steady drift, and a whole band swept on every kick"""
+    ph = TAU * 0.7 * (t - UNROLL[0])
+    for tk in K.hits("kick", UNROLL[0] + 0.1, t + 1e-9): ph += TAU * float(F.ease_out_expo((t - tk) / 0.32, 6))
+    return ph
 
 
-SRC_W = np.array([1.0, 1.0, 0.55])
-
-
-def _interference(Pl, t, centre_w):
-    """intensity (0..1) of three coherent sources at camera-space points Pl, as an eye sees it: the phasors add,
-    so bright and dark fringes stand on hyperbolas between the sources and sweep as the phases drift.  Every kick
-    also rings each source.  From 20.3 (centre_w) the sources gather on the rosette's centre and the fringes become
-    concentric rings.  Returns the intensity and a phase that colours the fringes."""
-    src2 = _sources(t)
-    S3 = _wall_xyz(src2[:, 0], src2[:, 1], t)
-    S3 = S3 * (1 - centre_w) + M_C[None] * centre_w
-    k = TAU / WAVE
-    phase = np.array([0.0, 2.2 * t, -1.6 * t + 1.0])                 # the drifting phases sweep the fringes
-    z = np.zeros(len(Pl), complex); ring = np.zeros(len(Pl)); d0 = None
-    for j in range(3):
-        d = np.linalg.norm(Pl - S3[j][None], axis=1)
-        if d0 is None: d0 = d
-        z += SRC_W[j] * np.exp(1j * (k * d + phase[j])) / (1 + d / 2500)
-        for tk in K.hits("kick", UNROLL[0] - 1e-6, t + 1e-9):
-            rr = 1300 * (t - tk); ring += 0.6 * SRC_W[j] * np.exp(-((d - rr) / 70) ** 2) * np.exp(-(t - tk) / 0.55)
-    I = np.abs(z) ** 2 / SRC_W.sum() ** 2
-    I = np.clip(I * 1.5 + ring, 0, 1.4)
-    hue = d0 / (3.0 * WAVE) - 0.35 * t
-    return I, hue
+def _interference(X, Y, t):
+    """a ripple-tank photograph made of code: two coherent sources, and the intensity on the page between them is
+    cos^2 of half the phase difference, so bright and dark fringes stand on long hyperbolas and sweep with the phase.
+    Returns the intensity (0..1) and the fringe's order (which band it is)."""
+    S2 = _sources(t)
+    d1 = np.hypot(X - S2[0, 0], Y - S2[0, 1]); d2 = np.hypot(X - S2[1, 0], Y - S2[1, 1])
+    order = (d1 - d2) / WAVE + _sweep(t) / TAU
+    return np.cos(np.pi * order) ** 2, order
 
 
 FRINGE = np.stack([P["kw"], P["op"], P["str"], P["deco"], P["self"]])
@@ -492,7 +478,7 @@ def _sheet(t):
     X, Y, thc = _page(); Y0 = Y.min()
     sc0 = SPH_R * (TAU / CELLS) / 7
     q = float(F.sss((t - UNROLL[0]) / (UNROLL[1] - UNROLL[0])))
-    mu = float(F.sss((t - ROLL[0]) / (ROLL[1] - ROLL[0])))
+    mu = float(F.sss(F.sss((t - ROLL[0]) / (ROLL[1] - ROLL[0]))))   # quick through the half-curled middle
     if mu <= 0:
         kap = max((1 - q) / SPH_R, 1e-7)
         A, R0, R1 = _sheet_pose(t); M = _globe_M(t)
@@ -506,7 +492,7 @@ def _sheet(t):
         V = K.unit(V - U * (V * U).sum(1, keepdims=True))
         # glyph size: conformal scale cos(latitude) on the globe, 1 on the page
         g = K.gd(kap * Y); sc = sc0 * np.cos(g)
-        nrm = np.cross(U, V); cw = 0.0
+        nrm = np.cross(U, V)
     else:
         tw = TAU_WALL * (1 - mu)
         e1, e2 = np.array([1.0, 0, 0]), np.array([0, np.cos(tw), -np.sin(tw)])
@@ -531,24 +517,32 @@ def _sheet(t):
         U = tg.real[:, None] * e1 + tg.imag[:, None] * e2
         V = -tg.imag[:, None] * e1 + tg.real[:, None] * e2
         sc = sc0 * np.exp(-mu * (Y - Y0) / SPH_R) * (rr / np.maximum(r, 1e-9))
-        nrm = np.cross(U, V); cw = float(F.ss(t, ROLL[0] - 0.2, ROLL[0] + 0.3))
-    # light on the page: interference.  On the dome before it: the warm inner glow.
-    I, hue = _interference(Pl, t, cw)
-    h = 34.0 * (I - 0.5) * float(F.ss(t, UNROLL[0], UNROLL[0] + 0.4)) * (1 - mu)
-    Pl = Pl + h[:, None] * nrm
-    gi = float(F.ss(t, UNROLL[0] - 0.05, UNROLL[0] + 0.45))
+        nrm = np.cross(U, V)
+    # light on the dome: warm bands, and the seam glowing as it splits open
     warm = _ramp(ring / nr + 0.04 * np.sin(TAU * a * 2), WARM) * 0.9 + m.syntax * 0.1
-    crest = F.ss(I, 0.8, 1.0)[:, None]
-    icol = (_wheel(hue, FRINGE) * 0.8 + m.syntax * 0.2) * (1 - 0.35 * crest) + WHITE * 0.35 * crest
-    col = warm * (1 - gi) + icol * gi
     b_in = _dome_light(ring, nr, t)
-    # while it curls, bands of light run along its rows, so the rows read as they close into rings
+    open_ = float(np.sin(np.pi * min(q * 1.15, 1.0))) * (mu <= 0)
+    seam = np.exp(-((np.pi * SPH_R - np.abs(X)) / 70.0) ** 2) * open_
+    pole = (np.exp(-(ring / 2.5) ** 2) + np.exp(-((nr - 1 - ring) / 2.5) ** 2)) * float(np.sin(np.pi * q)) * (mu <= 0)
+    edge = np.clip(seam + 0.6 * pole, 0, 1.2)
+    # light on the page: interference.  Bright, heavy, readable code on the crests; true dark in the troughs
+    I, order = _interference(X, Y, t)
+    gi = float(F.ss(t, UNROLL[1] - 0.2, UNROLL[1] + 0.1)) * (1 - float(F.ss(t, ROLL[0] + 0.05, ROLL[0] + 0.3)))
+    crest = I ** 6
+    icol = (_wheel(order / 7.0, FRINGE) * 0.85 + m.syntax * 0.15) * (1 - 0.45 * crest[:, None]) + WHITE * 0.45 * crest[:, None]
+    bI = 0.03 + 1.05 * I ** 2.2 + 0.75 * crest
+    wI = 0.95 * I ** 1.5
+    aI = 0.18 + 0.82 * F.ss(I, 0.05, 0.5)
+    Pl = Pl + (14.0 * (I - 0.5) * gi)[:, None] * nrm
+    # while it curls, bands of light run along its rows, so the rows read as they close into rings; the core glows
     rb = np.cos(TAU * (ring / 9.0 - 2.2 * (t - ROLL[0]))) ** 10
-    lift = np.sin(np.pi * mu) * (0.18 + 1.1 * rb)
-    bI = 0.08 + lift + 1.7 * I ** 1.4
-    wI = 0.02 + 0.45 * lift + 0.98 * I
-    b = b_in * (1 - gi) + bI * gi; w = 0.75 * (1 - gi) + wI * gi
-    al = 1 - gi * 0.7 * (1 - F.ss(I, 0.0, 0.45))       # troughs are thin and do not paint the dark over the light
+    core = (ring / nr) ** 2
+    lift = float(np.sin(np.pi * mu)) * (0.35 + 1.25 * rb + 0.9 * core) * float(F.ss(t, ROLL[0], ROLL[0] + 0.12))
+    col = warm * (1 - gi) + icol * gi
+    col = col * (1 - 0.6 * edge[:, None]) + (WHITE * 0.5 + P["deco"] * 0.5) * 0.6 * edge[:, None]
+    b = b_in * (1 - gi) + bI * gi + 1.3 * edge + lift
+    w = 0.75 * (1 - gi) + wI * gi + 0.3 * edge + 0.4 * lift
+    al = (1 - gi) + aI * gi
     fm = Form(Pl, U, V, sc, col, b, w, al)
     if mu <= 0: fm = _globe_face(fm)
     if mu > 0: fm = _rosette_light(fm, t, mu)
@@ -598,30 +592,42 @@ def _tunnel_local(t):
 
 
 def _fold(t, ro):
-    """each ring of the rosette turns to its tunnel angle and slides back to its depth; the far rings first"""
+    """the rosette collapses into the tunnel, hot and fast: each ring (the far ones first) is drawn inward, turns to
+    its tunnel angle and drops back to its depth, with comets of light racing round it as it goes, while the camera
+    accelerates into the dive.  By 22.0 every ring is exactly where boundaries.tunnel puts it."""
     m = B.mat(); ring, a, nr, river, sig = _units(); tu = _tunnel_local(t)
-    t0 = FOLD[0] + 0.2 * (1 - ring / nr)
-    p = F.sss(np.clip((t - t0) / (FOLD[1] - t0), 0, 1))
+    t0 = FOLD[0] + 0.24 * (1 - ring / nr)
+    x = np.clip((t - t0) / (FOLD[1] - t0), 0, 1); p = F.sss(x)
     am = np.arctan2(ro.P[:, 1], ro.P[:, 0]); at = np.arctan2(tu.P[:, 1], tu.P[:, 0])
     dlt = (at - am + np.pi) % TAU - np.pi
     ang = am + dlt * p
     zm, zt = ro.P[:, 2], tu.P[:, 2]
     rm = np.hypot(ro.P[:, 0], ro.P[:, 1]) * FOCAL / zm; rt = np.hypot(tu.P[:, 0], tu.P[:, 1]) * FOCAL / zt
-    z = zm * (1 - p) + zt * p; rs = rm * (1 - p) + rt * p
+    heat = np.sin(np.pi * p) ** 1.2                    # 0 at both ends
+    z = zm * (1 - p) + zt * p
+    rs = (rm * (1 - p) + rt * p) * (1 - 0.34 * heat)   # drawn inward mid-flight: the collapse
     pos = np.stack([rs * np.cos(ang) * z / FOCAL, rs * np.sin(ang) * z / FOCAL, z], -1)
     c, s_ = np.cos(dlt * p)[:, None], np.sin(dlt * p)[:, None]
-    def rz(x): return np.stack([x[:, 0] * c[:, 0] - x[:, 1] * s_[:, 0], x[:, 0] * s_[:, 0] + x[:, 1] * c[:, 0], x[:, 2]], -1)
+    def rz(v): return np.stack([v[:, 0] * c[:, 0] - v[:, 1] * s_[:, 0], v[:, 0] * s_[:, 0] + v[:, 1] * c[:, 0], v[:, 2]], -1)
     ro2 = Form(ro.P, rz(ro.U), rz(ro.V), ro.s, ro.col, ro.b, ro.w)
     em_m = ro.s / zm; em_t = tu.s / zt
     out = blend(ro2, tu, p, pos=pos)
-    out.s = (em_m * (1 - p) + em_t * p) * z
-    out.b = out.b + 1.0 * np.sin(np.pi * p) ** 2           # each ring flares as it falls back into depth
-    out.w = out.w + 0.3 * np.sin(np.pi * p) ** 2
+    out.s = (em_m * (1 - p) + em_t * p) * z * (1 - 0.3 * heat)
+    # comets: two heads per ring racing round it, rings alternating direction, tails of light behind them
+    dirk = np.where(ring % 2 == 0, 1.0, -1.0)
+    head = dirk * TAU * 1.7 * (t - FOLD[0]) + ring * 0.9
+    behind = ((dirk * (head - ang)) % np.pi)              # angle behind the nearer of two opposite heads
+    tail = np.exp(-behind / 0.7)
+    hot = WHITE * 0.55 + P["deco"] * 0.45
+    k = np.clip(heat * (0.35 + 0.65 * tail), 0, 1)[:, None]
+    out.col = out.col * (1 - 0.7 * k) + hot * 0.7 * k
+    out.b = out.b + heat * (0.6 + 2.0 * tail)
+    out.w = out.w + 0.45 * heat * tail
     # the kick fill: rings of light rush down the tunnel
     for tk in (21.5, 21.75, 21.875):
         if t >= tk:
-            kb = nr * (t - tk) / 0.35
-            out.b = out.b + 1.5 * np.exp(-((ring - kb) / 6.0) ** 2) * np.exp(-(t - tk) / 0.4) * (1 - p) ** 0.5
+            kb = nr * (t - tk) / 0.3
+            out.b = out.b + 1.4 * np.exp(-((ring - kb) / 6.0) ** 2) * np.exp(-(t - tk) / 0.35) * (1 - p) ** 0.5
     return out
 
 
@@ -633,9 +639,12 @@ def _look(t):
     lk = Look(bg_top=void * 1.2, bg_bottom=void * 0.8, fog=np.array([0.012, 0.012, 0.03]), fog_density=1 / 5200,
               fog_start=1900, bloom=0.75, bloom_threshold=0.5, bloom_radius=1.15, additive=0.35, occlusion=2.0,
               vignette=0.32, saturation=1.15)
-    lk.additive = float(np.interp(t, [16.5, 17.4, 18.0, 18.6, 19.0, 19.6, 20.5, 21.4], [0.25, 0.25, 0.3, 0.3, 0.5, 0.45, 0.45, 0.45]))
+    lk.additive = float(np.interp(t, [16.5, 17.4, 18.0, 18.6, 19.0, 19.6, 19.9, 20.5, 20.8, 21.4],
+                                  [0.25, 0.25, 0.3, 0.3, 0.5, 0.45, 0.25, 0.25, 0.45, 0.45]))
     kick = K.hit_env(t, "kick", DROP, 22.0, 0.16)
     lk.bloom = 0.68 + 0.12 * kick + 0.12 * float(F.ss(t, 19.5, 21.4)) + 0.35 * float(np.exp(-max(t - DROP, 0) / 0.15))
+    ink = float(F.ss(t, 19.75, 19.95) * (1 - F.ss(t, 20.5, 20.75)))   # the ripple tank: crisp ink, glow on crests only
+    lk.bloom_threshold = 0.5 + 0.22 * ink; lk.bloom = lk.bloom * (1 - 0.25 * ink)
     glow = None
     if t < 17.2:                                    # the detonation lights the void
         e = np.exp(-max(t - DROP, 0) / 0.25)
@@ -657,8 +666,8 @@ def _look(t):
 
 def _lens(t):
     """focus distance and aperture through the section"""
-    keys = [(16.5, 1300, 2.5), (17.3, 1500, 3.5), (17.9, 1200, 3.0), (19.4, 1200, 3.0), (19.9, 1500, 4.5),
-            (20.6, 1450, 3.0), (21.2, 1400, 2.2), (22.0, 1400, 3.0)]
+    keys = [(16.5, 1300, 2.5), (17.3, 1500, 3.5), (17.9, 1200, 3.0), (19.3, 1300, 2.0), (19.6, 1500, 0.9),
+            (20.45, 1500, 0.9), (20.8, 1420, 1.8), (21.2, 1400, 2.2), (22.0, 1400, 3.0)]
     ts = [k[0] for k in keys]
     return float(np.interp(t, ts, [k[1] for k in keys])), float(np.interp(t, ts, [k[2] for k in keys]))
 

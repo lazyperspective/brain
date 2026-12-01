@@ -597,21 +597,24 @@ CROWD_AT = np.array([6.0, 0.0, 26.0])
 CROWD_ROWS = [7.0, 9.5, 12.5, 16.0, 21.0, 28.0, 38.0]   # metres ahead of CROWD_EYE
 
 
-def build_crowd(b):
-    """rows of people facing the church: heads and shoulders, a few raised phones.  Each row is one silhouette
+NEAR_ROW = 4.3                                            # the people right in front of us, built last
+
+
+def build_crowd(b, rows=None, first_index=0, seed=3101, pid0=0):
+    """rows of people facing the church: heads and shoulders, raised arms and phones.  Each row is one silhouette
     typeset as a whole (so it is solid and crisp) on a plane square to the cameras.  Nearer rows hide all but the
-    heads of the rows behind them, so only the first row is set down to the bottom of the frame."""
+    heads of the rows behind them, so only the front rows are set down to the bottom of the frame."""
     e = CROWD_EYE.copy(); fwd = CROWD_AT - e; fwd[1] = 0; fwd /= np.linalg.norm(fwd)
     U = np.cross(np.array([0, 1.0, 0]), fwd); U /= np.linalg.norm(U)    # to the right, seen from the camera
-    g = np.random.default_rng(3101); pid = 0
-    for ri, d in enumerate(CROWD_ROWS):
+    g = np.random.default_rng(seed); pid = pid0
+    for ri, d in enumerate(CROWD_ROWS if rows is None else rows, start=first_index):
         c = e + fwd * d; c[1] = 0
         half = d * 0.56 + 3.5
         n = int(2 * half / 0.58); xs = np.linspace(-half, half, n) + g.normal(0, 0.13, n)
         hh = 1.58 + 0.20 * g.random(n); lean = g.normal(0, 0.05, n)
-        phone = g.random(n) < 0.14; arm_side = np.where(g.random(n) < 0.5, -1, 1)
+        phone = g.random(n) < (0.34 if d < 13 else 0.22); arm_side = np.where(g.random(n) < 0.5, -1, 1)
         people = list(zip(xs, hh, lean, phone, arm_side, range(pid, pid + n))); pid += n
-        floor = 0.0 if ri <= 1 else 0.95
+        floor = 0.0 if d < 10 else 0.95
         def person_sd(s, h, x, H, ln, ph, side):
             hd = F.sd_ellipse(s, h, x + ln, H - 0.12, 0.105, 0.125)
             nk = F.sd_box(s, h, x + ln * 0.7, H - 0.3, 0.06, 0.08)
@@ -637,15 +640,19 @@ def build_crowd(b):
                 bt = dp < best; who = np.where(bt, p, who); best = np.where(bt, dp, best)
                 top = np.where(bt, np.clip((h - (H - 0.62)) / 0.62, 0, 1), top)
             return dict(kind=np.full(len(s), CROWD), feat=who, edge=np.abs(best), aux=np.stack([top, np.full(len(s), rd)], -1))
-        sc = (2.7 if ri == 0 else 2.1 if ri == 1 else 1.8) * max(d - 2.0, 4.5) / 1100.0 * K
+        sc = (3.0 if d < 5 else 2.7 if d < 8 else 2.1 if d < 10 else 1.8) * max(d - 2.0, 4.5) / 1100.0 * K
         b.face("crowd", c, U, (0, 1, 0), (-half, floor, half, 2.4), row_sd, sc, cl, gap=0.0)
-        # the raised phones: one bright glyph each, a tiny screen held up over the heads
+        # the raised phones: small bright screens held up over the heads (a 2 x 2 block of glyphs on the near rows)
+        k_ = 2 if d < 10 else 1
         for x, H, ln, ph, side, p in people:
             if not ph: continue
-            free = b.al.peek()[:400]; dense = np.isin(b.m.ch[free], list("#@%&MWBNHQD08$"))
-            ids = free[np.argmax(dense)][None]; P = c + U * (x + side * 0.33) + np.array([0, H + 0.33, 0])
-            b.put(ids, "crowd", pos=world(P[None]), u=wvec(U)[None], v=np.array([[0, 1.0, 0]]), scale=sc * 0.55, kind=PHONE,
-                  nrm=(-fwd[0], 0, -fwd[2]), hm=P[1], sl=x, feat=p, aux=np.array([[1.0, d]]), edge=0.0)
+            free = b.al.peek()[:400]; dense = np.isin(b.m.ch[free], list("#@%&MWBNHQD08$=*"))
+            ids = (free[dense][:k_ * k_] if dense.sum() >= k_ * k_ else free[:k_ * k_])
+            ox = (np.arange(k_ * k_) % k_ - (k_ - 1) / 2) * 0.045; oy = (np.arange(k_ * k_) // k_ - (k_ - 1) / 2) * 0.075
+            P = c[None] + U[None] * (x + side * 0.33 + ox)[:, None] + np.stack([0 * ox, H + 0.33 - oy, 0 * ox], -1)
+            b.put(ids, "crowd", pos=world(P), u=np.broadcast_to(wvec(U), P.shape), v=np.broadcast_to([0, 1.0, 0], P.shape),
+                  scale=sc * (0.45 if k_ == 2 else 0.55), kind=PHONE, nrm=(-fwd[0], 0, -fwd[2]), hm=P[:, 1], sl=x, feat=p,
+                  aux=np.broadcast_to([1.0, d], (len(ids), 2)), edge=0.0)
 
 
 # ---- inside: the nave of ribbed vaults the facade reveals when it turns transparent; sparks for the fireworks -------
@@ -692,7 +699,9 @@ def build_sparks(b):
 def layout():
     m = B.mat(); b = _Builder(m)
     build_west(b); build_flanking_towers(b); build_crowd(b)
-    build_flank(b); build_roof(b); build_tower(b); build_interior(b); build_sparks(b)
+    build_flank(b); build_roof(b); build_tower(b)
+    build_crowd(b, rows=[NEAR_ROW], first_index=len(CROWD_ROWS), seed=3171, pid0=5000)
+    build_interior(b); build_sparks(b)
     L = b.L
     L["bill"][L["kind"] == CROWD] = True; L["bill"][L["kind"] == PHONE] = True
     L["hidden"][L["kind"] == INTERIOR] = True
