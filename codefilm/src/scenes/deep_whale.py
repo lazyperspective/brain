@@ -177,10 +177,23 @@ def _eye_rings(m, ids):
 
 
 @functools.lru_cache(maxsize=1)
+def banner_mask():
+    """glyphs on banner-comment lines (# ==== / # ----): typeset inside a silhouette they read as a seam, so forms skip
+    them and they live in the sea and the plankton instead"""
+    m = B.mat()
+    key = m.file.astype(np.int64) * 100000 + m.line
+    _, inv = np.unique(key, return_inverse=True)
+    rule = np.isin(m.ch, ["=", "-", "~", "*", "_"])
+    frac = np.bincount(inv, rule) / np.maximum(np.bincount(inv), 1)
+    return frac[inv] > 0.6
+
+
+@functools.lru_cache(maxsize=1)
 def skin(start_frac=0.0, exclude=None):
     """typeset the whale once.  `exclude` is a boolean mask (as bytes) of glyphs other parts of the scene own."""
     m = B.mat(); al = shapes.Allocator(m, start_frac)
     if exclude is not None: al.used |= np.frombuffer(exclude, bool)
+    al.used |= banner_mask()
     parts = []
     # the eye first, so that the eye's rings are the start of the run: the code nearest the whale's own definition
     eids, er, eth, ek = _eye_rings(m, al.peek())

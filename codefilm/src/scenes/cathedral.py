@@ -50,20 +50,21 @@ def energy(t, band="overall"):
 # the camera: a crane and dolly through key positions (metres), smooth (Catmull-Rom) and held at both ends
 # ================================================================================================================
 #         time    eye                      target                 focal  aperture
-KEYS = [(24.45, (63.0, 1.3, -70.0),     (8.0, 50.0, 31.0),     1140.0, 0.25),   # the square: the church appears
-        (25.4,  (61.0, 2.2, -67.0),     (8.0, 50.0, 31.0),     1180.0, 0.25),   # coloured tracing
-        (26.45, (60.0, 1.6, -68.0),     (11.0, 47.0, 30.0),    1110.0, 0.25),   # the whale (projector's view)
-        (27.9,  (64.0, 2.4, -64.0),     (12.0, 48.0, 32.0),    1120.0, 0.25),   # the murmuration, the stag
+KEYS = [(24.45, (63.0, 1.15, -70.0),     (8.0, 50.0, 31.0),     1140.0, 0.1),   # the square: the church appears
+        (25.4,  (61.0, 1.25, -67.0),     (8.0, 50.0, 31.0),     1180.0, 0.1),   # coloured tracing
+        (26.45, (60.0, 1.15, -68.0),     (11.0, 47.0, 30.0),    1110.0, 0.1),   # the whale (projector's view)
+        (27.9,  (64.0, 1.2, -64.0),     (12.0, 48.0, 32.0),    1120.0, 0.1),   # the murmuration, the stag
         (28.8,  (74.0, 10.0, -48.0),    (11.0, 46.0, 36.0),    1180.0, 0.3),    # stones fall; crane round to the south
-        (29.85, (72.0, 26.0, -14.0),    (6.0, 46.0, 44.0),     1320.0, 0.3),    # the roof
+        (29.85, (64.0, 30.0, 4.0),      (6.0, 46.0, 46.0),     1250.0, 0.3),    # the roof
         (30.9,  (24.0, 7.5, -40.0),     (0.3, 23.0, 0.0),      1600.0, 0.8),    # the rose
         (32.15, (12.0, 9.0, -34.0),     (0.3, 22.0, 0.0),      1600.0, 0.8),
         (32.8,  (2.0, 12.0, -27.0),     (0.0, 17.0, 45.0),     950.0, 0.5),     # down the nave
         (33.4,  (3.0, 13.0, -22.0),     (0.0, 18.0, 48.0),     950.0, 0.5),
         (33.95, (38.0, 14.0, -32.0),    (24.5, 84.0, 47.0),    1220.0, 0.4),    # up the tower
-        (34.4,  (46.0, 24.0, -38.0),    (24.5, 118.0, 47.0),   1350.0, 0.35),
-        (34.8,  (63.0, 1.3, -70.0),     (9.0, 56.0, 32.0),     1000.0, 0.25),   # the finale, wide
-        (35.2,  (62.0, 1.3, -69.5),     (8.0, 52.0, 30.0),     1010.0, 0.25),
+        (34.35, (46.0, 24.0, -38.0),    (24.5, 122.0, 47.0),   1300.0, 0.35),
+        (34.58, (47.0, 25.0, -40.0),    (24.5, 128.0, 47.0),   1250.0, 0.35),   # the first shell over the spire
+        (34.98, (63.0, 1.15, -70.0),     (9.0, 56.0, 32.0),     1000.0, 0.1),   # the finale, wide
+        (35.2,  (62.0, 1.15, -69.5),     (8.0, 52.0, 30.0),     1010.0, 0.1),
         (36.2,  (58.0, 1.3, -68.0),     (5.0, 44.0, 22.0),     1100.0, 0.35)]   # B5
 
 
@@ -171,9 +172,9 @@ def _base():
     weight[roof] = TILE_W[ti[roof]]
     # the crowd: black, heavy; the phones: small cold screens
     crowd = k == CB.CROWD; top = L.aux[:, 0]
-    rimc = (0.25 + 0.75 * top ** 3) * np.exp(-L.edge / 0.04)
-    col[crowd] = np.array([0.018, 0.022, 0.036]) + m.syntax[crowd] * 0.02 + (warm * 0.55)[None] * rimc[crowd][:, None]
-    bright[crowd] = 1.0 + 0.4 * rimc[crowd]; weight[crowd] = 1.0
+    rimc = (top ** 3) * np.exp(-L.edge / 0.025)
+    col[crowd] = np.array([0.012, 0.014, 0.024]) + m.syntax[crowd] * 0.012 + (warm * 0.55)[None] * rimc[crowd][:, None]
+    bright[crowd] = 0.8 + 0.6 * rimc[crowd]; weight[crowd] = 1.0
     ph = k == CB.PHONE; col[ph] = C["phone"]; bright[ph] = 1.7; weight[ph] = 0.85
     gr = k == CB.GROUND; col[gr] = (warm * 0.6 + cool * 0.4) * 0.7 + m.syntax[gr] * 0.3; bright[gr] = 0.30; weight[gr] = 0.15
     inside = k == CB.INTERIOR; col[inside] = C["sodium"] * 0.7 + m.syntax[inside] * 0.3; bright[inside] = 1.2; weight[inside] = 0.55
@@ -261,7 +262,7 @@ def finish(st, t, occl=1.0, solid_extra=None):
         st.u[ii] = d; st.v[ii] = _unit(np.cross(R[2][None], d))
     dcam = np.linalg.norm(st.pos - st.camera.pos, axis=1)
     crowd = (L.kind == CB.CROWD) | (L.kind == CB.PHONE)
-    st.alpha = (st.alpha * np.where(crowd, F.ss(dcam, 500.0, 1300.0), F.ss(dcam, 350.0, 1100.0))).astype(np.float32)
+    st.alpha = (st.alpha * np.where(crowd, F.ss(dcam, 140.0, 300.0), F.ss(dcam, 350.0, 1100.0))).astype(np.float32)
     if occl > 0:
         solid = b["solid"] & (st.alpha > 0.5)
         if solid_extra is not None: solid = solid & solid_extra
@@ -363,7 +364,7 @@ def arrival(t):
     w_c[cr] = F.sss(p[cr] / 0.3)[:, None]                                    # people go dark at once
     col = a.color * (1 - w_c) + b.color * w_c
     bright = a.bright * (1 - w_c[:, 0]) + b.bright * w_c[:, 0]
-    bright = bright * (1 - 0.55 * np.sin(np.pi * p) ** 2)                   # streams stay quiet; landings read
+    bright = bright * (1 - 0.7 * np.sin(np.pi * p) ** 2)                    # streams stay quiet; landings read
     waiting = (p <= 0) & ~cr
     bright = np.where(waiting, bright * (1 - 0.6 * F.sss(tau / 0.8)), bright)
     alpha_wait = 1 - 0.8 * F.sss(tau / 0.7) * np.clip((P["ring"] - CB.ARCHIVOLTS) / 25.0, 0.3, 1.0)
@@ -414,6 +415,14 @@ def _unit(x):
 # ================================================================================================================
 GLASS_PAL = np.stack([C["ruby"], C["sapphire"], C["amber"], C["sapphire"], C["emerald"], C["ruby"], C["violet"], C["amber"]])
 SHOW_PAL = np.stack([C["amber"], C["ruby"], C["sapphire"], C["emerald"], C["violet"], C["sodium"]])
+CYAN, MAGENTA = S.THEME["op"], np.array([1.0, 0.28, 0.78], np.float32)
+MANDALA_PAL = np.stack([S.ABSTRACT[c] for c in ("kw", "op", "num", "self", "str", "deco")])
+
+# the running order (seconds; bars start on 24.5, 26.5, 28.5, 30.5, 32.5, 34.5)
+T_TRACE, T_WHALE, T_STAG, T_STONES, T_ROOF, T_GLASS, T_XRAY, T_CLIMB, T_FINALE = 25.3, 26.5, 27.5, 28.5, 29.5, 30.5, 32.5, 33.5, 34.5
+
+# the projector: the imagery is mapped onto the stone from the crowd's corner of the square, as real shows are
+PROJ_EYE, PROJ_AT, PROJ_F = np.array([60.0, 2.0, -68.0]), np.array([10.0, 46.0, 30.0]), 1120.0
 
 
 @functools.lru_cache(maxsize=1)
@@ -422,17 +431,23 @@ def _show_consts():
     stone = (k == CB.WALL) | (k == CB.TRACERY) | (k == CB.ARCH) | (k == CB.PINNACLE) | (k == CB.SPIRE) | (k == CB.DOOR)
     lines = (np.exp(-L.edge / 0.42) * ((k <= CB.PINNACLE) & (k != CB.GLASS) & (k != CB.ROSE))).astype(float)
     lines[k == CB.SPIRE] = 0.7
-    dist = np.linalg.norm(Pm - np.array([0.0, 0.0, 0.0]), axis=1)       # how far along the building from the portal
+    dist = np.linalg.norm(Pm, axis=1)                                   # how far along the building from the portal
     tower = (np.abs(Pm[:, 0] - CB.TOWER_C[0]) < 9.5) & (np.abs(Pm[:, 2] - CB.TOWER_C[2]) < 9.5) & (k <= CB.PINNACLE)
     tiers = np.array([0, 33, 62, 86, 98, 104, 110, 116, 122, 128, 140.0])
     tier = np.clip(np.searchsorted(tiers, Pm[:, 1]) - 1, 0, len(tiers) - 2)
+    # the tracing's three systems: the stone's edges (cyan), the windows and their tracery (magenta), and everything
+    # that climbs, the towers, pinnacles, spire and the roof's crest and chevrons (gold)
+    climbs = tower | (k == CB.PINNACLE) | (k == CB.SPIRE) | (np.abs(Pm[:, 0] - CB.HT_X * np.sign(Pm[:, 0])) < CB.HT_W + 0.9) & (Pm[:, 2] < 6)
+    sys_gold = np.where(climbs & (k <= CB.PINNACLE), lines, 0.0) + np.where(k == CB.ROOF, np.exp(-L.edge / 0.3), 0.0)
+    sys_mag = np.where((k == CB.GLASS) | (k == CB.TRACERY), np.exp(-L.edge / 0.22), 0.0)
+    sys_cyan = np.where(~climbs & (k <= CB.PINNACLE) & (k != CB.GLASS) & (k != CB.TRACERY), lines, 0.0)
     # masonry blocks: which fall, and when (a diagonal cascade across each surface)
     blk = L.block; fall = (k == CB.WALL) & (blk >= 0)
     hb = (blk.astype(np.int64) * 2654435761) % 1000003 / 1000003.0
     falls = fall & (hb > 0.42)
     worder = np.clip((Pm[:, 1] * 0.012 + (Pm[:, 0] - Pm[:, 2] * 0.6 + 40) * 0.006), 0, 1)
     worder = (worder - worder[fall].min()) / max(np.ptp(worder[fall]), 1e-6) if fall.any() else worder
-    # glass: a mosaic of panes, each window its own palette offset
+    # glass: a mosaic of panes, each window its own palette offset, filling from its sill
     pane = (np.floor(L.sl / 0.62) * 7 + np.floor(L.hm / 0.85) * 13 + L.feat * 5).astype(np.int64)
     ph = (pane * 2654435761) % 1000003 / 1000003.0
     gidx = np.floor(ph * len(GLASS_PAL)).astype(int) % len(GLASS_PAL)
@@ -441,26 +456,119 @@ def _show_consts():
     lo = np.full(nf, np.inf); hi = np.full(nf, -np.inf); np.minimum.at(lo, f[glass], L.hm[glass]); np.maximum.at(hi, f[glass], L.hm[glass])
     wfill = np.clip((L.hm - lo[f]) / np.maximum(hi[f] - lo[f], 0.5), 0, 1)
     glass = k == CB.GLASS
+    # the screen: every surface of the building a projector can reach, and each glyph's place in the projector's image
+    screen = (k <= CB.PINNACLE) | (k == CB.ROOF)
+    pc = CB.look_from(PROJ_EYE, PROJ_AT, focal=PROJ_F); px, py, _, _ = pc.project(L.pos)
+    # the west front, for the mandala round the rose
+    front = (np.abs(Pm[:, 2]) < 3.5) & (np.abs(Pm[:, 0]) < 19.5) & screen & (k != CB.GLASS) & (k != CB.ROSE)
     return dict(stone=stone, lines=lines, dist=dist, tower=tower, tier=tier, falls=falls, worder=worder, hb=hb, wfill=wfill,
-                gidx=gidx, glass=glass, Pm=Pm, ntier=len(tiers) - 1)
+                gidx=gidx, glass=glass, Pm=Pm, ntier=len(tiers) - 1, sys_gold=sys_gold, sys_mag=sys_mag, sys_cyan=sys_cyan,
+                screen=screen, px=px, py=py, front=front)
 
 
 def _bass(t):
-    """the synth bass in 16ths from 26.5: a sharp pulse every eighth of a second"""
-    if t < 26.5: return 0.0
+    """the synth bass in 16ths from 26.5 (before it, the same grid): a sharp pulse every eighth of a second"""
     ph = ((t - 26.5) / 0.125) % 1.0
     return float(np.exp(-ph * 6.0))
 
 
+SPILL = [(24.3, 25.3, C["moon"] * 0.5 + C["sodium"] * 0.5, 0.5), (25.3, 26.5, CYAN * 0.5 + MAGENTA * 0.3 + C["amber"] * 0.2, 0.9),
+         (26.5, 27.5, S.DEEP["swell"], 1.0), (27.5, 28.5, S.MENAGERIE["ember"], 1.1), (28.5, 29.5, C["amber"], 1.0),
+         (29.5, 30.5, C["tile_a"] * 0.6 + C["tile_b"] * 0.4, 1.0), (30.5, 32.5, C["ruby"] * 0.5 + C["amber"] * 0.3 + C["sapphire"] * 0.2, 1.2),
+         (32.5, 33.5, CYAN * 0.6 + C["amber"] * 0.4, 0.9), (33.5, 34.5, C["violet"] * 0.5 + C["sapphire"] * 0.5, 1.0),
+         (34.5, 35.7, C["amber"] * 0.7 + C["projector"] * 0.3, 1.6)]
+
+
 def spill(t):
-    """the show's light on the square: (colour, strength) for the crowd's rims and the paving"""
-    cols, ws = [C["moon"] * 0.4 + C["sodium"] * 0.6], [0.35]
-    cols.append(C["projector"]); ws.append(0.6 * F.window(t, 26.5, 28.4, 0.1, 0.3))
-    cols.append(C["ruby"] * 0.5 + C["amber"] * 0.5); ws.append(1.0 * F.window(t, 30.5, 32.6, 0.2, 0.3))
-    cols.append(C["sapphire"] * 0.4 + C["violet"] * 0.6); ws.append(0.7 * F.window(t, 32.6, 34.4, 0.1, 0.2))
-    cols.append(C["amber"] * 0.7 + C["projector"] * 0.3); ws.append(1.5 * F.window(t, 34.5, 35.4, 0.03, 0.8))
+    """the show's light on the square: (colour, strength) for the crowd's rims, backs and phones"""
+    cols, ws = [C["moon"] * 0.4 + C["sodium"] * 0.6], [0.3]
+    for t0, t1, c, w in SPILL:
+        cols.append(c); ws.append(w * F.window(t, t0, t1, 0.08, 0.15))
     w = np.array(ws); c = (np.array(cols) * w[:, None]).sum(0) / max(w.sum(), 1e-6)
     return c, float(w.sum())
+
+
+# ---- projected imagery: the film's own pictures, mapped across the stone -------------------------------------------
+def _bez(P, s):
+    P = np.asarray(P, float); s = float(np.clip(s, 0, 1))
+    pt = ((1 - s) ** 3) * P[0] + 3 * ((1 - s) ** 2) * s * P[1] + 3 * (1 - s) * s * s * P[2] + s ** 3 * P[3]
+    d = 3 * ((1 - s) ** 2) * (P[1] - P[0]) + 6 * (1 - s) * s * (P[2] - P[1]) + 3 * s * s * (P[3] - P[2])
+    return pt, d / max(np.linalg.norm(d), 1e-9)
+
+
+WHALE_PATH = [(-420.0, 1000.0), (330.0, 1010.0), (780.0, 820.0), (760.0, 200.0)]
+
+
+def _whale(t, x, y):
+    """the humpback of the deep, swimming across the front and up round the tower; the stone becomes sea.
+    Returns (intensity, colour) per glyph from its place in the projector's image."""
+    tau = t - 26.45; s = tau / 1.12
+    c, hd = _bez(WHALE_PATH, s)
+    Lw = 820.0 * (1 - 0.5 * F.ss(s, 0.5, 1.0))
+    dx, dy = x - c[0], y - c[1]
+    a = (dx * hd[0] + dy * hd[1]) / Lw; q = (-dx * hd[1] + dy * hd[0]) / Lw
+    if hd[0] < 0: q = -q                                                # belly stays down when it turns
+    ph = F.TAU * 1.5 * tau
+    q2 = q - 0.05 * np.sin(ph - 2.5 * a) * (np.clip(-a, 0, 0.5) / 0.5) ** 2
+    body = F.smin(F.sd_segment(a, q2, 0.32, 0.0, -0.44, 0.0, 0.14, 0.02), F.sd_ellipse(a, q2, 0.26, 0.015, 0.19, 0.12), 0.04)
+    tail = 0.05 * np.sin(ph - 1.1)
+    fl = np.minimum(F.sd_segment(a, q2, -0.44, tail, -0.55, tail - 0.15, 0.04, 0.012), F.sd_segment(a, q2, -0.44, tail, -0.55, tail + 0.15, 0.04, 0.012))
+    fa = 0.75 + 0.3 * np.sin(ph * 0.6)
+    fin = F.sd_segment(a, q2, 0.17, 0.08, 0.17 - 0.34 * np.cos(fa), 0.08 + 0.34 * np.sin(fa), 0.045, 0.014)
+    sd = np.minimum(np.minimum(body, fl), fin) * Lw
+    inside = F.coverage(sd, 4.0)
+    belly = F.ss(q2, -0.01, 0.07)
+    rim = np.exp(-np.abs(sd) / 7.0)
+    eye = F.coverage(F.sd_circle(a, q2, 0.30, -0.02, 0.011) * Lw, 2.0)
+    # the sea: teal, with caustics and shafts of sunlight from above
+    caus = F.ss(0.55, 0.95, 0.5 + 0.5 * np.sin(x / 70.0 + 2.2 * np.sin(y / 110.0 + 1.7 * t) + 2.4 * t))
+    rays = F.ss(0.6, 1.0, 0.5 + 0.5 * np.sin((x * 0.94 + y * 0.34) / 55.0 + 0.6 * t)) * np.clip(1.1 - y / 1100.0, 0, 1)
+    sea_c = F.ramp(np.clip(y / 1300.0, 0, 1), (0, 0.5, 1.0), [S.DEEP["swell"], S.DEEP["teal"] * 1.3, S.DEEP["water"] * 2.0])
+    sea_i = 0.16 + 0.2 * caus + 0.28 * rays
+    whale_c = (S.DEEP["steel"] * 0.7 + S.DEEP["foam"] * 0.3) * (1 - belly[:, None]) + S.DEEP["belly"] * belly[:, None]
+    col = sea_c * (1 - inside[:, None]) + whale_c * inside[:, None]
+    col = col * (1 - rim[:, None] * 0.6) + S.DEEP["foam"] * rim[:, None] * 0.6
+    col = col * (1 - eye[:, None]) + np.array([1.0, 0.95, 0.8]) * eye[:, None]
+    I = sea_i * (1 - inside) + (1.35 + 0.5 * belly) * inside + 0.8 * rim + 1.5 * eye
+    rays_c = S.DEEP["sun"]; col = col * (1 - 0.35 * rays[:, None] * (1 - inside[:, None])) + rays_c * 0.35 * rays[:, None] * (1 - inside[:, None])
+    return I, col
+
+
+def _stag(t, x, y):
+    """a sunset across the stone; a murmuration of dark birds wheels over it and settles into the stag on 28.0,
+    its antlers lit like branching code"""
+    tau = t - 27.45
+    sky = F.ramp(np.clip(y / 1300.0, 0, 1), (0.0, 0.35, 0.7, 1.0),
+                 [S.MENAGERIE["rose"] * 0.8 + S.MENAGERIE["violet"] * 0.2, S.MENAGERIE["ember"], S.MENAGERIE["gold"], S.MENAGERIE["gold"]])
+    d = np.full(len(x), np.inf)
+    for i in range(3):
+        cx = 360 + 170 * np.sin(1.4 * tau + 2.1 * i) + 90 * np.sin(0.7 * tau + i)
+        cy = 720 + 150 * np.sin(1.9 * tau + 1.3 * i)
+        ang = 0.6 * np.sin(1.1 * tau + i); xr, yr = F.rotate(x, y, cx, cy, ang)
+        d = np.minimum(d, F.sd_ellipse(xr, yr, 0, 0, 230 - 40 * i, 95 + 20 * i))
+    d = d + 38 * F.noise(np.stack([x, y, 0 * x], -1), t, scale=90, speed=1.4, seed=3301)
+    stag = B._stag_cache(); sx = (x - 330.0) / 0.6 + 560.0; sy = (y - 760.0) / 0.6 + 660.0
+    ds = stag(sx, sy) * 0.6
+    w = F.sss((t - 27.92) / 0.32)
+    dm = d * (1 - w) + ds * w
+    dark = F.coverage(dm, 4.0) * 0.97
+    rim = np.exp(-np.abs(ds) / 5.0) * w + 0.6 * np.exp(-np.abs(d) / 4.0) * (1 - w)
+    antler = w * F.ss(t, 28.0, 28.35) * (sy < 420) * np.exp(-np.abs(ds) / 7.0)
+    col = sky * (1 - rim[:, None] * 0.7) + S.MENAGERIE["ivory"] * rim[:, None] * 0.7
+    I = 0.85 * (1 - dark) + 1.0 * rim + 1.8 * antler
+    return I, col, dark
+
+
+def _mandala(t, Pm):
+    """bar 16: the abstraction's mandala, locked to the rose, blooming across the west front"""
+    tau = t - T_GLASS
+    dx, dy = Pm[:, 0] - CB.ROSE_C[0], Pm[:, 1] - CB.ROSE_C[1]; r = np.hypot(dx, dy); th = np.arctan2(dy, dx)
+    rr = r / CB.ROSE_R; reach = 5.0 + 24.0 * F.sss(tau / 0.75)
+    pet = 0.5 + 0.5 * np.cos(8 * (th - 0.45 * tau)); pet2 = 0.5 + 0.5 * np.cos(16 * (th + 0.3 * tau))
+    rings = 0.5 + 0.5 * np.cos(F.TAU * (rr * 1.25 - 0.8 * tau))
+    v = F.ss(0.5, 0.95, 0.45 * pet + 0.2 * pet2 + 0.45 * rings) * (r > CB.ROSE_R + 0.5) * F.ss(reach - r, 0.0, 2.5)
+    ci = np.floor(rr * 1.25 - 0.8 * tau).astype(int) % len(MANDALA_PAL)
+    return v, MANDALA_PAL[ci]
 
 
 def show(st, t):
@@ -471,67 +579,70 @@ def show(st, t):
         nonlocal Lc, Li
         I = np.asarray(I, float); col = np.asarray(col, float)
         Lc = Lc + I[:, None] * (col if col.ndim == 2 else col[None]); Li = Li + I
-    lines, dist = K_["lines"], K_["dist"]
-    # the house lights go down for the projection: the stone dims on 26.5 and comes back for the finale
-    dark = 0.45 * F.ss(t, 26.42, 26.56) * (1 - F.ss(t, 34.42, 34.56))
+    lines, dist, scr = K_["lines"], K_["dist"], K_["screen"]
+    # the house lights go down for the projection on 25.3 and come back for the finale
+    dark = 0.5 * F.ss(t, 25.2, 25.35) * (1 - F.ss(t, 34.42, 34.56))
     sh = (k <= CB.PINNACLE) | (k == CB.ROOF)
     st.bright = np.where(sh, st.bright * (1 - dark), st.bright).astype(np.float32)
     st.weight = np.where(sh, st.weight * (1 - 0.4 * dark), st.weight).astype(np.float32)
-    # ---- bar 13: on the chord the moonlight swells and settles; a candle glow breathes in the windows
-    if 24.3 < t < 26.6:
-        sw = F.pulse(t, 24.5, 0.04, 0.6)
-        add(sw * 0.45 * (k <= CB.PINNACLE) * (0.4 + 0.6 * lines), C["moon"])
-        add(F.window(t, 24.6, 26.3, 0.5, 0.3) * 0.55 * (k == CB.GLASS), C["sodium"])
-    # ---- bar 13: the projector's test line wipes down the building on the melody's third beat
-    if 25.3 < t < 26.2:
-        y = 150.0 - (t - 25.45) / 0.6 * 160.0
-        add(1.6 * np.exp(-((K_["Pm"][:, 1] - y) / 1.2) ** 2) * (k <= CB.PINNACLE), C["projector"])
-    # ---- bar 14: scanning light races along every edge, dashes on the bass's 16ths, launched from the portal
-    if 26.35 < t < 30.6:
-        u = t - 26.5; v = 75.0
-        reached = F.ss(u - dist / v, -0.05, 0.25)
-        dash = np.exp(-(((u - dist / v) % 0.125) / 0.03) ** 2) * (u > dist / v - 0.02)
-        front = np.exp(-((u - dist / v) / 0.06) ** 2)
-        hold = reached * (0.55 + 0.45 * _bass(t)) + 2.0 * front
-        env = F.window(t, 26.5, 28.45, 0.06, 0.5)
-        kick = F.pulse(t, 26.5, 0.02, 0.25) + F.pulse(t, 27.5, 0.02, 0.25)
-        col = np.where((u % 2.0 < 1.0), 1, 0)
-        c = C["projector"] if (t < 27.5) else C["projector"] * 0.5 + C["amber"] * 0.5
-        add(lines * env * (2.4 * dash + 1.4 * hold + 0.9 * kick * reached), c)
-        add(lines * 0.3 * F.window(t, 28.45, 30.4, 0.05, 0.3), C["amber"])          # the outline stays, warm
-    # ---- bar 15: the wall is lit as projected masonry; the stones fall out of it and fly back (see _stones)
-    if 28.4 < t < 30.7:
-        wl = (k == CB.WALL) * F.window(t, 28.5, 30.45, 0.04, 0.3)
-        add(wl * (0.32 + 0.35 * F.pulse(t, 28.5, 0.01, 0.35) + 0.25 * F.pulse(t, 29.5, 0.01, 0.3)), C["amber"] * 0.55 + C["sodium"] * 0.45)
-    # ---- bar 16: stained glass floods every window, from the bottom up; the rose turns kaleidoscope
-    g_on = F.window(t, 30.5, 34.55, 0.02, 0.25)
+    # ---- 24.5: on the chord the moonlight swells and settles; a candle glow breathes in the windows
+    if 24.3 < t < 25.6:
+        add(F.pulse(t, 24.5, 0.04, 0.5) * 0.45 * (k <= CB.PINNACLE) * (0.4 + 0.6 * lines), C["moon"])
+        add(F.window(t, 24.6, 25.3, 0.3, 0.2) * 0.55 * (k == CB.GLASS), C["sodium"])
+    # ---- 25.3: coloured light races along the architecture: cyan on the stone, magenta in the windows, gold up
+    #      the towers and over the roof.  Dashes on a 16th-note grid; the outline stays under the imagery, on the bass.
+    if 25.2 < t < 29.6:
+        u = t - T_TRACE
+        env = F.window(t, T_TRACE, 26.5, 0.05, 0.2); keep = 0.28 * F.window(t, 26.5, 29.5, 0.1, 0.2) * (0.6 + 0.4 * _bass(t))
+        for sysm, c, v, lag in ((K_["sys_cyan"], CYAN, 70.0, 0.0), (K_["sys_mag"], MAGENTA, 55.0, 0.12), (K_["sys_gold"], C["amber"], 95.0, 0.2)):
+            uu = u - lag; reach = F.ss(uu - dist / v, -0.05, 0.2)
+            dash = np.exp(-(((uu - dist / v) % 0.125) / 0.03) ** 2) * (uu > dist / v - 0.02)
+            front = np.exp(-((uu - dist / v) / 0.06) ** 2)
+            add(sysm * (env * (2.4 * dash + 1.2 * reach + 2.0 * front) + keep * reach), c)
+    # ---- 26.5: the humpback swims across the front and up round the tower
+    scr_dim = 0.82 * F.window(t, 26.45, 28.55, 0.08, 0.1)
+    st.bright = np.where(scr, st.bright * (1 - scr_dim), st.bright).astype(np.float32)
+    on = F.window(t, 26.45, 27.5, 0.08, 0.1)
+    if on > 0:
+        I, col = _whale(t, K_["px"], K_["py"]); add(I * on * scr, col)
+    # ---- 27.5: sunset; a murmuration settles into the stag; at 28.5 the picture breaks with the falling stones
+    on = F.window(t, 27.45, 28.62, 0.06, 0.35)
+    if on > 0:
+        I, col, dk = _stag(min(t, 28.5), K_["px"], K_["py"]); add(I * on * scr, col)
+        shade = dk * on * scr                                                   # the silhouette is a shadow on the stone
+        st.bright = (st.bright * (1 - 0.92 * shade)).astype(np.float32); st.weight = (st.weight * (1 - 0.7 * shade)).astype(np.float32)
+    # ---- 28.5: the wall is lit as projected masonry; the stones fall out of it and fly back on 29.0 (see _stones)
+    if 28.4 < t < 29.7:
+        wl = (k == CB.WALL) * F.window(t, 28.5, 29.5, 0.04, 0.2)
+        add(wl * (0.32 + 0.35 * F.pulse(t, 28.5, 0.01, 0.3) + 0.3 * F.pulse(t, 29.0, 0.01, 0.3)), C["amber"] * 0.55 + C["sodium"] * 0.45)
+    # ---- 29.5: the roof: its glazed chevrons blaze in their own colours and ripple up the slope (see _roof)
+    # ---- 30.5: stained glass floods every window from the sill; the rose turns kaleidoscope; the mandala blooms
+    g_on = F.window(t, T_GLASS, 34.55, 0.02, 0.25)
     if g_on > 0:
         gl = K_["glass"]; wid = L.feat
-        start = 30.5 + 0.03 * (wid % 13) + 0.004 * dist
-        fill = F.ss((t - start) / 0.5 - K_["wfill"], -0.12, 0.12) * gl          # each window fills from its sill up
-        gc = GLASS_PAL[K_["gidx"]]
-        add(fill * 2.3 * g_on, gc)
+        start = T_GLASS + 0.03 * (wid % 13) + 0.004 * dist
+        fill = F.ss((t - start) / 0.5 - K_["wfill"], -0.12, 0.12) * gl
+        add(fill * 2.3 * g_on, GLASS_PAL[K_["gidx"]])
         st.weight[gl] = np.maximum(st.weight[gl], (0.9 * fill * g_on)[gl]).astype(np.float32)
-        trc = L.kind == CB.TRACERY                                                # tracery turns to dark lead
+        trc = L.kind == CB.TRACERY
         st.bright[trc] = (st.bright[trc] * (1 - 0.6 * g_on)).astype(np.float32)
-        add(lines * 0.25 * g_on * F.window(t, 30.5, 32.5, 0.1, 0.3), C["amber"])
-    # ---- bar 17: colour climbs the tower tier by tier with the choir
-    if 32.4 < t < 34.6:
-        tw = K_["tower"]; tier = K_["tier"]; t_on = 32.5 + 0.1 * tier
-        on = F.ss(t - t_on, 0.0, 0.08) * tw
-        fresh = np.exp(-np.maximum(t - t_on, 0) / 0.25)
+    on = F.window(t, T_GLASS + 0.05, 32.45, 0.1, 0.2)
+    if on > 0:
+        v, col = _mandala(t, K_["Pm"]); add(v * 0.45 * on * K_["front"], col)
+    # ---- 33.5: colour climbs the tower tier by tier on the snare roll
+    if 33.4 < t < 34.6:
+        tw = K_["tower"]; tier = K_["tier"]; t_on = T_CLIMB + 0.085 * tier
+        on = F.ss(t - t_on, 0.0, 0.07) * tw
+        fresh = np.exp(-np.maximum(t - t_on, 0) / 0.22)
         tc = SHOW_PAL[(tier * 2 + 1) % len(SHOW_PAL)]
-        env = 1.0 - F.ss(t, 33.45, 33.9) * 0.6
-        add(on * (0.35 + 0.9 * fresh) * env * (0.5 + 0.5 * lines + 0.3 * (k == CB.SPIRE)), tc)
-        add(on * lines * 1.2 * env, C["projector"] * 0.5 + tc * 0.5)
-    # ---- bar 18: the finale, all of it at once, then the afterglow
+        add(on * (0.4 + 1.0 * fresh) * (0.5 + 0.5 * lines + 0.3 * (k == CB.SPIRE)), tc)
+        add(on * lines * 1.3, CYAN * 0.5 + tc * 0.5)
+    # ---- 34.5: the finale, all of it at once, then the afterglow
     fin = F.ss(t, 34.485, 34.505) * (1 - F.ss(t, 35.4, 36.15))
     if fin > 0:
         hit = 1.6 * F.pulse(t, 34.5, 0.005, 0.35) + sum(F.pulse(t, tb, 0.01, 0.3) for tb in (35.0, 35.5))
-        stone = K_["stone"]
-        wash = np.where(stone, 0.75, 0.0) * fin
         warm = C["amber"] * 0.6 + C["sodium"] * 0.4
-        add(wash * (1 + 0.4 * hit), warm)
+        add(np.where(K_["stone"], 0.75, 0.0) * fin * (1 + 0.4 * hit), warm)
         add(lines * fin * (1.2 + 0.6 * hit), C["projector"] * 0.6 + C["amber"] * 0.4)
         add(K_["glass"] * fin * 1.5, GLASS_PAL[K_["gidx"]])
         tier = K_["tier"]; add(K_["tower"] * fin * 0.6, SHOW_PAL[(tier + 2) % len(SHOW_PAL)])
@@ -540,11 +651,13 @@ def show(st, t):
         add(glint * 2.0 * fin + roof * 0.5 * fin, TILE_RGB[np.clip(L.tile, 0, 3)] * 0.6 + 0.4)
     # ---- combine: light tints the stone, brightens it, and makes it heavier
     a = Li / (Li + 0.55)
+    ac = Li / (Li + 0.12)                                                     # projected colour takes the stone over fast
     lc = Lc / np.maximum(Li, 1e-6)[:, None]
     lit = Li > 1e-4
-    st.color = np.where(lit[:, None], st.color * (1 - a[:, None] * 0.85) + lc * a[:, None] * 0.85 + m.syntax * 0.0, st.color).astype(np.float32)
+    st.color = np.where(lit[:, None], st.color * (1 - ac[:, None] * 0.88) + lc * ac[:, None] * 0.88, st.color).astype(np.float32)
     st.bright = (st.bright + 1.3 * Li ** 0.8).astype(np.float32)
     st.weight = np.clip(st.weight + 0.6 * a, 0, 1).astype(np.float32)
+    _roof(st, t)
     _rose(st, t)
     _stones(st, t)
     _crowd_light(st, t)
@@ -553,23 +666,39 @@ def show(st, t):
     return st
 
 
+def _roof(st, t):
+    """29.5: the roof's hero moment.  The glazed tiles light in their own colours, the zig-zag bands flow up the slope
+    as the projection ripples along the roof, and the seams between the bands flash gold"""
+    env = F.window(t, T_ROOF - 0.05, 30.55, 0.12, 0.25)
+    if env <= 0: return
+    L = CB.layout(); m = B.mat(); idx = np.nonzero(L.kind == CB.ROOF)[0]
+    z, w = L.aux[idx, 0], L.aux[idx, 1]; u = t - T_ROOF
+    ti, ed = CB.tile_pattern(z, w - 4.5 * max(u, 0))
+    ripple = 0.7 + 0.45 * np.sin(F.TAU * (z / 16.0 - 1.4 * u) + w * 0.35)
+    I = np.array([1.7, 1.35, 0.12, 1.9])[ti] * ripple + 1.4 * np.exp(-ed / 0.22) * (ti != 2)
+    col = TILE_RGB[ti] * 0.88 + m.syntax[idx] * 0.12
+    col = np.where((np.exp(-ed / 0.22) > 0.5)[:, None], C["amber"] * 0.7 + 0.3, col)
+    st.color[idx] = (st.color[idx] * (1 - env) + col * env).astype(np.float32)
+    st.bright[idx] = (st.bright[idx] * (1 - env) + I * env).astype(np.float32)
+    st.weight[idx] = (st.weight[idx] * (1 - env) + np.where(ti == 2, 0.1, 0.9) * env).astype(np.float32)
+
+
 def _rose(st, t):
     """the rose window: concentric rings of text that spin alternately (the tunnel again, in miniature) while a
     kaleidoscope of glass colour turns through them; the stone spokes stay where they are"""
     L = CB.layout(); m = B.mat(); idx = np.nonzero(L.kind == CB.ROSE)[0]
-    on = F.window(t, 30.5, 32.6, 0.25, 0.4) + F.window(t, 34.5, 35.6, 0.05, 0.6)
+    on = F.window(t, T_GLASS, 32.6, 0.25, 0.4) + F.window(t, T_FINALE, 35.6, 0.05, 0.6)
     if on <= 0: return
     r, ang0 = L.aux[idx, 0], L.aux[idx, 1]
     ring = np.round(r / (r.max() / 14)).astype(int)
-    spin_t = (np.clip(t - 30.5, 0, 2.3) - 0.5 * np.clip(t - 32.0, 0, 0.6) + np.clip(t - 34.5, 0, 1.2)) * 1.4
+    spin_t = (np.clip(t - T_GLASS, 0, 2.3) - 0.5 * np.clip(t - 32.0, 0, 0.6) + np.clip(t - T_FINALE, 0, 1.2)) * 1.4
     ang = ang0 + np.where(ring % 2 == 0, 1.0, -1.0) * spin_t * (0.7 + 0.05 * ring)
     c = CB.world(np.array([CB.ROSE_C[0], CB.ROSE_C[1], 0.3]))
-    P = np.stack([c[0] + r * CB.K * np.cos(ang), c[1] - r * CB.K * np.sin(ang), np.full(len(idx), c[2])], -1)
-    st.pos[idx] = P
-    tang = np.stack([-np.sin(ang), -np.cos(ang), 0 * ang], -1)                    # world: clockwise on screen
+    st.pos[idx] = np.stack([c[0] + r * CB.K * np.cos(ang), c[1] - r * CB.K * np.sin(ang), np.full(len(idx), c[2])], -1)
+    tang = np.stack([-np.sin(ang), -np.cos(ang), 0 * ang], -1)
     st.u[idx] = -tang; st.v[idx] = np.stack([np.cos(ang), -np.sin(ang), 0 * ang], -1) * -1
     sector = (ang * 6 / np.pi) % 2.0; mirror = np.abs(sector - 1.0)
-    q = np.floor(r / CB.ROSE_R * 4 + mirror * 2.5 + (t - 30.5) * 1.2)
+    q = np.floor(r / CB.ROSE_R * 4 + mirror * 2.5 + (t - T_GLASS) * 1.2)
     kc = GLASS_PAL[q.astype(int) % len(GLASS_PAL)]
     spoke = np.abs(((ang0 / (2 * np.pi / 12)) % 1.0) - 0.5) > 0.42
     tr = spoke | (np.abs(r - 1.25) < 0.16) | (r < 0.55) | (r > CB.ROSE_R - 0.45)
@@ -580,121 +709,156 @@ def _rose(st, t):
 
 
 def _stones(st, t):
-    """bar 15: blocks of masonry fall out of the wall in a cascade, leaving dark voids, and fly back to rebuild on 29.5.
-    A block is a few glyphs of two courses; it falls and tumbles as one piece."""
-    if not (28.45 < t < 30.6): return
+    """28.5: blocks of masonry fall out of the wall in a cascade, leaving dark voids, and fly back to rebuild on 29.0.
+    A block is a few glyphs of two courses; it falls and tumbles as one piece, carrying its piece of the picture."""
+    if not (28.45 < t < 29.85): return
     L = CB.layout(); m = B.mat(); K_ = _show_consts(); idx = np.nonzero(K_["falls"])[0]
     o = K_["worder"][idx]; hb = K_["hb"][idx]; bid = L.block[idx]
-    t_out = 28.5 + 0.7 * o + 0.05 * hb; t_back = 29.5 + 0.7 * o + 0.05 * hb
-    pout = F.ease_in(np.clip((t - t_out) / 0.6, 0, 1), 2.0)
-    pin = F.sss(np.clip((t - t_back) / 0.42, 0, 1))
+    t_out = T_STONES + 0.32 * o + 0.04 * hb; t_back = 29.0 + 0.32 * o + 0.04 * hb
+    pout = F.ease_in(np.clip((t - t_out) / 0.42, 0, 1), 2.0)
+    pin = F.sss(np.clip((t - t_back) / 0.4, 0, 1))
     q = pout * (1 - pin)
     _, inv = np.unique(bid, return_inverse=True)
     cen = np.zeros((inv.max() + 1, 3)); cnt = np.bincount(inv).astype(float)
     for c in range(3): cen[:, c] = np.bincount(inv, st.pos[idx, c]) / cnt
     rel = st.pos[idx] - cen[inv]
     n_ = CB.wvec(L.nrm[idx]); uu = st.u[idx]
-    ang = q * (hb - 0.5) * 1.6                                         # the block tips out about its own centre
+    ang = q * (hb - 0.5) * 1.6
     rel2 = rel * np.cos(ang)[:, None] + n_ * ((rel * uu).sum(1) * np.sin(ang))[:, None]
-    out = (1.6 + 1.6 * hb) * CB.K; drop = (5.0 + 3.0 * hb) * CB.K
+    out = (1.6 + 1.6 * hb) * CB.K; drop = (4.0 + 2.5 * hb) * CB.K
     st.pos[idx] = cen[inv] + rel2 + n_ * (out * q)[:, None] + np.array([0, 1.0, 0]) * (drop * q * q)[:, None]
     st.alpha[idx] = (st.alpha[idx] * (1 - 0.8 * F.ss(q, 0.5, 1.0))).astype(np.float32)
-    home = np.exp(-np.maximum(t - t_back - 0.42, 0) / 0.12) * (t > t_back + 0.3)
-    # the blocks carry the projector's light as they fall; the wall that stays goes dark around the voids
+    home = np.exp(-np.maximum(t - t_back - 0.4, 0) / 0.12) * (t > t_back + 0.28)
     lit = np.clip(F.ss(t, 28.45, 28.55) * (1 - pin) * np.maximum(F.ss(q, 0.0, 0.15), F.pulse(t, 28.5, 0.01, 0.3)), 0, 1)
     warm = C["amber"] * 0.65 + C["sodium"] * 0.35
-    st.color[idx] = (st.color[idx] * (1 - 0.8 * lit[:, None]) + warm * 0.8 * lit[:, None]).astype(np.float32)
+    st.color[idx] = (st.color[idx] * (1 - 0.5 * lit[:, None]) + warm * 0.5 * lit[:, None]).astype(np.float32)
     st.bright[idx] = (st.bright[idx] * (1 + 0.5 * lit) + 0.8 * home).astype(np.float32)
     st.weight[idx] = np.clip(st.weight[idx] + 0.5 * lit, 0, 1).astype(np.float32)
-    # the stones that stay are lit from the void's edge
     st._moved = np.zeros(m.n, bool); st._moved[idx] = q > 0.05
 
 
 def _crowd_light(st, t):
-    """the crowd is backlit by the church: dark silhouettes, a bright rim along every outline (strongest on heads and
-    shoulders), a faint spill of the show's colour on their backs, and phones that take a little of it too"""
+    """the crowd stands in the show's light: dark figures, a bright rim along every outline (strongest on heads and
+    shoulders) in the show's current colour, its spill on their backs, and phones whose screens take the colour too"""
     L = CB.layout(); cr = L.kind == CB.CROWD
     col, w = spill(t)
-    top = L.aux[cr, 0]; rim = (0.1 + 0.9 * top ** 4) * np.exp(-L.edge[cr] / 0.035)
-    a = np.clip(0.35 + 0.45 * w, 0, 1) * rim
-    back = np.clip(0.015 + 0.02 * w, 0, 0.06) * (0.4 + 0.6 * top)
+    top = L.aux[cr, 0]; near = np.clip((14.0 - L.aux[cr, 1]) / 9.0, 0, 1)
+    rim = (top ** 3) * np.exp(-L.edge[cr] / (0.022 + 0.01 * near))
+    a = np.clip(0.6 + 0.3 * w, 0, 1) * rim
+    back = (0.008 + 0.012 * w) * (0.2 + 0.8 * top ** 2) + 0.07 * w * near ** 2 * (0.35 + 0.65 * top)
     st.color[cr] = (st.color[cr] * (1 - a[:, None]) + col * a[:, None] + col * back[:, None]).astype(np.float32)
-    st.bright[cr] = (st.bright[cr] + 0.9 * a * (0.6 + 0.4 * w)).astype(np.float32)
-    ph = L.kind == CB.PHONE; tint = np.clip(w * 0.25, 0, 0.5)
+    st.bright[cr] = (st.bright[cr] + (1.1 * a + 0.4 * back) * (0.6 + 0.4 * w)).astype(np.float32)
+    ph = L.kind == CB.PHONE; tint = np.clip(w * 0.3, 0, 0.55)
     st.color[ph] = (C["phone"] * (1 - tint) + col * tint).astype(np.float32)
+    st.bright[ph] = 1.9; st.weight[ph] = 1.0
 
 
 def _interior(st, t):
-    """bar 17, on the A chord: the stone turns transparent and the vaulted nave inside glows through"""
-    on = F.ss(t, 33.5, 33.85) * (1 - F.ss(t, 34.3, 34.49))
+    """32.5: the stone turns to glass and the vaulted nave inside glows: seen straight down its axis, piers and ribs
+    receding in perspective"""
+    on = F.ss(t, T_XRAY, T_XRAY + 0.25) * (1 - F.ss(t, 33.42, 33.6))
     if on <= 0: return
     L = CB.layout(); K_ = _show_consts(); k = L.kind
     inside = np.nonzero(k == CB.INTERIOR)[0]; Pm = K_["Pm"]
-    sweep = F.ss(t - 33.5 - Pm[inside, 2] / 160.0, 0.0, 0.25)
-    breath = 0.85 + 0.15 * np.sin(F.TAU * 2 * (t - 33.5))
+    sweep = F.ss(t - T_XRAY - Pm[inside, 2] / 190.0, 0.0, 0.2)
+    breath = 0.88 + 0.12 * np.sin(F.TAU * 2 * (t - T_XRAY))
     st.alpha[inside] = (on * sweep).astype(np.float32)
     rib = L.part[inside] == L.names.index("rib") if "rib" in L.names else np.zeros(len(inside), bool)
-    st.color[inside] = np.where(rib[:, None], C["amber"] * 0.7 + C["projector"] * 0.3, C["sodium"] * 0.8 + C["amber"] * 0.2).astype(np.float32)
-    st.bright[inside] = ((1.9 + 0.5 * rib) * breath).astype(np.float32); st.weight[inside] = 0.9
+    depth = np.clip(Pm[inside, 2] / 80.0, 0, 1)
+    st.color[inside] = np.where(rib[:, None], C["amber"] * 0.6 + C["projector"] * 0.4, C["sodium"] * 0.75 + C["amber"] * 0.25).astype(np.float32)
+    st.bright[inside] = ((2.3 + 0.6 * rib) * breath * (1 - 0.35 * depth)).astype(np.float32); st.weight[inside] = 0.95
     shell = (k <= CB.PINNACLE) | (k == CB.ROOF)
-    keep = np.maximum(K_["lines"] * 0.8, 0.08)
+    keep = np.maximum(K_["lines"] * 0.8, 0.06)
     st.alpha[shell] = (st.alpha[shell] * (1 - on * (1 - keep[shell]))).astype(np.float32)
-    x, y, z, _ = st.camera.project(CB.world(np.array([[0.0, 16.0, 34.0]])))
+    x, y, z, _ = st.camera.project(CB.world(np.array([[0.0, 16.0, 40.0]])))
     lk = Look(**{f: getattr(st.look, f) for f in st.look.__dataclass_fields__})
-    lk.bg_glow = (float(x[0]), float(y[0]), 340.0, np.array([0.11, 0.07, 0.025]) * on)
+    lk.bg_glow = (float(x[0]), float(y[0]), 380.0, np.array([0.12, 0.075, 0.03]) * on)
     st.look = lk
     ln = K_["lines"][shell]
     st.bright[shell] = (st.bright[shell] * (1 - 0.3 * on) + on * 2.0 * ln).astype(np.float32)
     st.weight[shell] = np.clip(st.weight[shell] + on * 0.4 * ln, 0, 1).astype(np.float32)
-    cyan = C["projector"] * 0.55 + C["sapphire"] * 0.45
-    st.color[shell] = (st.color[shell] * (1 - on * 0.75 * ln[:, None]) + cyan * on * 0.75 * ln[:, None]).astype(np.float32)
+    st.color[shell] = (st.color[shell] * (1 - on * 0.75 * ln[:, None]) + CYAN * on * 0.75 * ln[:, None]).astype(np.float32)
 
 
-BURSTS = [(34.5, (30.0, 158.0, 45.0), C["amber"]), (34.5, (-24.0, 122.0, 40.0), C["ruby"]),
-          (34.75, (48.0, 126.0, 80.0), C["sapphire"]), (35.0, (6.0, 148.0, 62.0), C["emerald"]),
-          (35.0, (-32.0, 100.0, 22.0), C["violet"]), (35.25, (56.0, 104.0, 58.0), C["amber"]),
-          (35.5, (-8.0, 128.0, 70.0), C["projector"])]
+# ---- the fireworks ----------------------------------------------------------------------------------------------------
+#        burst time  centre (metres)          colour            radius
+BURSTS = [(34.5,  (26.0, 162.0, 48.0),  C["amber"],       40.0),
+          (34.75, (-22.0, 128.0, 40.0), MAGENTA,          32.0),
+          (35.0,  (52.0, 128.0, 78.0),  CYAN,             34.0),
+          (35.3,  (6.0, 150.0, 60.0),   C["emerald"] * 0.5 + C["amber"] * 0.5, 44.0)]
+TRAIL, CRACKLE = 9, 2                                         # glyphs per streak: a trail, and crackle at the tip
+
+
+@functools.lru_cache(maxsize=1)
+def _spark_plan():
+    """each burst is a shell of radial streaks (directions on a Fibonacci sphere); each streak is a short trail of glyphs
+    plus two crackle glyphs at its tip"""
+    L = CB.layout(); m = B.mat(); idx = np.nonzero(L.kind == CB.SPARK)[0]
+    per = len(idx) // len(BURSTS); out = []
+    for i in range(len(BURSTS)):
+        ii = idx[i * per:(i + 1) * per]; ns = len(ii) // (TRAIL + CRACKLE); ii = ii[:ns * (TRAIL + CRACKLE)]
+        j = np.arange(len(ii)); s_ = j // (TRAIL + CRACKLE); q = j % (TRAIL + CRACKLE)
+        gold = np.pi * (3 - np.sqrt(5)); zz = 1 - 2 * (s_ + 0.5) / max(ns, 1); rr = np.sqrt(1 - zz * zz)
+        d = np.stack([rr * np.cos(gold * s_), zz, rr * np.sin(gold * s_)], -1)
+        jit = F.rand_sphere(m, 3031 + i)[ii] * 0.08
+        out.append((ii, s_, q, d + jit, F.rand(m, 3041 + i)[ii]))
+    rest = np.setdiff1d(idx, np.concatenate([o[0] for o in out])) if out else idx
+    return out, rest
 
 
 def _sparks(st, t):
-    """the finale's fireworks: each burst rises from the roof as a comet in the beat before, bursts on its hit into a
-    sphere of glyphs that drags, droops and fades"""
+    """the finale's fireworks: each shell rises as a comet in the beat before, bursts on its hit with a white core
+    flash into radial streaks that drag, droop under gravity, leave fading trails and crackle at their tips"""
+    L = CB.layout(); m = B.mat(); plan, spare = _spark_plan()
+    st._spark_dir = {}
     if not (33.9 < t < 36.25): return
-    L = CB.layout(); m = B.mat(); idx = np.nonzero(L.kind == CB.SPARK)[0]; b = L.feat[idx]
-    dirs = F.rand_dir(m, 3021)[idx]; sp = 0.84 + 0.16 * F.rand(m, 3022)[idx] ** 0.5         # a shell, not a ball
-    for i, (tb, ctr, col) in enumerate(BURSTS):
-        sel = b == i
-        if not sel.any(): continue
-        ii = idx[sel]; ctr = np.asarray(ctr, float)
-        launch = np.array([ctr[0] * 0.6, CB.RIDGE + 2.0, ctr[2] * 0.6 + 10.0])
-        dt = t - tb
-        if dt < -0.42: continue
-        if dt < 0:                                                    # the comet
-            u = F.ease_out((dt + 0.42) / 0.42, 2.0)
-            head = launch + (ctr - launch) * u
-            lag = F.rand(m, 3023)[ii] * 0.22
+    for i, (ii, s_, q, d, rnd) in enumerate(plan):
+        tb, ctr, col, R0 = BURSTS[i]; ctr = np.asarray(ctr, float); dt = t - tb
+        launch = np.array([ctr[0] * 0.7, CB.RIDGE + 1.0, ctr[2] * 0.7 + 8.0])
+        if dt < -0.45: continue
+        trail = q < TRAIL; qq = np.where(trail, q, 0).astype(float)
+        if dt < 0:                                                    # the comet climbs: head bright, trail fading
+            u = F.ease_out((dt + 0.45) / 0.45, 2.0)
+            lag = np.clip(qq * 0.025 + 0.004 * s_ % 0.02, 0, 0.5)
             ul = np.clip(u - lag, 0, 1); Pm = launch[None] + (ctr - launch)[None] * ul[:, None]
-            st.pos[ii] = CB.world(Pm); st.alpha[ii] = (np.exp(-lag * 12) * 0.9).astype(np.float32)
-            st.color[ii] = C["sodium"] * 0.5 + 0.5; st.bright[ii] = 1.8; st.weight[ii] = 0.7
+            st.pos[ii] = CB.world(Pm)
+            a = np.exp(-qq * 0.45) * (s_ < 6) * trail
+            st.alpha[ii] = a.astype(np.float32); st.color[ii] = C["sodium"] * 0.4 + 0.6; st.bright[ii] = 1.9
+            st.weight[ii] = 0.75; st.scale[ii] = (L.scale[ii] * 1.2).astype(np.float32)
+            st._spark_dir[i] = (ii, np.broadcast_to(ctr - launch, (len(ii), 3)) / np.linalg.norm(ctr - launch))
             continue
-        R = 30.0 * (1 - np.exp(-dt / 0.28)) * sp[sel]
-        Pm = ctr[None] + dirs[sel] * R[:, None] - np.array([0, 1.0, 0]) * (2.5 * dt * dt + 1.5 * dt)
+        tau = np.maximum(dt - qq * 0.045, 0.0)                        # each trail glyph is where the head was a moment ago
+        Rt = R0 * (0.92 + 0.08 * rnd) * (1 - np.exp(-tau / 0.5))
+        g = 9.0
+        Pm = ctr[None] + d * Rt[:, None] - np.array([0, 1.0, 0]) * (0.5 * g * tau * tau)[:, None]
+        vel = d * (R0 / 0.5 * np.exp(-tau / 0.5))[:, None] - np.array([0, 1.0, 0]) * (g * tau)[:, None]
+        cr = ~trail                                                   # crackle: tips that sparkle late in the burst
+        Pm[cr] = Pm[cr] + F.rand_sphere(m, 3051)[ii[cr]] * 1.4 * F.ss(dt, 0.5, 0.8)
         st.pos[ii] = CB.world(Pm)
-        fade = 1 - F.ss(dt, 0.35, 0.95)
-        st.alpha[ii] = fade.astype(np.float32)
+        life = min(1.25, 36.15 - tb)
+        fade = 1 - F.ss(dt, 0.55 * life, life)
+        tw = 0.5 + 0.5 * np.sin(F.TAU * 7.0 * dt + rnd * 6.28)
+        a_tr = (1 - qq / TRAIL) ** 1.4 * fade
+        a_cr = F.window(dt, 0.6, life - 0.05, 0.1, 0.1) * (0.4 + 0.6 * tw)
+        st.alpha[ii] = np.where(trail, a_tr, a_cr).astype(np.float32)
         white = np.exp(-dt / 0.12)
-        st.color[ii] = (col * (1 - white) + np.array([1.0, 0.97, 0.9]) * white).astype(np.float32)
-        st.bright[ii] = (1.7 + 1.6 * np.exp(-dt / 0.35)).astype(np.float32)
-        st.scale[ii] = (L.scale[ii] * 1.9).astype(np.float32)
-        st.weight[ii] = (0.85 * np.exp(-dt / 0.6) + 0.1).astype(np.float32)
-        st._spark_dir = getattr(st, "_spark_dir", {}); st._spark_dir[i] = (ii, dirs[sel])
+        cc = col * (1 - white) + np.array([1.0, 0.97, 0.9]) * white
+        st.color[ii] = np.where(trail[:, None], cc[None] * (1 - 0.25 * qq[:, None] / TRAIL) + 0.0, np.array([1.0, 0.95, 0.85])[None]).astype(np.float32)
+        core = 2.5 * np.exp(-dt / 0.09)
+        st.bright[ii] = np.where(trail, (2.4 + core) * (1 - 0.55 * qq / TRAIL), 2.0 + 1.0 * tw).astype(np.float32)
+        st.weight[ii] = np.where(trail, 0.9 - 0.06 * qq, 0.7).astype(np.float32)
+        st.scale[ii] = (L.scale[ii] * np.where(trail, 2.7 - 0.12 * qq, 1.6)).astype(np.float32)
+        st._spark_dir[i] = (ii, vel)
 
 
 def state(t):
     if t < T0 + 1e-9: return B.tunnel(t)
     if t >= REST: return final_form(t)
     if t < 24.9:
-        st = arrival(t); _crowd_light(st, t); return st
+        st = arrival(t)
+        if t >= 24.3: st = show(st, t)
+        else: _crowd_light(st, t)
+        return st
     st = rest(t)
     st = show(st, t)
     moved = getattr(st, "_moved", None)

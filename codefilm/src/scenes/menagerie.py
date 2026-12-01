@@ -23,7 +23,7 @@ BEATS = (11.5, 12.5, 13.5, 14.5, 15.5)
 NAMES = ("horse", "tiger", "hummingbird", "koi", "stag")
 FLIGHT = 0.30                                      # each morph is a flight this long, landing on the beat
 REST = 16.3                                        # from here on, the picture is final_form(t)
-STAGE = np.array([220.0, -220.0, 0.0])           # the stage: a vertical plane standing on the sea, facing +y
+STAGE = np.array([-80.0, -220.0, 0.0])           # the stage: a vertical plane standing on the sea, facing +y
 U_, V_, N_ = np.array([1.0, 0, 0]), np.array([0, 0, 1.0]), np.array([0, 1.0, 0])
 REFLECT = 0.05                                     # share of the flock kept back as glints on the water
 
@@ -49,7 +49,7 @@ def pools():
 def figure(name):
     """typeset the animal's rest pose with as much of the flock as fits, the rest kept for its reflection"""
     m = B.mat(); flock, _, _ = pools()
-    ids = flock                                                    # reading order: legible code inside every animal
+    ids = flock[~deep.WH.banner_mask()[flock]]                     # reading order: legible code inside every animal
     A = getattr(RG, name)() if name != "koi" else RG.koi()
     want = int(len(ids) * (1 - REFLECT))
     if name == "stag":
@@ -74,7 +74,7 @@ def figure(name):
     a, b = fill(hi)
     out = dict(animal=A, scale=hi, a=a, b=b)
     used = np.concatenate([a.ids] + ([b.ids] if b is not None else []))
-    left = np.setdiff1d(ids, used, assume_unique=False)
+    left = np.setdiff1d(flock, used, assume_unique=False)
     left = left[np.argsort(F.rand(m, k_(2))[left])]
     if name == "stag":
         out["antler"] = left[:n_ant]; left = left[n_ant:]
@@ -86,7 +86,8 @@ def figure(name):
         wb, part, sd = RG.skin_weights(A, xs, ys)
         out["wb"], out["part"], out["sd"] = wb, part, sd
     else:
-        out["part"] = np.array([""] * len(xs)); out["sd"] = A.sdf(xs, ys)
+        names = list(A.parts); sdp = np.stack([A.parts[q](xs, ys) for q in names])
+        out["part"] = np.array(names)[np.argmin(sdp, 0)]; out["sd"] = A.sdf(xs, ys)
     return out
 
 
@@ -97,7 +98,7 @@ def to_world(X, Y, depth=0.0):
     return STAGE[None] + X[:, None] * U_[None] + Y[:, None] * V_[None] + np.asarray(depth)[..., None] * N_[None]
 
 
-STAGE_CAM = dict(pos=np.array([220.0, 1120.0, -420.0]), target=np.array([220.0, -220.0, -575.0]), focal=1000.0)
+STAGE_CAM = dict(pos=np.array([-80.0, 1120.0, -420.0]), target=np.array([-80.0, -220.0, -575.0]), focal=1000.0)
 
 
 def stage_camera(t):
@@ -198,16 +199,20 @@ def animal_state(name, t):
     elif name == "koi":
         which = f["which"]
         X, Y, R = RG.koi_place(x, y, t, which)
-        patch = F.noise(np.stack([x * 1.0, y * 1.3, which * 900], -1), 0, scale=95, seed=k_(7))
-        orange = np.where(which == 0, patch > 0.15, patch > -0.35)
-        fin = sd > -1e9
-        bodyp = np.abs(y) < 0.11 * RG.KOI_L
-        finp = ~bodyp | (x > 0.8 * RG.KOI_L)
-        col = np.where(orange[:, None], PAL["ember"] * 1.0 + PAL["rose"] * 0.1, PAL["ivory"][None] * 0.95)
-        col = np.where(finp[:, None], col * 0.6 + PAL["ivory"] * 0.4, col)
+        patch = F.noise(np.stack([x * 1.0, y * 1.6, which * 900], -1), 0, scale=120, seed=k_(7)) \
+            + 0.35 * F.noise(np.stack([x, y, which * 700], -1), 0, scale=45, seed=k_(8))
+        orange = np.where(which == 0, patch > 0.25, patch > -0.45)            # kohaku: white with red; and its twin, red with white
+        head = (x < 0.14 * RG.KOI_L)
+        orange = np.where(which == 0, orange | head, orange & ~head)          # tancho-red crown on the white one
+        bodyp = (part == "body")
+        finp = ~bodyp
+        red = np.array([1.0, 0.36, 0.16])
+        col = np.where(orange[:, None], red * 0.85 + PAL["ember"] * 0.15, PAL["ivory"][None] * 1.0)
+        col = np.where(finp[:, None], PAL["ivory"] * 0.8 + PAL["gold"] * 0.2 + red * 0.25 * orange[:, None], col)
         rim = F.ss(sd, -12, -2)
-        bright = np.where(finp, 0.95, 1.3) + 0.4 * rim
-        weight = np.where(finp, 0.25, 0.6 + 0.2 * orange)
+        bright = np.where(finp, 1.15, 1.35 + 0.15 * (~orange)) + 0.4 * rim
+        weight = np.where(finp, 0.3, 0.62 + 0.25 * orange)
+        alpha_fin = np.where(finp, 0.7, 1.0)
         depth = np.where(finp, depth * 0.3 - 20, depth)
     else:
         X, Y, R, col, bright, weight, depth = stag_body(t, f, x, y, sd, part, depth)
@@ -221,7 +226,8 @@ def animal_state(name, t):
     kp = np.broadcast_to(np.asarray(keep, float), (n,))[:, None]           # always a trace of the syntax colour
     col = col * (1 - kp) + m.syntax[ids] * kp
     sc = np.full(n, f["scale"] * k)
-    return P, R, col, bright, weight, sc
+    alpha = alpha_fin if name == "koi" else np.ones(n)
+    return P, R, col, bright, weight, sc, alpha
 
 
 def stag_body(t, f, x, y, sd, part, depth):
@@ -284,7 +290,7 @@ def antlers(t, f):
     X = bx + x1 * ca - P[:, 1] * sa; Y = by + x1 * sa + P[:, 1] * ca
     dx = D[:, 0] * c - D[:, 2] * s
     R = np.arctan2(dx * sa + D[:, 1] * ca, dx * ca - D[:, 1] * sa)
-    grow = np.clip((t - 15.52) / 0.72 * 3.0 - lev, 0, 1) if t < REST else np.ones(len(lev))   # beam, tines, crown
+    grow = np.clip((t - 15.72) / 0.55 * 3.0 - lev, 0, 1) if t < REST else np.ones(len(lev))   # beam, tines, crown, as the head rises
     return aids, X, Y, z1, R, grow, sc, spare
 
 
@@ -310,14 +316,16 @@ def pose_all(name, t):
     n = m.n
     pos = np.zeros((n, 3)); roll = np.zeros(n); col = np.zeros((n, 3)); br = np.zeros(n); wt = np.zeros(n); sc = np.ones(n)
     al = np.zeros(n)
-    P, R, C, Bv, Wv, Sv = animal_state(name, t)
+    P, R, C, Bv, Wv, Sv, Av = animal_state(name, t)
     ids = f["ids"]
-    pos[ids] = P; roll[ids] = R; col[ids] = C; br[ids] = Bv; wt[ids] = Wv; sc[ids] = Sv; al[ids] = 1
+    pos[ids] = P; roll[ids] = R; col[ids] = C; br[ids] = Bv; wt[ids] = Wv; sc[ids] = Sv; al[ids] = Av
     left = f["left"]
     if name == "hummingbird":                                              # the wings: their own motion blur
         nw = min(2800, len(left) * 2 // 3); wg = left[:nw]; left = left[nw:]
-        r = 45 + 300 * np.sqrt(F.rand(m, k_(30))[wg]); ph = F.rand(m, k_(31))[wg] + 0.35 * t
-        side = np.where(F.rand(m, k_(32))[wg] < 0.55, 1.0, -1.0)
+        # the blur is drawn as the traces of the wing's feathers: concentric arcs, each glyph at an even phase along one
+        nr = 11; j = np.arange(nw); ring = j % nr; idx = j // nr; per = int(np.ceil(nw / nr))
+        r = 50 + 230 * (ring + 0.5) / nr; ph = (idx + 0.5) / per + 0.06 * ring + 0.35 * t
+        side = np.where(idx % 5 < 3, 1.0, -1.0)
         A, root = RG.hummingbird_pose(t)
         wx, wy = RG.wing_fan(r, ph, t, side)
         c, s_ = np.cos(root[2]), np.sin(root[2]); jx, jy = RG.hummingbird().bones["root"][1]
@@ -327,14 +335,16 @@ def pose_all(name, t):
         roll[wg] = np.arctan2(wy - (RG.WING_SHOULDER[1] + root[1]), wx - (RG.WING_SHOULDER[0] + root[0])) + np.pi / 2
         irid = F.hsv(0.42 + 0.1 * np.sin(r * 0.02 + 6 * ph), 0.45, 1.0)
         col[wg] = irid * 0.75 + m.syntax[wg] * 0.25; br[wg] = 1.25 + 0.4 * (r / 345); wt[wg] = 0.2
-        sc[wg] = f["scale"] * 1.25; al[wg] = np.where(side > 0, 0.38, 0.22) * (0.6 + 0.4 * (r / 345))
+        sc[wg] = f["scale"] * 1.3 * FIG[name][0]; al[wg] = np.where(side > 0, 0.75, 0.45) * (0.55 + 0.45 * (r / 280))
+        br[wg] = 1.5 + 0.5 * (r / 345); wt[wg] = 0.35
     if name == "stag":
         aids, X, Y, Z, Rr, grow, asc, spare = antlers(t, f)
         kf, oxf, oyf = FIG[name]; X, Y, Z = X * kf + oxf, Y * kf + oyf, Z * kf
         pos[aids] = to_world(X, Y, Z * 0.8 + 40)
         roll[aids] = Rr; col[aids] = PAL["gold"] * 0.75 + PAL["ivory"] * 0.25
         col[aids] = col[aids] * 0.82 + m.syntax[aids] * 0.18
-        br[aids] = 1.35 + 0.5 * grow; wt[aids] = 0.8; sc[aids] = asc * FIG[name][0]; al[aids] = grow
+        lv = antler_layout()[3]
+        br[aids] = (0.75 + 0.45 * np.clip(lv, 0, 1.2)) * (0.8 + 0.2 * grow); wt[aids] = 0.55 + 0.25 * np.clip(lv, 0, 1); sc[aids] = asc * FIG[name][0]; al[aids] = grow
         hide = grow <= 0
         # ungrown branches wait inside the head, invisible
         pos[aids[hide]] = to_world(X[hide] * 0 + X[0], Y[hide] * 0 + Y[0], 0 * X[hide])
@@ -544,7 +554,8 @@ def _fly(st, ids, src, dst, t, t_land):
     Departures are staggered from the top of the new figure down, so it is drawn in like a stroke of a pen."""
     m = B.mat(); pos, roll, col, br, wt, sc, al = dst
     order = flights.order_by(m, pos, direction=(0.25, 0.0, 1.0), noise=0.15, k=k_(20))[ids]
-    p = F.sss(F.clamp01((t - (t_land - FLIGHT) - 0.10 * order) / (FLIGHT - 0.10)))
+    t0 = t_land - FLIGHT + 0.10 * order                                  # staggered departures, every glyph lands on the beat
+    p = F.sss(F.clamp01((t - t0) / (t_land - t0)))
     env = np.sin(np.pi * p)[:, None]
     P = src * (1 - p[:, None]) + pos[ids] * p[:, None]
     P = P + env * (np.array([0, 0, -110.0]) + 140 * F.curl(P, t, scale=300, speed=0.8, seed=k_(21)))

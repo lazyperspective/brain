@@ -209,28 +209,29 @@ def horse_pose(t, t0=11.5):
 @functools.lru_cache(maxsize=1)
 def tiger():
     def torso(x, y):
-        return smin_all([ell(x, y, 0, 0, 360, 128), ell(x, y, 250, -10, 170, 140), ell(x, y, -270, 0, 160, 125)], 60)
+        return smin_all([ell(x, y, 0, 5, 350, 125), ell(x, y, 240, -5, 175, 145), ell(x, y, -270, 0, 165, 132),
+                         ell(x, y, 360, -25, 115, 105)], 60)                                # neck into the shoulders
     def head(x, y):
-        d = smin_all([F.sd_circle(x, y, 475, -55, 92), ell(x, y, 560, -25, 70, 52), ell(x, y, 470, 0, 80, 60)], 30)
-        d = np.minimum(d, seg(x, y, 430, -135, 445, -160, 26, 14))                     # ears
-        return np.minimum(d, seg(x, y, 490, -140, 505, -165, 24, 12))
-    def fore_u(x, y): return seg(x, y, 250, 30, 430, 105, 62, 42)
-    def fore_l(x, y): return np.minimum(seg(x, y, 430, 105, 610, 135, 40, 32), ell(x, y, 640, 140, 50, 30))
-    def fore2_u(x, y): return seg(x, y, 215, 50, 380, 150, 55, 38)
-    def fore2_l(x, y): return np.minimum(seg(x, y, 380, 150, 545, 205, 36, 30), ell(x, y, 572, 212, 46, 27))
-    def hind_u(x, y): return seg(x, y, -280, 20, -470, 95, 90, 52)
-    def hind_l(x, y): return np.minimum(seg(x, y, -470, 95, -690, 120, 40, 30), ell(x, y, -720, 120, 50, 28))
-    def hind2_u(x, y): return seg(x, y, -250, 45, -420, 150, 80, 46)
-    def hind2_l(x, y): return np.minimum(seg(x, y, -420, 150, -620, 200, 36, 28), ell(x, y, -648, 203, 46, 26))
-    def tail1(x, y): return seg(x, y, -430, -30, -640, -90, 34, 30)
-    def tail2(x, y): return seg(x, y, -640, -90, -860, -170, 30, 22)
+        d = smin_all([F.sd_circle(x, y, 478, -52, 96), ell(x, y, 560, -18, 74, 56), ell(x, y, 468, 8, 86, 62)], 30)
+        d = np.minimum(d, F.sd_circle(x, y, 430, -140, 30))                            # round ears
+        return np.minimum(d, F.sd_circle(x, y, 500, -150, 28))
+    def fore_u(x, y): return seg(x, y, 250, 30, 430, 100, 74, 50)
+    def fore_l(x, y): return np.minimum(seg(x, y, 430, 100, 600, 128, 46, 38), ell(x, y, 640, 132, 60, 38))
+    def fore2_u(x, y): return seg(x, y, 215, 50, 380, 145, 66, 44)
+    def fore2_l(x, y): return np.minimum(seg(x, y, 380, 145, 535, 200, 42, 34), ell(x, y, 572, 208, 55, 34))
+    def hind_u(x, y): return seg(x, y, -275, 20, -470, 95, 100, 58)
+    def hind_l(x, y): return np.minimum(seg(x, y, -470, 95, -680, 118, 46, 36), ell(x, y, -718, 120, 60, 34))
+    def hind2_u(x, y): return seg(x, y, -245, 45, -420, 150, 90, 52)
+    def hind2_l(x, y): return np.minimum(seg(x, y, -420, 150, -610, 198, 42, 33), ell(x, y, -646, 203, 55, 32))
+    def tail1(x, y): return seg(x, y, -430, -30, -640, -90, 36, 31)
+    def tail2(x, y): return seg(x, y, -640, -90, -860, -175, 31, 22)
     parts = dict(torso=torso, head=head, fu=fore_u, fl=fore_l, f2u=fore2_u, f2l=fore2_l, hu=hind_u, hl=hind_l,
                  h2u=hind2_u, h2l=hind2_l, t1=tail1, t2=tail2)
     bone_of = dict(torso="root", head="head", fu="fu", fl="fl", f2u="f2u", f2l="f2l", hu="hu", hl="hl", h2u="h2u", h2l="h2l",
                    t1="t1", t2="t2")
-    bones = {"root": (None, (0, 0)), "head": ("root", (380, -30)), "fu": ("root", (250, 30)), "fl": ("fu", (430, 105)),
-             "f2u": ("root", (215, 50)), "f2l": ("f2u", (380, 150)), "hu": ("root", (-280, 20)), "hl": ("hu", (-470, 95)),
-             "h2u": ("root", (-250, 45)), "h2l": ("h2u", (-420, 150)), "t1": ("root", (-430, -30)), "t2": ("t1", (-640, -90))}
+    bones = {"root": (None, (0, 0)), "head": ("root", (380, -30)), "fu": ("root", (250, 30)), "fl": ("fu", (430, 100)),
+             "f2u": ("root", (215, 50)), "f2l": ("f2u", (380, 145)), "hu": ("root", (-275, 20)), "hl": ("hu", (-470, 95)),
+             "h2u": ("root", (-245, 45)), "h2l": ("h2u", (-420, 150)), "t1": ("root", (-430, -30)), "t2": ("t1", (-640, -90))}
     return Animal("tiger", parts, bone_of, bones, (-900, -260, 720, 260))
 
 
@@ -259,18 +260,20 @@ def hummingbird():
     def body(x, y):
         d = smin_all([F.sd_circle(x, y, -95, -640, 58), ell(x, y, -15, -585, 105, 64), ell(x, y, 60, -545, 70, 50)], 35)
         return d
-    def bill(x, y): return seg(x, y, -150, -655, -400, -690, 9, 4)
+    def bill(x, y): return seg(x, y, -150, -655, -385, -668, 9, 4)
     def tail(x, y):
         return F.sd_polygon(x, y, [(70, -585), (205, -470), (230, -420), (175, -440), (150, -395), (110, -455), (40, -540)])
     def stem(x, y):
         return np.minimum(F.sd_polyline(x, y, [(-560, 0), (-585, -200), (-560, -420), (-505, -560)], [16, 14, 12, 10]),
                           F.sd_polyline(x, y, [(-575, -260), (-680, -330), (-760, -310)], [10, 26, 4]))   # a leaf
     def flower(x, y):
-        # a trumpet flower, its mouth open toward the bird
-        p = [(-525, -560), (-470, -620), (-405, -650), (-365, -705), (-385, -720), (-420, -690), (-470, -700), (-505, -690),
-             (-545, -640)]
-        d = F.sd_polygon(x, y, p)
-        d = np.minimum(d, F.sd_polygon(x, y, [(-505, -560), (-545, -520), (-590, -555), (-560, -600)]))   # sepals
+        # a trumpet flower: a long tube swelling into a flared mouth of five lobes, open toward the bird
+        tube = seg(x, y, -540, -585, -430, -655, 18, 34)
+        ang = np.arctan2(y + 660, x + 410)
+        rr = 62 + 16 * np.cos(5 * ang)
+        mouth = np.maximum(F.sd_circle(x, y, -410, -662, 1) - rr, -(x + 470))
+        d = F.smin(tube, mouth, 20)
+        d = np.minimum(d, F.sd_polygon(x, y, [(-545, -575), (-580, -540), (-615, -575), (-570, -610)]))   # sepals
         return d
     parts = dict(body=body, bill=bill, tail=tail, stem=stem, flower=flower)
     bone_of = dict(body="root", bill="head", tail="tail", stem="stem", flower="flower")
@@ -292,19 +295,19 @@ WING_SHOULDER = np.array([-30.0, -620.0])
 
 def wing_fan(r, ph, t, side):
     """the hummingbird's wing as its own motion blur: each glyph sits at a fixed phase of the stroke, at a fixed distance
-    along the wing, so together they fill the figure-eight the wingtip draws.  The stroke plane rocks slowly."""
-    th = np.pi * 1.05 + 0.95 * np.sin(2 * np.pi * ph) * side + 0.12 * np.sin(2 * np.pi * 1.3 * t)
-    lift = 0.22 * np.sin(4 * np.pi * ph)                                    # the figure eight
-    rr = r * (1 + 0.18 * np.sin(4 * np.pi * ph + 0.6))
-    x = WING_SHOULDER[0] + rr * np.cos(th + lift * 0.6) * np.where(side < 0, 0.55, 1.0)
-    y = WING_SHOULDER[1] + rr * np.sin(th + lift * 0.6) * 0.9 - 40 * lift * r / 300
+    along the wing, so together they trace the figure-eight the wing sweeps above the body, forward and back"""
+    th = -np.pi / 2 + 0.15 + 1.05 * np.sin(2 * np.pi * ph) + 0.08 * np.sin(2 * np.pi * 1.3 * t) + np.where(side < 0, 0.18, 0.0)
+    lift = 0.20 * np.sin(4 * np.pi * ph)                                    # the figure eight
+    rr = r * (1 + 0.12 * np.sin(4 * np.pi * ph + 0.6))
+    x = WING_SHOULDER[0] + rr * np.cos(th + lift) * np.where(side < 0, 0.8, 1.0)
+    y = WING_SHOULDER[1] + rr * np.sin(th + lift) * 0.75
     return x, y
 
 
 # ================================================================================================================
 # KOI: a straight fish in its rest pose, bent onto a circle each frame
 # ================================================================================================================
-KOI_L = 700.0
+KOI_L = 620.0
 
 
 @functools.lru_cache(maxsize=1)
@@ -313,19 +316,21 @@ def koi():
     L = KOI_L
     def body(x, y):
         s = np.clip(x / (0.80 * L), 0, 1)
-        half = 0.105 * L * np.sin(np.pi * np.clip(s * 0.9 + 0.06, 0, 1)) ** 0.75 * (1 - 0.55 * s ** 2)
+        half = 0.15 * L * np.sin(np.pi * np.clip(s * 0.88 + 0.08, 0, 1)) ** 0.6 * (1 - 0.62 * s ** 1.6)   # plump, blunt-headed
         return np.maximum(np.abs(y) - half, np.maximum(-x, x - 0.80 * L))
     def pecs(x, y):
         d = 1e4
         for sg in (-1, 1):
-            d = np.minimum(d, F.sd_polygon(x, y, [(0.17 * L, sg * 0.06 * L), (0.24 * L, sg * 0.20 * L), (0.36 * L, sg * 0.25 * L),
-                                                   (0.33 * L, sg * 0.10 * L)]))
+            d = np.minimum(d, F.sd_polygon(x, y, [(0.17 * L, sg * 0.11 * L), (0.21 * L, sg * 0.23 * L), (0.29 * L, sg * 0.28 * L),
+                                                   (0.33 * L, sg * 0.21 * L), (0.30 * L, sg * 0.12 * L)]))
+            d = np.minimum(d, F.sd_polygon(x, y, [(0.50 * L, sg * 0.08 * L), (0.58 * L, sg * 0.19 * L), (0.64 * L, sg * 0.17 * L),
+                                                   (0.62 * L, sg * 0.07 * L)]))                       # pelvic fins
         return d
     def tailfin(x, y):
-        return F.sd_polygon(x, y, [(0.74 * L, 0), (0.92 * L, 0.20 * L), (1.04 * L, 0.24 * L), (0.97 * L, 0.06 * L),
-                                   (0.95 * L, 0), (0.97 * L, -0.06 * L), (1.04 * L, -0.24 * L), (0.92 * L, -0.20 * L)])
+        return F.sd_polygon(x, y, [(0.72 * L, 0), (0.88 * L, 0.18 * L), (1.06 * L, 0.30 * L), (1.02 * L, 0.10 * L),
+                                   (0.97 * L, 0), (1.02 * L, -0.10 * L), (1.06 * L, -0.30 * L), (0.88 * L, -0.18 * L)])
     return Animal("koi", dict(body=body, pecs=pecs, tail=tailfin), dict(body="root", pecs="root", tail="root"),
-                  {"root": (None, (0, 0))}, (-10, -0.27 * L, 1.06 * L, 0.27 * L))
+                  {"root": (None, (0, 0))}, (-10, -0.35 * L, 1.08 * L, 0.35 * L))
 
 
 KOI_R = 300.0
@@ -352,30 +357,30 @@ def koi_place(x, y, t, which, t0=14.5):
 @functools.lru_cache(maxsize=1)
 def stag():
     def torso(x, y):
-        return smin_all([ell(x, y, 0, -640, 300, 125), ell(x, y, 225, -655, 135, 150), ell(x, y, -235, -660, 150, 140),
-                         ell(x, y, -30, -575, 210, 75)], 50)
-    def neck(x, y): return seg(x, y, 250, -700, 345, -925, 100, 58)
+        return smin_all([ell(x, y, 205, -665, 135, 150), ell(x, y, 20, -660, 225, 105), ell(x, y, -225, -680, 135, 125),
+                         ell(x, y, 150, -770, 95, 55), ell(x, y, 285, -740, 70, 75)], 45)       # deep chest, slim waist
+    def neck(x, y): return F.smin(seg(x, y, 255, -720, 348, -935, 74, 46), ell(x, y, 300, -800, 62, 70), 30)   # the ruff
     def head(x, y):
-        d = F.smin(seg(x, y, 355, -955, 500, -880, 50, 26), ell(x, y, 382, -925, 62, 50), 22)
-        d = np.minimum(d, seg(x, y, 340, -985, 285, -1040, 20, 6))                    # ears, laid back
-        return np.minimum(d, seg(x, y, 360, -995, 330, -1055, 18, 5))
+        d = F.smin(seg(x, y, 352, -958, 492, -895, 44, 21), ell(x, y, 378, -930, 56, 44), 20)
+        d = np.minimum(d, seg(x, y, 345, -985, 300, -1050, 18, 6))                    # ears
+        return np.minimum(d, seg(x, y, 368, -995, 350, -1062, 16, 5))
     def tail(x, y): return seg(x, y, -380, -700, -420, -640, 22, 12)
     parts = dict(torso=torso, neck=neck, head=head, tail=tail)
     bone_of = dict(torso="root", neck="neck", head="head", tail="root")
     bones = {"root": (None, (0, -640)), "neck": ("root", (265, -715)), "head": ("neck", (352, -935))}
     for leg, dx, near in (("NF", 0, True), ("FF", -42, False)):
         r = 1.0 if near else 0.9
-        parts[leg + "u"] = (lambda dx, r: lambda x, y: seg(x, y, 215 + dx, -560, 232 + dx, -320, 40 * r, 24 * r))(dx, r)
-        parts[leg + "l"] = (lambda dx, r: lambda x, y: np.minimum(seg(x, y, 232 + dx, -320, 236 + dx, -40, 16 * r, 13 * r),
-                                                                  ell(x, y, 244 + dx, -18, 22 * r, 18 * r)))(dx, r)
+        parts[leg + "u"] = (lambda dx, r: lambda x, y: seg(x, y, 215 + dx, -580, 232 + dx, -320, 36 * r, 20 * r))(dx, r)
+        parts[leg + "l"] = (lambda dx, r: lambda x, y: np.minimum(seg(x, y, 232 + dx, -320, 236 + dx, -40, 13 * r, 11 * r),
+                                                                  ell(x, y, 242 + dx, -17, 18 * r, 16 * r)))(dx, r)
         bones[leg + "u"] = ("root", (215 + dx, -560)); bones[leg + "l"] = (leg + "u", (232 + dx, -320))
         bone_of[leg + "u"] = leg + "u"; bone_of[leg + "l"] = leg + "l"
     for leg, dx, near in (("NH", 0, True), ("FH", 40, False)):
         r = 1.0 if near else 0.9
-        parts[leg + "u"] = (lambda dx, r: lambda x, y: seg(x, y, -235 + dx, -620, -195 + dx, -430, 70 * r, 38 * r))(dx, r)
-        parts[leg + "m"] = (lambda dx, r: lambda x, y: seg(x, y, -195 + dx, -430, -275 + dx, -260, 30 * r, 18 * r))(dx, r)
-        parts[leg + "l"] = (lambda dx, r: lambda x, y: np.minimum(seg(x, y, -275 + dx, -260, -262 + dx, -40, 15 * r, 13 * r),
-                                                                  ell(x, y, -254 + dx, -18, 22 * r, 18 * r)))(dx, r)
+        parts[leg + "u"] = (lambda dx, r: lambda x, y: seg(x, y, -230 + dx, -640, -190 + dx, -430, 64 * r, 32 * r))(dx, r)
+        parts[leg + "m"] = (lambda dx, r: lambda x, y: seg(x, y, -190 + dx, -430, -272 + dx, -262, 26 * r, 15 * r))(dx, r)
+        parts[leg + "l"] = (lambda dx, r: lambda x, y: np.minimum(seg(x, y, -272 + dx, -262, -260 + dx, -40, 12 * r, 11 * r),
+                                                                  ell(x, y, -252 + dx, -17, 18 * r, 16 * r)))(dx, r)
         bones[leg + "u"] = ("root", (-235 + dx, -620)); bones[leg + "m"] = (leg + "u", (-195 + dx, -430))
         bones[leg + "l"] = (leg + "m", (-275 + dx, -260))
         for k in "uml": bone_of[leg + k] = leg + k
@@ -406,7 +411,7 @@ def antler_tree():
     of tines at the top.  Returns a list of (points (k,3), depth level, rows of text)."""
     out = []
     for sz in (1.0, -1.0):
-        b = np.array([[0, 0, 0], [-30, -95, 45], [-70, -200, 95], [-95, -300, 140], [-90, -390, 170], [-60, -465, 185]], float)
+        b = np.array([[0, 0, 30], [-30, -95, 75], [-70, -200, 125], [-95, -300, 165], [-90, -390, 190], [-60, -465, 200]], float)
         b[:, 2] *= sz
         out.append((b, 0, 4))
         def tine(p0, d, lev, rows):

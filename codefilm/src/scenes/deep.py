@@ -209,10 +209,10 @@ def _rise_keys():
     """the run to the surface, integrated: the heading pitches up through a wide arc (a whale cannot fold its head
     up) to 64 degrees, while the speed builds to the breach; returns snout keys from 7.9 on, the breach time and place"""
     ts = np.arange(7.9, 12.0001, 0.01)
-    th = np.radians(64.0) * F.ss((ts - 7.9) / 1.8)
-    v = np.interp(ts, [7.9, 8.5, 9.2, 9.9, 10.5, 11.2, 12.0], [340, 520, 850, 1450, 1350, 700, 300])
+    th = np.radians(64.0) * F.ss((ts - 7.75) / 1.9)
+    v = np.interp(ts, [7.9, 8.5, 9.2, 9.95, 10.5, 11.2, 12.0], [320, 380, 560, 1250, 1350, 700, 300])
     x = -800 + np.r_[0, np.cumsum((v * np.cos(th))[:-1] * 0.01)]
-    z = 980 - np.r_[0, np.cumsum((v * np.sin(th))[:-1] * 0.01)]
+    z = 740 - np.r_[0, np.cumsum((v * np.sin(th))[:-1] * 0.01)]
     y = 0 + 220 * F.sss((ts - 7.9) / 2.2)
     keys = np.stack([ts, x, y, z], -1)[::10]
     tb = float(np.interp(0.0, -z, ts))
@@ -222,7 +222,7 @@ def _rise_keys():
 RISE, T_BREACH, BREACH = _rise_keys()
 WK = np.vstack([np.array([  # t, x, y, z of the snout: in from the blue, through the bait ball, down to the eye
     [-1.0, -5600, -2800, 1300], [2.5, -4300, -2050, 1000], [4.0, -3000, -1250, 680], [4.5, -2600, -1000, 600],
-    [5.5, -1900, -560, 500], [6.5, -1300, -250, 560], [7.0, -1150, -150, 680], [7.5, -960, -70, 830]], float), RISE])
+    [5.5, -1900, -560, 500], [6.5, -1300, -250, 560], [7.0, -1150, -150, 640], [7.5, -960, -70, 700]], float), RISE])
 
 
 def _catmull(ks, t):
@@ -315,13 +315,13 @@ def rig_camera(t, pose=None):
 
 
 BK = np.array([  # t, camera xyz, target xyz: the rise and the breach, in world coordinates
-    [8.90, -1570, 1500, 1500, -1120, 0, 1250],
-    [9.30, -1070, 1650, 1350, -720, 60, 1150],
-    [9.60, -620, 1750, 750, -270, 150, 850],
-    [9.85, -240, 1780, 40, 60, 200, 330],
-    [10.15, -90, 1760, -250, 180, 210, -100],
-    [10.50, -20, 1750, -330, 340, 215, -380],
-    [11.50, -40, 1780, -420, 440, 220, -560]], float)
+    [8.90, -1863, 1500, 1500, -1413, 0, 1250],
+    [9.30, -1363, 1650, 1350, -1013, 60, 1150],
+    [9.60, -913, 1750, 750, -563, 150, 850],
+    [9.85, -533, 1780, 40, -233, 200, 330],
+    [10.15, -383, 1760, -250, -113, 210, -100],
+    [10.50, -313, 1750, -330, 47, 215, -380],
+    [11.50, -333, 1780, -420, 147, 220, -560]], float)
 
 
 BAIM = np.array([[8.9, 0.40], [9.5, 0.28], [9.85, 0.12], [10.2, 0.22], [10.5, 0.30], [11.5, 0.34]])
@@ -354,8 +354,8 @@ def camera(t):
     return cam
 
 
-DUSK_TOP, DUSK_BOT = np.array([0.006, 0.008, 0.028]), np.array([0.030, 0.020, 0.050])   # the menagerie's sky too
-DUSK_HORIZON = np.array([0.15, 0.065, 0.075])
+DUSK_TOP, DUSK_BOT = np.array([0.008, 0.012, 0.045]), np.array([0.040, 0.030, 0.075])   # the menagerie's sky too
+DUSK_HORIZON = np.array([0.21, 0.09, 0.10])
 
 
 def look(t, cam):
@@ -396,7 +396,9 @@ def state(t):
     pos = np.concatenate([a.pos[:, :2] * (1 - ze) + h[:, :2] * ze, (a.pos[:, 2] * (1 - e) - sh * e)[:, None]], 1)
     hit = tau + fall; landed = t >= hit
     surf = role == 1
-    pos[surf & landed, 2] = -sh[surf & landed]
+    dl = np.maximum(t - (tau + fall), 0)                                  # a landed line shivers like water
+    jig = 26 * np.exp(-dl / 0.22) * np.sin(2 * np.pi * dl / 0.30) * (1 + 0.5 * np.sin(h[:, 0] / 60.0))
+    pos[surf & landed, 2] = (-sh - jig)[surf & landed]
     sink = ~surf & landed                                          # the rest fall through and sink, slowing
     vh = 2 * np.maximum(c["z0"], 20) / fall; ds = np.maximum(t - hit, 0)
     pos[sink, 2] = (-sh + vh * 0.3 * (1 - np.exp(-ds / 0.3)) + 90 * ds)[sink]
@@ -472,6 +474,7 @@ def inhabit(t, c, cam, pos, col, br, wt, sc, roll, alpha, hit):
     pose = whale_pose(round(t, 5))
     P, nrm, udir = WH.place(pose)
     wc, wb, ww = WH.shade(pose, P, nrm, cam.pos, TO_SUN)
+    wb = wb * (1 - 0.3 * float(F.ss(t, 9.7, 10.15)))                     # out of the water, in the dusk, it is not lit from above
     lr = c["line_rand"][wid]
     order = np.clip(sk.s / WH.S_END, 0, 1) * 0.65 + 0.35 * lr
     order = np.where(sk.part >= 2, 0.45 + 0.4 * lr, order)
@@ -585,7 +588,7 @@ def _spray_consts():
     deep = (role == 3) | (role == 4)                                   # the bait ball and the manta come up with it
     spray = crown | deep
     r1, r2, r3, r4 = F.rand(m, k_(40)), F.rand(m, k_(41)), F.rand(m, k_(42)), F.rand(m, k_(44))
-    ang = F.TAU * r4
+    ang = F.TAU * r4 + 0.35 * F.noise(np.stack([h[:, 0], h[:, 1], 0 * r4], -1), 0, scale=90.0, seed=k_(48))
     r5, r6 = F.rand(m, k_(45)), F.rand(m, k_(46))
     t_launch = np.where(crown, T_BREACH + 0.02 + 0.10 * dsurf / 520 + 0.12 * r2, T_BREACH + 0.05 + 0.42 * r2 ** 1.3)
     rad = np.where(crown, dsurf, 60 + 380 * np.sqrt(r3))
@@ -600,7 +603,10 @@ def spray_positions(t):
     dt = t - tl
     dirx, diry = np.cos(ang), np.sin(ang)
     base = BREACH + np.stack([rad * dirx, rad * diry, np.zeros_like(rad)], -1)
-    return base + np.stack([vout * dirx * dt, vout * diry * dt, -vup * dt + 0.5 * GRAV * dt * dt], -1), dt
+    P = base + np.stack([vout * dirx * dt, vout * diry * dt, -vup * dt + 0.5 * GRAV * dt * dt], -1)
+    # sheets of water tear into ragged fingers and droplets: smooth turbulence that grows with time in the air
+    grow = np.clip(dt, 0, None)[:, None] ** 1.2 * 420.0
+    return P + grow * F.curl(base * 1.3, 0.0, scale=170.0, speed=0.0, seed=k_(47)), dt
 
 
 def breach(t, c, cam, pos, col, br, wt, sc, alpha):

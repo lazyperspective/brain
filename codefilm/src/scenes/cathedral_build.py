@@ -40,7 +40,7 @@ SIGMA = 0.68                             # target on-screen type size (em / 11 p
 # which is how ashlar reads, and it is also how 30,000 characters stretch over a whole cathedral.
 TUNE = dict(west=(1.0, 1.3), door=(0.9, 1.25), west_glass=(0.95, 1.1), ht_west=(1.05, 1.45), ht_glass=(1.0, 1.2),
             ht_south=(1.1, 1.5), flank=(1.05, 1.7), flank_glass=(1.0, 1.25), buttress=(1.0, 1.4), buttress_side=(1.0, 1.4),
-            roof=(1.15, 1.5), roof_gable=(1.1, 1.5), tower0=(0.95, 1.4), tower1=(0.95, 1.4), tower2=(0.95, 1.35),
+            roof=(1.15, 1.08), roof_gable=(1.1, 1.5), tower0=(0.95, 1.4), tower1=(0.95, 1.4), tower2=(0.95, 1.35),
             tower_glass=(1.0, 1.2), octagon=(1.0, 1.25), spire=(1.0, 1.1), pinnacle=(1.0, 1.1), finial=(1.0, 1.0),
             ground=(1.3, 2.4), crowd=(1.0, 1.0))
 
@@ -476,7 +476,7 @@ ROOF_LEN = np.hypot(NAVE_HW, RIDGE - EAVE)
 
 def tile_pattern(z, w):
     """the zig-zag: chevron bands along the roof's length, stacked up the slope; 0 gold, 1 green, 2 black, 3 white"""
-    period, amp, band = 9.0, 4.2, 3.0
+    period, amp, band = 12.0, 5.5, 3.4
     tri = np.abs(((z / period) % 1.0) - 0.5) * 2                        # 0..1 triangle wave along the roof
     q = (w + amp * tri) / band
     seq = np.array([2, 0, 1, 3, 1, 0])                                  # black gold green white green gold ...
