@@ -57,10 +57,12 @@ def fk(animal, angles, root=(0.0, 0.0, 0.0)):
         a = angles.get(b, 0.0)
         c, s = np.cos(a), np.sin(a)
         R = np.array([[c, -s, jx - c * jx + s * jy], [s, c, jy - s * jx - c * jy]])
-        if parent is None:
+        if parent is None and b == "root":
             dx, dy, ra = root; c2, s2 = np.cos(ra), np.sin(ra)
             T = np.array([[c2, -s2, jx - c2 * jx + s2 * jy + dx], [s2, c2, jy - s2 * jx - c2 * jy + dy]])
             M = _compose(T, R); cum[b] = a + ra
+        elif parent is None:
+            M = R; cum[b] = a
         else:
             M = _compose(get(parent), R); cum[b] = cum[parent] + a
         out[b] = M

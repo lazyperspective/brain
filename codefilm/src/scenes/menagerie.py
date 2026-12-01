@@ -16,7 +16,7 @@ import numpy as np
 from .. import boundaries as B
 from ..engine import style as S, fields as F, shapes, flights
 from ..engine.state import Camera, Look
-from . import deep, menagerie_rig as RG
+from . import deep, menagerie_rig as RG, menagerie_worlds as W
 
 T0, T1 = 10.5, 16.5
 BEATS = (11.5, 12.5, 13.5, 14.5, 15.5)
@@ -25,6 +25,7 @@ FLIGHT = 0.30                                      # each morph is a flight this
 REST = 16.3                                        # from here on, the picture is final_form(t)
 STAGE = np.array([-80.0, -220.0, 0.0])           # the stage: a vertical plane standing on the sea, facing +y
 U_, V_, N_ = np.array([1.0, 0, 0]), np.array([0, 0, 1.0]), np.array([0, 1.0, 0])
+N_ROWS = 5800                                       # glyphs of the sea that stay rows of water
 REFLECT = 0.05                                     # share of the flock kept back as glints on the water
 
 
@@ -188,7 +189,7 @@ def animal_state(name, t):
         weight = np.where(stripe, 1.0, 0.55 + 0.25 * belly)
         keep = np.where(stripe, 0.0, 0.12)
     elif name == "hummingbird":
-        A, root = RG.hummingbird_pose(t); X, Y, R = _pose_rigged(name, t, A, root)
+        A, root = hb_pose(t); X, Y, R = _pose_rigged(name, t, A, root)
         bird = np.isin(part, ["body", "bill", "tail"])
         gorget = (part == "body") & (np.hypot(x + 110, y + 600) < 55)
         irid = F.hsv(0.40 + 0.07 * np.sin(x * 0.025 + t * 4) + 0.05 * np.sin(y * 0.03 - t * 3), 0.85, 1.0)   # emerald, shifting
@@ -402,7 +403,7 @@ def pose_all(name, t):
         nr = 11; j = np.arange(nw); ring = j % nr; idx = j // nr; per = int(np.ceil(nw / nr))
         r = 50 + 230 * (ring + 0.5) / nr; ph = (idx + 0.5) / per + 0.06 * ring + 0.35 * t
         side = np.where(idx % 5 < 3, 1.0, -1.0)
-        A, root = RG.hummingbird_pose(t)
+        A, root = hb_pose(t)
         wx, wy = RG.wing_fan(r, ph, t, side)
         c, s_ = np.cos(root[2]), np.sin(root[2]); jx, jy = RG.hummingbird().bones["root"][1]
         wx, wy = jx + c * (wx - jx) - s_ * (wy - jy) + root[0], jy + s_ * (wx - jx) + c * (wy - jy) + root[1]
@@ -412,6 +413,13 @@ def pose_all(name, t):
         irid = F.hsv(0.42 + 0.1 * np.sin(r * 0.02 + 6 * ph), 0.45, 1.0)
         col[wg] = irid * 0.75 + m.syntax[wg] * 0.25; br[wg] = 1.25 + 0.4 * (r / 345); wt[wg] = 0.2
         sc[wg] = f["scale"] * 1.3 * FIG[name][0]; al[wg] = np.where(side > 0, 0.75, 0.45) * (0.55 + 0.45 * (r / 280))
+        nt = len(left); tr = left; left = left[:0]                           # a trail of light along its darts
+        lag = (np.arange(nt) + 0.5) / max(nt, 1) * 0.45
+        bx = np.array([bird_root(t - q) for q in lag]); kf, oxf, oyf = FIG[name]
+        jit = 14 * np.stack([np.sin(lag * 90 + np.arange(nt)), np.cos(lag * 70 + 2 * np.arange(nt))], -1)
+        pos[tr] = to_world((-20 + bx[:, 0]) * kf + oxf + jit[:, 0], (-590 + bx[:, 1]) * kf + oyf + jit[:, 1], 10.0)
+        col[tr] = F.hsv(0.42 - lag * 0.5, 0.6, 1.0) * 0.85 + m.syntax[tr] * 0.15
+        br[tr] = 1.5 * (1 - lag / 0.45); wt[tr] = 0.3; sc[tr] = f["scale"] * kf; al[tr] = (1 - lag / 0.45) ** 1.5
         br[wg] = 1.5 + 0.5 * (r / 345); wt[wg] = 0.35
     if name == "koi":                                                      # long translucent fins and tail streamers
         ns = min(1500, len(left)); sg = left[:ns]; left = left[ns:]
@@ -451,9 +459,9 @@ def sea_layout():
     sea recedes to a true horizon, each row a contiguous line of the program, type growing with distance"""
     m = B.mat(); _, sea, _ = pools()
     cam = stage_camera(T0 + 3.0); C = np.asarray(cam.pos); f = cam.focal; H = -C[2]
-    ids = sea                                                     # reading order
+    ids = sea[:N_ROWS]                                            # reading order; the rest of the sea builds the worlds
     rows_y, rows_s, rows_w = [], [], []
-    ys = np.arange(1560.0, 560.0, -16.0)                          # screen rows, below the frame up to the horizon
+    ys = np.arange(1560.0, 560.0, -27.0)                          # screen rows, below the frame up to the horizon
     fwd = cam.basis()[2]; pitch = np.arcsin(-fwd[2])
     for sy in ys:
         ang = np.arctan((sy - 675.0) / f) - pitch                  # below the horizontal
@@ -471,7 +479,7 @@ def sea_layout():
         x0 = C[0] - a[-1] / 2 if len(a) else C[0]
         pos.append(np.stack([x0 + a, np.full(n, y), np.zeros(n)], -1)); sc.append(np.full(n, s_)); k += n
     P = np.concatenate(pos); Sc = np.concatenate(sc)
-    used = ids[:k]; spare = ids[k:]
+    used = ids[:k]; spare = np.concatenate([ids[k:], sea[N_ROWS:]])
     return used, P, Sc, spare
 
 
@@ -500,7 +508,7 @@ def sea_state(t, base):
     jit = 0.12 * F.rand(m, k_(9))[used]
     t_out = np.maximum(np.where(np.isin(used, home_fall), _splash_down(used), 10.45 + d_old / 1800.0 + jit), T0 + 0.005)
     dur = np.where(np.isin(used, home_fall), 0.4, 0.25)
-    t_in = np.maximum(10.6 + d_new / 1800.0 + jit, t_out + dur + 0.02)
+    t_in = np.minimum(np.maximum(10.6 + d_new / 1800.0 + jit, t_out + dur + 0.02), 11.2 + 0.1 * jit)
     fo = F.sss(F.clamp01((t - t_out) / dur)); fi = F.sss(F.clamp01((t - t_in) / 0.35))
     w = (fo >= 1) * 1.0                                                   # switch places only while invisible
     w2 = w[:, None]
@@ -524,24 +532,305 @@ def sea_state(t, base):
     out.weight[used] = out.weight[used] * (1 - w) + (0.12 + 0.25 * glint + 0.15 * far + 0.45 * path * glint) * w
     out.scale[used] = np.where(fo >= 1, Sc, out.scale[used])
     out.u = None
-    # what the sea does not need sinks out of sight
+    # what the sea does not need sinks out of sight (it comes back as the worlds)
     if len(spare):
-        ws = F.sss(F.clamp01((t - 10.6) / 0.6))
+        ws = F.sss(F.clamp01((t - 10.55) / 0.38))
         out.alpha[spare] = out.alpha[spare] * (1 - ws)
     return out
 
 
+def rows_look(t):
+    """the settled sea rows at time t: ids, world positions, colour, brightness, weight, scale"""
+    m = B.mat(); used, P, Sc, spare = sea_layout()
+    Pt = P.copy(); Pt[:, 2] = -deep.surface_height(P[:, 0], P[:, 1], t)
+    C = STAGE_CAM["pos"]; dist = np.maximum(C[1] - P[:, 1], 1.0); far = np.clip(dist / 4000.0, 0, 1)
+    lat = (P[:, 0] - C[0]) / dist; path = np.exp(-(lat / (0.10 + 0.12 * (1 - far))) ** 2)
+    glint = np.clip(deep.caustic(P[:, 0] * 0.6, P[:, 1] * 0.25, t * 1.3), 0, 1)
+    night = np.array([0.10, 0.20, 0.42]); moon = np.array([1.0, 0.88, 0.62])
+    c = night * (1 - far[:, None] * 0.4) + np.array([0.25, 0.30, 0.50]) * (far[:, None] * 0.4)
+    c = c * (1 - path[:, None] * 0.75) + moon * (path * 0.75)[:, None]
+    c = c * 0.85 + m.syntax[used] * 0.15
+    lv = 0.30 + 0.35 * far ** 1.2 + 0.30 * glint + path * (0.3 + 2.2 * glint ** 1.5)
+    wt = 0.12 + 0.25 * glint + 0.15 * far + 0.45 * path * glint
+    return used, Pt, c, lv, wt, Sc, path, glint
+
+
 def _segment(t):
-    """which animal is on stage (index), and whether we are in the flight into the next one"""
+    """which animal is on stage (index), and the next one"""
     for i, b in enumerate(BEATS):
         if t < b: return i - 1, i
     return len(BEATS) - 1, None
 
 
+# ================================================================================================================
+# each animal's shot: a moving camera in its own world
+# ================================================================================================================
+def stage_pt(X, Y, D):
+    return STAGE + np.array([X, D, Y], float)
+
+
+def _cam(pos, tgt, focal=1000.0, aperture=2.2, down=(0, 0, 1.0)):
+    P, T = stage_pt(*pos), stage_pt(*tgt)
+    return Camera(P, T, np.asarray(down, float), focal=focal, focus=float(np.linalg.norm(T - P)), aperture=aperture, near=30.0)
+
+
+def hb_pose(t):
+    """the hummingbird's hover, carried by its darts from flower to flower, tilting into each dart"""
+    A, root = RG.hummingbird_pose(t); b = bird_root(t); b2 = bird_root(t + 0.03)
+    tilt = float(np.clip((b2[0] - b[0]) / 40.0, -0.35, 0.35))
+    return A, (root[0] + b[0], root[1] + b[1], root[2] - tilt)
+
+
+def tiger_x(t):
+    A, (x, y, rot) = RG.tiger_pose(t); k, ox, oy = FIG["tiger"]
+    return x * k + ox, y * k + oy
+
+
+def bird_root(t):
+    """the hummingbird darts flower to flower: hover, dart, hover, dart, hover (rig units)"""
+    keys = np.array([[13.30, 0, 0], [13.64, 0, 0], [13.74, 330, -170], [13.92, 330, -170], [14.02, -140, -420], [14.6, -140, -420]])
+    i = int(np.clip(np.searchsorted(keys[:, 0], t) - 1, 0, len(keys) - 2)); a, b = keys[i], keys[i + 1]
+    u = float(F.sss((t - a[0]) / (b[0] - a[0]))); return a[1:] * (1 - u) + b[1:] * u
+
+
+def shot_camera(name, t):
+    if name == "horse":                                                  # tracking alongside at speed, handheld
+        u = t - 11.5
+        return _cam((150 - 80 * u + 18 * np.sin(9 * t), -300 + 14 * np.sin(12.6 * t), 1080 - 60 * u), (40 - 40 * u, -560, 0), 980.0)
+    if name == "tiger":                                                  # the camera whips with the leap
+        X, Y = tiger_x(t); X2, _ = tiger_x(t - 0.12)
+        return _cam((0.45 * X2, -360, 1150), (0.85 * X, -560 + 0.3 * (Y + 400), 0), 950.0)
+    if name == "hummingbird":                                            # a slow orbit through the garden
+        yaw = -0.20 + 0.32 * float(F.sss((t - 13.3) / 1.2))
+        return _cam((90 + 1080 * np.sin(yaw), -480, 1080 * np.cos(yaw)), (90, -640, 0), 1000.0, aperture=4.0)
+    if name == "koi":                                                    # from above, turning slowly as it pushes in
+        r = 0.22 * (t - 14.5); d = 1250 - 160 * float(F.sss((t - 14.3) / 1.2))
+        down = np.array([np.sin(r), 0.0, np.cos(r)])
+        return _cam((0, -620, d), (0, -620, 0), 1000.0, aperture=1.5, down=down)
+    u = float(F.sss((t - 15.3) / 1.8))                                    # stag: a slow push into the clearing
+    return _cam((-40 + 60 * u, -330 - 40 * u, 1180 - 140 * u), (-40, -620, 0), 1000.0, aperture=2.6)
+
+
+# ================================================================================================================
+# the worlds, assembled for the whole sea pool
+# ================================================================================================================
+def koi_ctx(t):
+    k, ox, oy = FIG["koi"]; c = (RG.KOI_C[0] * k + ox, RG.KOI_C[1] * k + oy)
+    def vortex(rr, tt):                                                  # the fish twist the water into a spiral
+        return 1.1 * np.exp(-rr / 520.0) * (tt - 14.3) + 0.25 * np.exp(-rr / 900.0) * np.sin(2 * (tt - 14.3))
+    def ripple(X, Y, tt):                                                # rings spread from every stroke of a tail
+        out = np.zeros_like(X)
+        for w in (0, 1):
+            for te in np.arange(14.0, tt + 1e-6, 0.22):
+                age = tt - te
+                if age > 1.2: continue
+                xs, ys, _ = RG.koi_place(np.array([0.85 * RG.KOI_L]), np.array([0.0]), te, w)
+                rr = np.hypot(X - (xs[0] * k + ox), Y - (ys[0] * k + oy))
+                out += np.exp(-((rr - 520 * age) / 24.0) ** 2) * (1 - age / 1.2)
+        return np.clip(out, 0, 1.5)
+    return dict(koi_c=c, vortex=vortex, ripple=ripple)
+
+
+@functools.lru_cache(maxsize=1)
+def _hoof_hits():
+    """the horse's footfalls in its shot: (time, x, y) of each hoof as it strikes the water"""
+    out = []
+    for leg in RG.GALLOP:
+        ts = np.arange(11.2, 12.6, 1 / 240.0); ph = np.array([RG._phase(t_, leg) for t_ in ts])
+        for i in np.nonzero(np.diff(ph) < -0.5)[0]:
+            tl = ts[i + 1]; X, Y, R, M, _ = horse_posed(round(tl, 4)); f = figure("horse")
+            sel = f["part"] == leg + "p"
+            out.append((tl, float(X[sel].mean()), float(Y[sel].max())))
+    return sorted(out)
+
+
+def world_ctx(name, t):
+    if name == "horse": return dict(hoofs=_hoof_hits())
+    if name == "tiger":
+        tp = np.linspace(12.2, 13.5, 40); xy = np.array([tiger_x(q) for q in tp])
+        return dict(tiger_path=(tp, xy[:, 0], xy[:, 1] - 120))
+    if name == "koi": return koi_ctx(t)
+    return {}
+
+
+def world_full(name, t):
+    """every sea glyph in the world of `name` at time t: rows of water (or the pond), and the world's elements"""
+    m = B.mat(); n = m.n; _, sea, _ = pools()
+    pos = np.zeros((n, 3)); roll = np.zeros(n); col = np.zeros((n, 3)); br = np.zeros(n); wt = np.zeros(n); sc = np.ones(n)
+    al = np.zeros(n)
+    used, Pt, c, lv, rwt, Sc, path, glint = rows_look(t)
+    if name == "koi":
+        ids, x, y = W.pond_sheet(used.astype(np.int64).tobytes())
+        ctx = koi_ctx(t); cx, cy = ctx["koi_c"]
+        ang = np.arctan2(y, x) + ctx["vortex"](np.hypot(x, y), t); rr = np.hypot(x, y)
+        X, Y = cx + rr * np.cos(ang), cy + rr * np.sin(ang)
+        rip = ctx["ripple"](X, Y, t)
+        X = X + rip * 8 * np.cos(ang); Y = Y + rip * 8 * np.sin(ang)
+        gl = np.clip(np.sin(X / 37.0 + 2 * t) * np.sin(Y / 29.0 - 1.7 * t), 0, 1) ** 12 * np.exp(-((X - 250) ** 2 + (Y + 1000) ** 2) / 4.0e5)
+        pos[ids] = to_world(X, Y, -50.0); roll[ids] = ang + np.pi / 2
+        col[ids] = np.array([0.10, 0.22, 0.50]) * (1 - np.clip(rip, 0, 1)[:, None]) + np.array([0.65, 0.85, 1.0]) * np.clip(rip, 0, 1)[:, None]
+        col[ids] = col[ids] * 0.85 + m.syntax[ids] * 0.15
+        br[ids] = 0.55 + 0.9 * rip + 2.0 * gl; wt[ids] = 0.25 + 0.3 * rip; sc[ids] = 1.05; al[ids] = 0.9
+        rest = np.setdiff1d(used, ids)
+        pos[rest] = to_world(np.zeros(len(rest)), np.full(len(rest), -620.0), -3000.0); al[rest] = 0
+    else:
+        tint = dict(horse=None, tiger=np.array([0.08, 0.30, 0.16]), hummingbird=np.array([0.20, 0.12, 0.30]),
+                    stag=np.array([0.10, 0.22, 0.26]))[name]
+        cc = c if tint is None else c * 0.45 + tint * 0.55 * (1 - 0.5 * path[:, None])
+        pos[used] = Pt; col[used] = cc; br[used] = lv; wt[used] = rwt; sc[used] = Sc; al[used] = 1
+    extra = sea[N_ROWS:]
+    ids, X, Y, D, cw, bw, ww, sw, aw, rw, spare = W.world(name, t, extra, world_ctx(name, t))
+    pos[ids] = to_world(X, Y, D); col[ids] = cw; br[ids] = bw; wt[ids] = ww; sc[ids] = sw; al[ids] = aw; roll[ids] = rw
+    if len(spare):                                                       # glyphs this world does not need: far away, dark
+        r = F.rand(m, k_(60))[spare]
+        pos[spare] = to_world(-1500 + 3000 * r, np.full(len(spare), -500.0), -7000.0); al[spare] = 0
+    return pos, roll, col, br, wt, sc, al
+
+
+# ================================================================================================================
+# the state
+# ================================================================================================================
+MORPH = 0.42                                       # the worlds' flight; the animals fly in the last FLIGHT of it
+
+
+def _ribbon(s, t, lift=0.0):
+    """the ribbon every morph passes through: an S of glyphs swung across the frame, in front of the stage"""
+    X = -820 + 1640 * s; Y = -660 - 200 * np.sin(2 * np.pi * s + 2.5 * t) + lift; D = 260 * np.sin(np.pi * s) + 120
+    return to_world(X, Y, D)
+
+
+def _fly_ribbon(st, ids, A, Bp, t, t_land, dur, lift=0.0):
+    """everyone in `ids` flies from pose A (arrays over all glyphs) to pose B, through the ribbon, landing on the beat.
+    Departures are staggered along the ribbon, so it reads as one stroke drawn across the frame."""
+    m = B.mat()
+    pa, ra, ca, ba, wa, sa, aa = A; pb, rb, cb, bb, wb, sb, ab = Bp
+    x, y, z, _ = st.camera.project(pb[ids])
+    s = np.clip(x / 1080.0, -0.2, 1.2) * 0.8 + 0.2 * F.rand(m, k_(70))[ids]
+    t0 = t_land - dur + 0.12 * s
+    p = F.sss(F.clamp01((t - t0) / (t_land - t0)))
+    R = _ribbon(np.clip(s, 0, 1), t, lift) + 60 * F.curl(pb[ids], t, scale=300, speed=0.6, seed=k_(71))
+    P = ((1 - p) ** 2)[:, None] * pa[ids] + (2 * p * (1 - p))[:, None] * R + (p ** 2)[:, None] * pb[ids]
+    w = p; w2 = w[:, None]; mid = np.sin(np.pi * p)
+    st.pos[ids] = P
+    st.color[ids] = np.clip(ca[ids] * (1 - w2) + cb[ids] * w2, 0, 1.4)
+    st.bright[ids] = np.minimum(ba[ids] * (1 - w) + bb[ids] * w, 1.25 - 0.25 * mid)   # nothing blows out in flight
+    st.weight[ids] = np.minimum(wa[ids] * (1 - w) + wb[ids] * w, 0.55 - 0.2 * mid)
+    st.scale[ids] = sa[ids] * (1 - w) + sb[ids] * w
+    st.alpha[ids] = (aa[ids] * (1 - w) + ab[ids] * w) * (1 - 0.25 * mid)
+    st.roll[ids] = ra[ids] * (1 - w) + rb[ids] * w
+    return st
+
+
+def _blank_state(t):
+    m = B.mat(); st = B.blank(m, stage_camera(t), stage_look(t))
+    st.roll = np.zeros(m.n, np.float32); st.alpha = np.zeros(m.n, np.float32); st.u = st.v = None
+    return st
+
+
+def state(t):
+    if t >= REST: return final_form(t)
+    m = B.mat(); flock, sea, home_fall = pools()
+    prev_i, next_i = _segment(t)
+    if t < BEATS[0]:
+        return _opening(t)
+    st = _blank_state(t)
+    cur_n = NAMES[prev_i]
+    cam = shot_camera(cur_n, t)
+    flying = next_i is not None and t >= BEATS[next_i] - MORPH
+    if flying:
+        nxt_n = NAMES[next_i]
+        w = float(F.sss((t - (BEATS[next_i] - MORPH)) / MORPH))
+        cam = cam.lerp(shot_camera(nxt_n, t), w)
+    st.camera = cam
+    cur_w = world_full(cur_n, t); cur_a = pose_all(cur_n, t)
+    st = _apply(st, sea, cur_w); st = _apply(st, flock, cur_a)
+    if flying:
+        st = _fly_ribbon(st, sea, cur_w, world_full(nxt_n, t), t, BEATS[next_i], MORPH, lift=120.0)
+        if t >= BEATS[next_i] - FLIGHT - 0.1:
+            st = _fly_ribbon(st, flock, cur_a, pose_all(nxt_n, t), t, BEATS[next_i], FLIGHT + 0.1)
+    return _finish(st)
+
+
+def _finish(st):
+    st.pos = st.pos.astype(np.float32); st.color = np.clip(st.color, 0, 2).astype(np.float32)
+    st.bright = st.bright.astype(np.float32); st.weight = np.clip(st.weight, 0, 1).astype(np.float32)
+    st.scale = st.scale.astype(np.float32); st.alpha = np.clip(st.alpha, 0, 1).astype(np.float32); st.roll = st.roll.astype(np.float32)
+    return st
+
+
+def _opening(t):
+    """10.5-11.5: the breach (B2) comes apart into the flock and the sea, which become the horse in its surf"""
+    m = B.mat(); flock, sea, home_fall = pools()
+    a = deep.final_form(t) if t < 11.55 else None
+    st = (a.copy() if a is not None else _blank_state(t))
+    w_cam = float(F.sss((t - T0) / 0.9))
+    st.camera = deep.camera(t).lerp(shot_camera("horse", t), w_cam) if w_cam < 1 else shot_camera("horse", t)
+    st.look = look(t); st.u = st.v = None
+    if st.roll is None: st.roll = np.zeros(m.n, np.float32)
+    st = sea_state(t, st)
+    # the surf's own glyphs (crests, wind, spray) appear once the old surface has sunk
+    if t > 10.94:
+        hw = world_full("horse", t); extra = sea[N_ROWS:]
+        fa = float(F.sss((t - 10.94) / 0.4))
+        st.pos[extra] = hw[0][extra]; st.roll[extra] = hw[1][extra]; st.color[extra] = hw[2][extra]; st.bright[extra] = hw[3][extra]
+        st.weight[extra] = hw[4][extra]; st.scale[extra] = hw[5][extra]; st.alpha[extra] = hw[6][extra] * fa
+    P = flock_state(t, st)
+    g = F.sss(F.clamp01((t - T0 - _depart()) / 0.40))[flock]
+    src = st.pos[flock].astype(np.float64)
+    Pf = src * (1 - g[:, None]) + P[flock] * g[:, None] + (np.sin(np.pi * g) * 40)[:, None] * F.curl(src, t, scale=400, speed=0.5, seed=k_(15))
+    cflock = PAL["ivory"] * 0.55 + m.syntax[flock] * 0.45
+    st.color[flock] = st.color[flock] * (1 - g[:, None]) + cflock * g[:, None]
+    st.bright[flock] = st.bright[flock] * (1 - g) + 0.72 * g
+    st.weight[flock] = st.weight[flock] * (1 - g) + 0.24 * g
+    st.scale[flock] = st.scale[flock] * (1 - g) + 1.0 * g
+    st.alpha[flock] = st.alpha[flock] * (1 - g) + g
+    st.roll[flock] = st.roll[flock] * (1 - g)
+    st.pos[flock] = Pf
+    if t >= BEATS[0] - FLIGHT:
+        st = _fly(st, flock, Pf, pose_all("horse", t), t, BEATS[0])
+    return st
+
+
+def _apply(st, ids, pose):
+    pos, roll, col, br, wt, sc, al = pose
+    st.pos[ids] = pos[ids]; st.roll[ids] = roll[ids]; st.color[ids] = np.clip(col[ids], 0, 2); st.bright[ids] = br[ids]
+    st.weight[ids] = wt[ids]; st.scale[ids] = sc[ids]; st.alpha[ids] = al[ids]
+    return st
+
+
+def _fly(st, ids, src, dst, t, t_land):
+    """the flock's flight into the horse, landing on the beat"""
+    m = B.mat(); pos, roll, col, br, wt, sc, al = dst
+    order = flights.order_by(m, pos, direction=(0.25, 0.0, 1.0), noise=0.15, k=k_(20))[ids]
+    t0 = t_land - FLIGHT + 0.10 * order
+    p = F.sss(F.clamp01((t - t0) / (t_land - t0)))
+    env = np.sin(np.pi * p)[:, None]
+    P = src * (1 - p[:, None]) + pos[ids] * p[:, None]
+    P = P + env * (np.array([0, 0, -110.0]) + 140 * F.curl(P, t, scale=300, speed=0.8, seed=k_(21)))
+    w = p
+    st.pos[ids] = P
+    st.color[ids] = st.color[ids] * (1 - w[:, None]) + np.clip(col[ids], 0, 2) * w[:, None]
+    st.bright[ids] = np.minimum(st.bright[ids] * (1 - w) + br[ids] * w, 1.3)
+    st.weight[ids] = st.weight[ids] * (1 - w) + wt[ids] * w
+    st.scale[ids] = st.scale[ids] * (1 - w) + sc[ids] * w
+    st.alpha[ids] = st.alpha[ids] * (1 - w) + al[ids] * w
+    st.roll[ids] = st.roll[ids] * (1 - w) + roll[ids] * w
+    return st
+
+
+def final_form(t):
+    """B3: the stag at rest in its moonlit clearing, antlers grown, breathing; valid for t in [15.5, 17.5]"""
+    m = B.mat(); flock, sea, home_fall = pools()
+    st = _blank_state(t); st.camera = shot_camera("stag", t)
+    st = _apply(st, sea, world_full("stag", t))
+    st = _apply(st, flock, pose_all("stag", max(t, REST)))
+    return _finish(st)
+
+
 @functools.lru_cache(maxsize=1)
 def _flock_local():
-    """each flock glyph's place in the unit ball twice over: where it sat in the whale, and where it will sit in the
-    horse, so the murmuration starts as the whale loosened and ends as the horse folded up"""
+    """each flock glyph's place in the unit ball twice over: where it sat in the whale (or in the spray's jets), and
+    where it will sit in the horse, so the murmuration starts as the whale loosened and ends as the horse folded up"""
     m = B.mat(); c = deep.cast(); sk = c["skin"]; f = figure("horse")
     ja, jv = deep.spray_jets()                                      # spray: its jets fan out ahead of the head, in order
     lw = np.stack([0.55 + 0.5 * jv, 0.55 * np.sin(ja) * (0.3 + 0.7 * jv), 0.5 * np.cos(ja) * (0.3 + 0.7 * jv)], -1)
@@ -554,7 +843,7 @@ def _flock_local():
 
 def flock(m, t, center, heading, dims, seed=3, local=None, waves=1.0, curl_amt=0.35, up=(0.0, 0.0, -1.0)):
     """flights.flock with an explicit world up (the engine's assumes the page's -y; over the sea, up is -z).
-    A thick, folded sheet with a ragged breathing outline and density waves running nose to tail."""
+    A thin, folded sheet with a breathing outline and density waves running nose to tail."""
     c = np.asarray(center, float); hd = np.asarray(heading, float); hd = hd / max(np.linalg.norm(hd), 1e-9)
     up = np.asarray(up, float); side = np.cross(hd, up)
     if np.linalg.norm(side) < 1e-6: side = np.array([0.0, 1.0, 0.0])
@@ -572,7 +861,7 @@ def flock(m, t, center, heading, dims, seed=3, local=None, waves=1.0, curl_amt=0
 
 
 def flock_state(t, base):
-    """the murmuration that the whale becomes: one folded sheet that wheels over the sea and settles into the horse"""
+    """the murmuration that the whale becomes: a ribbon that sweeps across the frame and settles into the horse"""
     m = B.mat(); lw, lh = _flock_local()
     w = float(F.sss((t - 10.7) / 0.6))
     loc = lw * (1 - w) + lh * w
@@ -588,87 +877,3 @@ def _depart():
     d = 0.02 + 0.18 * F.rand(m, k_(14))
     d[sk.ids] = 0.30 * np.clip(sk.s, 0, 1) + 0.05 * F.rand(m, k_(14))[sk.ids]
     return d
-
-
-def state(t):
-    if t >= REST: return final_form(t)
-    m = B.mat(); flock, sea, home_fall = pools()
-    a = deep.final_form(t) if t < 11.55 else None
-    st = (a.copy() if a is not None else final_form(t))
-    st.camera = camera(t); st.look = look(t); st.u = st.v = None
-    if st.roll is None: st.roll = np.zeros(m.n, np.float32)
-    st = sea_state(t, st)
-    prev_i, next_i = _segment(t)
-    # ---- the murmuration: from the breach (B2) into the flock, then into the horse
-    if t < BEATS[0]:
-        P = flock_state(t, st)
-        g = F.sss(F.clamp01((t - T0 - _depart()) / 0.40))[flock]
-        rel = F.clamp01((t - (BEATS[0] - FLIGHT)) / FLIGHT)
-        src = st.pos[flock].astype(np.float64)
-        Pf = src * (1 - g[:, None]) + P[flock] * g[:, None] + (np.sin(np.pi * g) * 40)[:, None] * F.curl(src, t, scale=400, speed=0.5, seed=k_(15))
-        cflock = PAL["ivory"] * 0.55 + m.syntax[flock] * 0.45
-        st.color[flock] = st.color[flock] * (1 - g[:, None]) + cflock * g[:, None]
-        st.bright[flock] = st.bright[flock] * (1 - g) + 0.72 * g
-        st.weight[flock] = st.weight[flock] * (1 - g) + 0.24 * g
-        st.scale[flock] = st.scale[flock] * (1 - g) + 1.0 * g
-        st.alpha[flock] = st.alpha[flock] * (1 - g) + g
-        st.roll[flock] = st.roll[flock] * (1 - g)
-        if rel > 0:
-            Bp = pose_all("horse", t)
-            st = _fly(st, flock, Pf, Bp, t, BEATS[0])
-        else:
-            st.pos[flock] = Pf
-        return st
-    # ---- on stage: the current animal, and the flight into the next
-    cur = pose_all(NAMES[prev_i], t)
-    nxt = None
-    if next_i is not None and t >= BEATS[next_i] - FLIGHT:
-        nxt = pose_all(NAMES[next_i], t)
-    st = _apply(st, flock, cur)
-    if nxt is not None:
-        st = _fly(st, flock, cur[0][flock], nxt, t, BEATS[next_i])
-    return st
-
-
-def _apply(st, ids, pose):
-    pos, roll, col, br, wt, sc, al = pose
-    st.pos[ids] = pos[ids]; st.roll[ids] = roll[ids]; st.color[ids] = np.clip(col[ids], 0, 2); st.bright[ids] = br[ids]
-    st.weight[ids] = wt[ids]; st.scale[ids] = sc[ids]; st.alpha[ids] = al[ids]
-    return st
-
-
-def _fly(st, ids, src, dst, t, t_land):
-    """one quarter-second flight of the whole flock from where it is to the next animal, landing on the beat.
-    Departures are staggered from the top of the new figure down, so it is drawn in like a stroke of a pen."""
-    m = B.mat(); pos, roll, col, br, wt, sc, al = dst
-    order = flights.order_by(m, pos, direction=(0.25, 0.0, 1.0), noise=0.15, k=k_(20))[ids]
-    t0 = t_land - FLIGHT + 0.10 * order                                  # staggered departures, every glyph lands on the beat
-    p = F.sss(F.clamp01((t - t0) / (t_land - t0)))
-    env = np.sin(np.pi * p)[:, None]
-    P = src * (1 - p[:, None]) + pos[ids] * p[:, None]
-    P = P + env * (np.array([0, 0, -110.0]) + 140 * F.curl(P, t, scale=300, speed=0.8, seed=k_(21)))
-    w = p
-    st.pos[ids] = P
-    st.color[ids] = st.color[ids] * (1 - w[:, None]) + np.clip(col[ids], 0, 2) * w[:, None]
-    st.bright[ids] = st.bright[ids] * (1 - w) + br[ids] * w + 0.5 * env[:, 0]
-    st.weight[ids] = st.weight[ids] * (1 - w) + wt[ids] * w
-    st.scale[ids] = st.scale[ids] * (1 - w) + sc[ids] * w
-    st.alpha[ids] = st.alpha[ids] * (1 - w) + al[ids] * w
-    st.roll[ids] = st.roll[ids] * (1 - w) + roll[ids] * w
-    return st
-
-
-def final_form(t):
-    """B3: the stag at rest over the dusk sea, antlers grown, breathing; valid for t in [15.5, 17.5]"""
-    m = B.mat(); flock, sea, home_fall = pools()
-    t_ = max(t, REST)
-    st = B.blank(m, stage_camera(t), stage_look(t))
-    st.roll = np.zeros(m.n, np.float32); st.alpha = np.ones(m.n, np.float32)
-    st = sea_state(max(t, 11.5), st)
-    st.camera = stage_camera(t)
-    pose = pose_all("stag", t_)
-    st = _apply(st, flock, pose)
-    st.pos = st.pos.astype(np.float32); st.color = st.color.astype(np.float32); st.bright = st.bright.astype(np.float32)
-    st.weight = st.weight.astype(np.float32); st.scale = st.scale.astype(np.float32); st.alpha = st.alpha.astype(np.float32)
-    st.roll = st.roll.astype(np.float32)
-    return st
