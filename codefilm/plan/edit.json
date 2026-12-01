@@ -1,0 +1,409 @@
+{
+ "fps": 30,
+ "duration": 40.0,
+ "frames": 1200,
+ "bpm": 120,
+ "beat": 0.5,
+ "bar": 2.0,
+ "first_downbeat": 0.5,
+ "resolution": [
+  1080,
+  1350
+ ],
+ "scenes": [
+  {
+   "name": "editor",
+   "module": "src.scenes.editor",
+   "owner": "lead",
+   "start": 0.0,
+   "end": 2.5,
+   "frames": [
+    0,
+    75
+   ],
+   "bars": [
+    0.75,
+    2.0
+   ],
+   "what": "the caret types run(); Enter on the downbeat lifts every character off the page"
+  },
+  {
+   "name": "deep",
+   "module": "src.scenes.deep",
+   "owner": "A",
+   "start": 2.5,
+   "end": 10.5,
+   "frames": [
+    75,
+    315
+   ],
+   "bars": [
+    2.0,
+    6.0
+   ],
+   "what": "the characters rain down into an ocean; a humpback, a manta, a bait ball; into the eye; the breach"
+  },
+  {
+   "name": "menagerie",
+   "module": "src.scenes.menagerie",
+   "owner": "A",
+   "start": 10.5,
+   "end": 16.5,
+   "frames": [
+    315,
+    495
+   ],
+   "bars": [
+    6.0,
+    9.0
+   ],
+   "what": "the splash becomes a murmuration that morphs on the beat: horse, tiger, hummingbird, koi, stag"
+  },
+  {
+   "name": "abstraction",
+   "module": "src.scenes.abstraction",
+   "owner": "B",
+   "start": 16.5,
+   "end": 22.5,
+   "frames": [
+    495,
+    675
+   ],
+   "bars": [
+    9.0,
+    12.0
+   ],
+   "what": "the drop: antlers fracture into flow, a sphere turned inside out, interference, a mandala, a tunnel"
+  },
+  {
+   "name": "cathedral",
+   "module": "src.scenes.cathedral",
+   "owner": "C",
+   "start": 22.5,
+   "end": 36.5,
+   "frames": [
+    675,
+    1095
+   ],
+   "bars": [
+    12.0,
+    19.0
+   ],
+   "what": "the tunnel opens on a night square: a Gothic cathedral of code and a projection-mapped light show"
+  },
+  {
+   "name": "return",
+   "module": "src.scenes.return_",
+   "owner": "lead",
+   "start": 36.5,
+   "end": 40.0,
+   "frames": [
+    1095,
+    1200
+   ],
+   "bars": [
+    19.0,
+    20.75
+   ],
+   "what": "every glyph lifts off the cathedral and streams home to its line and column; the caret blinks"
+  }
+ ],
+ "boundaries": [
+  {
+   "time": 2.5,
+   "id": "B1",
+   "name": "weightless",
+   "joins": "editor -> deep",
+   "frame": 75
+  },
+  {
+   "time": 10.5,
+   "id": "B2",
+   "name": "breach",
+   "joins": "deep -> menagerie (inside A)",
+   "frame": 315
+  },
+  {
+   "time": 16.5,
+   "id": "B3",
+   "name": "stag",
+   "joins": "menagerie -> abstraction",
+   "frame": 495
+  },
+  {
+   "time": 22.5,
+   "id": "B4",
+   "name": "tunnel",
+   "joins": "abstraction -> cathedral",
+   "frame": 675
+  },
+  {
+   "time": 36.5,
+   "id": "B5",
+   "name": "cathedral",
+   "joins": "cathedral -> return",
+   "frame": 1095
+  }
+ ],
+ "events": [
+  {
+   "time": 0.1,
+   "frame": 3,
+   "scene": "editor",
+   "event": "key r",
+   "sound": "click"
+  },
+  {
+   "time": 0.17,
+   "frame": 5,
+   "scene": "editor",
+   "event": "key u",
+   "sound": "click"
+  },
+  {
+   "time": 0.24,
+   "frame": 7,
+   "scene": "editor",
+   "event": "key n",
+   "sound": "click"
+  },
+  {
+   "time": 0.33,
+   "frame": 10,
+   "scene": "editor",
+   "event": "key (",
+   "sound": "click"
+  },
+  {
+   "time": 0.4,
+   "frame": 12,
+   "scene": "editor",
+   "event": "key )",
+   "sound": "click"
+  },
+  {
+   "time": 0.5,
+   "frame": 15,
+   "scene": "editor",
+   "event": "ENTER: the caret drops a line and the ripple of lift-off leaves the caret",
+   "sound": "bell"
+  },
+  {
+   "time": 1.5,
+   "frame": 45,
+   "scene": "editor",
+   "event": "the ripple crosses the top of the screen; the camera begins to lay the page back",
+   "sound": "shimmer"
+  },
+  {
+   "time": 2.5,
+   "frame": 75,
+   "scene": "deep",
+   "event": "B1: the characters, weightless, begin to rain",
+   "sound": "rain"
+  },
+  {
+   "time": 3.5,
+   "frame": 105,
+   "scene": "deep",
+   "event": "the swell forms: lines of code bend into rolling water",
+   "sound": "swell"
+  },
+  {
+   "time": 4.5,
+   "frame": 135,
+   "scene": "deep",
+   "event": "the humpback enters (first call)",
+   "sound": "whale call"
+  },
+  {
+   "time": 5.5,
+   "frame": 165,
+   "scene": "deep",
+   "event": "the manta banks past in the foreground",
+   "sound": "whoosh"
+  },
+  {
+   "time": 6.5,
+   "frame": 195,
+   "scene": "deep",
+   "event": "bait ball swirls and splits around the whale (second call)",
+   "sound": "whale call"
+  },
+  {
+   "time": 7.5,
+   "frame": 225,
+   "scene": "deep",
+   "event": "push into the whale's eye: legible code",
+   "sound": "swell"
+  },
+  {
+   "time": 8.5,
+   "frame": 255,
+   "scene": "deep",
+   "event": "pull out; the whale turns upward",
+   "sound": "whale call"
+  },
+  {
+   "time": 10.0,
+   "frame": 300,
+   "scene": "deep",
+   "event": "the breach",
+   "sound": "riser"
+  },
+  {
+   "time": 10.5,
+   "frame": 315,
+   "scene": "menagerie",
+   "event": "B2: splash scatters into a murmuration",
+   "sound": "splash"
+  },
+  {
+   "time": 11.5,
+   "frame": 345,
+   "scene": "menagerie",
+   "event": "morph: galloping horse",
+   "sound": "morph"
+  },
+  {
+   "time": 12.5,
+   "frame": 375,
+   "scene": "menagerie",
+   "event": "morph: leaping tiger",
+   "sound": "morph"
+  },
+  {
+   "time": 13.5,
+   "frame": 405,
+   "scene": "menagerie",
+   "event": "morph: hummingbird at a flower",
+   "sound": "morph"
+  },
+  {
+   "time": 14.5,
+   "frame": 435,
+   "scene": "menagerie",
+   "event": "morph: koi circling",
+   "sound": "morph"
+  },
+  {
+   "time": 15.5,
+   "frame": 465,
+   "scene": "menagerie",
+   "event": "morph: stag; antlers grow like branching code through 16.5",
+   "sound": "morph"
+  },
+  {
+   "time": 16.5,
+   "frame": 495,
+   "scene": "abstraction",
+   "event": "B3 THE DROP: antlers fracture into a flow field of syntax colour",
+   "sound": "drop"
+  },
+  {
+   "time": 17.5,
+   "frame": 525,
+   "scene": "abstraction",
+   "event": "a sphere of code forms and rotates",
+   "sound": "kick"
+  },
+  {
+   "time": 18.5,
+   "frame": 555,
+   "scene": "abstraction",
+   "event": "the sphere turns inside out",
+   "sound": "kick+snare"
+  },
+  {
+   "time": 19.5,
+   "frame": 585,
+   "scene": "abstraction",
+   "event": "interference waves",
+   "sound": "kick"
+  },
+  {
+   "time": 20.5,
+   "frame": 615,
+   "scene": "abstraction",
+   "event": "a sacred-geometry mandala blooms",
+   "sound": "kick+snare"
+  },
+  {
+   "time": 21.5,
+   "frame": 645,
+   "scene": "abstraction",
+   "event": "rings of text form a tunnel; the camera dives in",
+   "sound": "riser"
+  },
+  {
+   "time": 22.5,
+   "frame": 675,
+   "scene": "cathedral",
+   "event": "B4: the tunnel opens onto a night square",
+   "sound": "organ chord"
+  },
+  {
+   "time": 24.5,
+   "frame": 735,
+   "scene": "cathedral",
+   "event": "the full facade: crane up the spire",
+   "sound": "organ chord"
+  },
+  {
+   "time": 26.5,
+   "frame": 795,
+   "scene": "cathedral",
+   "event": "light show: scanning lines trace every arch",
+   "sound": "organ chord"
+  },
+  {
+   "time": 28.5,
+   "frame": 855,
+   "scene": "cathedral",
+   "event": "stones fall out of the wall and rebuild",
+   "sound": "organ chord"
+  },
+  {
+   "time": 30.5,
+   "frame": 915,
+   "scene": "cathedral",
+   "event": "push into the rose window: kaleidoscope; stained glass floods the windows",
+   "sound": "organ chord + choir"
+  },
+  {
+   "time": 32.5,
+   "frame": 975,
+   "scene": "cathedral",
+   "event": "colour waves climb the spire; the building breathes and turns transparent",
+   "sound": "organ chord + choir"
+  },
+  {
+   "time": 34.5,
+   "frame": 1035,
+   "scene": "cathedral",
+   "event": "FINALE: the whole facade bursts into colour, the crowd lit in its glow",
+   "sound": "tutti"
+  },
+  {
+   "time": 36.5,
+   "frame": 1095,
+   "scene": "return",
+   "event": "B5: every glyph lifts off the cathedral (reverse ripple)",
+   "sound": "release"
+  },
+  {
+   "time": 38.5,
+   "frame": 1155,
+   "scene": "return",
+   "event": "glyphs land home in a cascade converging on the caret",
+   "sound": "key clicks"
+  },
+  {
+   "time": 39.4,
+   "frame": 1182,
+   "scene": "return",
+   "event": "the last glyph lands; the caret blinks",
+   "sound": "silence"
+  }
+ ]
+}
