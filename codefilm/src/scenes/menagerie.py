@@ -56,6 +56,8 @@ def figure(name):
         n_ant = 3000; want -= n_ant
     if name == "hummingbird":
         want -= 2400
+    if name == "horse":
+        want -= 2000
     if name == "koi":
         want -= 1500
     if name == "koi":
@@ -143,7 +145,7 @@ MAGENTA = np.array([1.0, 0.12, 0.62])
 HIBISCUS_DEEP, HIBISCUS, HIBISCUS_EDGE = np.array([0.85, 0.02, 0.25]), np.array([1.0, 0.16, 0.42]), np.array([1.0, 0.55, 0.70])
 KOI_RED = np.array([1.0, 0.14, 0.05])
 SILVER, CROWN_GOLD = np.array([0.86, 0.90, 0.98]), np.array([1.0, 0.80, 0.35])
-FIG = dict(horse=(0.70, 20.0, 0.0), tiger=(0.60, 20.0, 40.0), hummingbird=(0.86, 225.0, 0.0), koi=(1.0, 0.0, 60.0),
+FIG = dict(horse=(0.66, 110.0, 0.0), tiger=(0.60, 20.0, 40.0), hummingbird=(0.86, 225.0, 0.0), koi=(1.0, 0.0, 60.0),
            stag=(0.70, -70.0, 0.0))                                          # each figure's scale and offset on the stage
 
 
@@ -160,20 +162,15 @@ def animal_state(name, t):
     keep = 0.2
     rim = F.ss(sd, -16, -2)                                                # every figure carries a rim of light
     if name == "horse":
-        A, root = RG.horse_pose(t); X, Y, R = _pose_rigged(name, t, A, root)
+        X, Y, R, _, _ = horse_posed(t)
         far = np.char.startswith(part.astype(str), "F")
-        mane = (part == "mane") | np.char.startswith(part.astype(str), "tail")
-        # mane and tail stream back in the wind of the gallop, and burn
-        X = X - mane * (18 + 14 * np.sin(2 * np.pi * 2.1 * t + y * 0.03))
-        Y = Y + mane * 8 * np.sin(2 * np.pi * 2.1 * t + x * 0.02)
-        light = np.clip(0.6 - (y + 650) / 900 + 0.35 * F.ss(-sd, 0, 60), 0, 1)
-        col = F.ramp(light, [0, 0.55, 1], [GOLD_DEEP, WHITE_GOLD, np.array([1.0, 0.95, 0.82])])
-        fire = F.ramp(np.clip(0.5 + 0.5 * np.sin(x * 0.02 - 9 * t) * F.ss(-sd, 0, 30), 0, 1), [0, 0.5, 1], [EMBER_RED, FIRE, np.array([1.0, 0.85, 0.35])])
-        col = np.where(mane[:, None], fire, col)
-        col = np.where(far[:, None], col * 0.5, col)
+        light = np.clip(0.62 - (y + 690) / 900 + 0.35 * F.ss(-sd, 0, 60), 0, 1)
+        col = F.ramp(light, [0, 0.5, 1], [np.array([0.95, 0.42, 0.05]), np.array([1.0, 0.66, 0.22]), np.array([1.0, 0.86, 0.52])])
+        col = np.where(far[:, None], col * 0.48, col)
         depth = np.where(far, -90.0, depth)
-        bright = 1.15 + 0.35 * light + 0.55 * rim + 0.55 * mane
-        weight = 0.5 + 0.5 * light
+        bright = 1.25 + 0.4 * light + 0.55 * rim
+        weight = 0.52 + 0.45 * light
+        keep = 0.05
     elif name == "tiger":
         A, root = RG.tiger_pose(t); X, Y, R = _pose_rigged(name, t, A, root)
         far = np.isin(part, ["f2u", "f2l", "h2u", "h2l"])
@@ -224,17 +221,54 @@ def animal_state(name, t):
     else:
         X, Y, R, col, bright, weight, depth = stag_body(t, f, x, y, sd, part, depth)
     k, ox, oy = FIG[name]
-    X, Y = X * k + ox, Y * k + oy
-    if name == "horse":                                                    # the lowest hoof is on the water
-        hoof = np.char.endswith(part.astype(str), "p")
-        lowest = Y[hoof].max() if hoof.any() else 0.0
-        Y = Y - lowest - 30 * RG.gallop_air(t)
+    if name != "horse": X, Y = X * k + ox, Y * k + oy                     # (the horse is placed by horse_posed)
     P = to_world(X, Y, depth)
     kp = np.broadcast_to(np.asarray(keep, float), (n,))[:, None] * 0.75    # always a trace of the syntax colour
     col = col * (1 - kp) + m.syntax[ids] * kp
     sc = np.full(n, f["scale"] * k)
     alpha = alpha_fin if name == "koi" else np.ones(n)
     return P, R, col, bright, weight, sc, alpha
+
+
+@functools.lru_cache(maxsize=8)
+def horse_posed(t):
+    """the horse at time t on the stage: posed glyphs, roll, the bone transforms, and the placement (scale, shift) that
+    puts its lowest hoof on the water (lifted clear in the suspension)"""
+    f = figure("horse"); A, root = RG.horse_pose(t)
+    X, Y, R = RG.deform(f["animal"], f["wb"], f["x"], f["y"], A, root)
+    M, _ = RG.fk(f["animal"], A, root)
+    k, ox, oy = FIG["horse"]
+    hoof = np.char.endswith(f["part"].astype(str), "p")
+    shift = -Y[hoof].max() * k - 40 * RG.gallop_air(t)
+    return X * k + ox, Y * k + oy + shift, R, M, (k, ox, oy + shift)
+
+
+def horse_strands(t, n):
+    """the mane and the tail, streaming: each a bundle of strands of code that flow back in the wind of the gallop"""
+    X0, Y0, R0, M, (k, ox, oy) = horse_posed(t)
+    mane, croup = RG.horse_strands(M)
+    strands = []                                                          # (anchor, length, direction angle, phase, kind)
+    for i, a in enumerate(mane):
+        for j in range(3):
+            strands.append((a, 230 + 70 * j + 30 * (i % 2), np.pi * (0.97 + 0.04 * j) - 0.12 * (i / len(mane)), i * 0.9 + j * 2.1, 0))
+    for i, a in enumerate(croup):
+        for j in range(3):
+            strands.append((a, 560 + 80 * j + 30 * i, np.pi * (0.965 + 0.025 * j - 0.01 * i), i * 1.3 + j * 0.8, 1))
+    L = np.array([q[1] for q in strands]); share = np.floor(n * L / L.sum()).astype(int)
+    X, Y, Rr, U, K = [], [], [], [], []
+    for (a, ln, ang, ph, kind), cnt in zip(strands, share):
+        if cnt < 2: continue
+        u = (np.arange(cnt) + 0.5) / cnt
+        wave = (16 if kind == 0 else 34) * u ** 1.3 * np.sin(2 * np.pi * GALLOP_WAVE * t - (5 if kind == 0 else 4) * u + ph)
+        dx, dy = np.cos(ang), np.sin(ang)
+        px = a[0] + ln * u * dx - wave * dy; py = a[1] + ln * u * dy + wave * dx + (70 if kind else 25) * u ** 2
+        X.append(px); Y.append(py); U.append(u); K.append(np.full(cnt, kind))
+        d = np.gradient(px), np.gradient(py); Rr.append(np.arctan2(d[1], d[0]))
+    X, Y, Rr, U, K = map(np.concatenate, (X, Y, Rr, U, K))
+    return X * k + ox, Y * k + oy, Rr, U, K
+
+
+GALLOP_WAVE = 2.0
 
 
 def stag_body(t, f, x, y, sd, part, depth):
@@ -332,7 +366,8 @@ def antlers(t, f):
 # ================================================================================================================
 def _flock_center(t):
     """from the whale at the top of its breach, up and out over the sea in a wheeling arc, down onto the stage"""
-    P0, fw = _whale_mid(); P1 = P0 + fw * 900.0; P2 = STAGE + np.array([-800.0, -250.0, -1000.0])
+    P0, fw = _whale_mid(); P0 = P0.copy(); P1 = P0 + np.array([-220.0, -100.0, -600.0])   # sweeping across the frame,
+    P2 = STAGE + np.array([-520.0, -40.0, -820.0])                                          # side-on to the camera
     P3 = STAGE + np.array([0.0, 0.0, -640.0])
     s = float(F.sss((t - T0) / (BEATS[0] - T0)))
     return (1 - s) ** 3 * P0 + 3 * (1 - s) ** 2 * s * P1 + 3 * (1 - s) * s * s * P2 + s ** 3 * P3
@@ -353,6 +388,14 @@ def pose_all(name, t):
     ids = f["ids"]
     pos[ids] = P; roll[ids] = R; col[ids] = C; br[ids] = Bv; wt[ids] = Wv; sc[ids] = Sv; al[ids] = Av
     left = f["left"]
+    if name == "horse":                                                    # mane and tail: strands of code
+        ns = min(2000, len(left)); sg = left[:ns]; left = left[ns:]
+        X, Y, Rr, U, K = horse_strands(t, ns)
+        nn = len(X); sg = sg[:nn]
+        pos[sg] = to_world(X, Y, np.where(K == 1, -20.0, 25.0)); roll[sg] = Rr
+        fire = F.ramp(U, [0, 0.5, 1], [np.array([1.0, 0.80, 0.32]), FIRE, EMBER_RED])
+        col[sg] = fire * 0.9 + m.syntax[sg] * 0.1
+        br[sg] = 1.35 + 0.5 * np.sin(np.pi * np.clip(U * 1.4, 0, 1)) - 0.3 * U; wt[sg] = 0.7 - 0.3 * U; sc[sg] = f["scale"] * FIG[name][0] * 1.3; al[sg] = 1 - 0.45 * U ** 2
     if name == "hummingbird":                                              # the wings: their own motion blur
         nw = min(2800, len(left) * 2 // 3); wg = left[:nw]; left = left[nw:]
         # the blur is drawn as the traces of the wing's feathers: concentric arcs, each glyph at an even phase along one
@@ -517,9 +560,9 @@ def flock(m, t, center, heading, dims, seed=3, local=None, waves=1.0, curl_amt=0
     if np.linalg.norm(side) < 1e-6: side = np.array([0.0, 1.0, 0.0])
     side /= np.linalg.norm(side); up = np.cross(side, hd)
     b = np.asarray(local, float)
-    b = b + 0.25 * F.curl(b * 300.0, t, scale=260.0, speed=0.45, seed=seed + 5)
+    b = b + 0.08 * F.curl(b * 300.0, t, scale=320.0, speed=0.45, seed=seed + 5)
     x, y, z = b[:, 0], b[:, 1], b[:, 2]
-    fold = 0.40 * np.sin(2.1 * x + 1.25 * t + seed) + 0.18 * np.sin(3.7 * z - 0.8 * t)
+    fold = 0.30 * np.sin(2.1 * x + 1.25 * t + seed) + 0.10 * np.sin(3.7 * z - 0.8 * t)
     y = 0.75 * y + fold * (0.6 + 0.4 * np.cos(1.3 * z + 0.5 * t))
     z = 0.85 * z + 0.25 * np.cos(1.7 * x - 0.9 * t)
     x = x + waves * 0.10 * np.sin(3.0 * x - t * 5.0)
@@ -534,8 +577,8 @@ def flock_state(t, base):
     w = float(F.sss((t - 10.7) / 0.6))
     loc = lw * (1 - w) + lh * w
     c = _flock_center(t); hd = _flock_center(t + 0.05) - c
-    dims = np.array([1100.0, 420.0, 330.0]) * (1 - w) + np.array([720.0, 430.0, 330.0]) * w
-    return flock(m, t, c, hd, tuple(dims), seed=k_(13), local=loc, waves=1.0 + 0.4 * w, curl_amt=0.18)
+    dims = np.array([1250.0, 260.0, 110.0]) * (1 - w) + np.array([700.0, 420.0, 90.0]) * w        # a ribbon, then the horse
+    return flock(m, t, c, hd, tuple(dims), seed=k_(13), local=loc, waves=0.8, curl_amt=0.05)
 
 
 @functools.lru_cache(maxsize=1)
@@ -565,8 +608,8 @@ def state(t):
         Pf = src * (1 - g[:, None]) + P[flock] * g[:, None] + (np.sin(np.pi * g) * 40)[:, None] * F.curl(src, t, scale=400, speed=0.5, seed=k_(15))
         cflock = PAL["ivory"] * 0.55 + m.syntax[flock] * 0.45
         st.color[flock] = st.color[flock] * (1 - g[:, None]) + cflock * g[:, None]
-        st.bright[flock] = st.bright[flock] * (1 - g) + 0.95 * g
-        st.weight[flock] = st.weight[flock] * (1 - g) + 0.3 * g
+        st.bright[flock] = st.bright[flock] * (1 - g) + 0.72 * g
+        st.weight[flock] = st.weight[flock] * (1 - g) + 0.24 * g
         st.scale[flock] = st.scale[flock] * (1 - g) + 1.0 * g
         st.alpha[flock] = st.alpha[flock] * (1 - g) + g
         st.roll[flock] = st.roll[flock] * (1 - g)

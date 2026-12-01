@@ -50,10 +50,11 @@ def energy(t, band="overall"):
 # the camera: a crane and dolly through key positions (metres), smooth (Catmull-Rom) and held at both ends
 # ================================================================================================================
 #         time    eye                      target                 focal  aperture
-KEYS = [(24.45, (63.0, 1.15, -70.0),     (8.0, 50.0, 31.0),     1140.0, 0.1),   # the square: the church appears
-        (25.4,  (61.0, 1.25, -67.0),     (8.0, 50.0, 31.0),     1180.0, 0.1),   # coloured tracing
-        (26.45, (60.0, 1.15, -68.0),     (11.0, 47.0, 30.0),    1110.0, 0.1),   # the whale (projector's view)
-        (27.9,  (64.0, 1.2, -64.0),     (12.0, 48.0, 32.0),    1120.0, 0.1),   # the murmuration, the stag
+KEYS = [(24.45, (63.0, 0.85, -70.0),     (8.0, 61.5, 31.0),     1140.0, 0.04),   # the square: the church appears
+        (25.4,  (61.0, 0.85, -67.0),     (8.0, 57.5, 31.0),     1180.0, 0.04),   # coloured tracing
+        (26.45, (22.0, 0.85, -52.0),     (2.0, 23.0, 0.0),      1100.0, 0.04),   # the whale: the west front, held
+        (27.25, (22.6, 0.85, -52.4),     (2.2, 23.3, 0.2),      1100.0, 0.04),
+        (27.9,  (61.5, 0.85, -67.0),     (11.5, 59.5, 31.0),    1120.0, 0.04),   # the murmuration, the stag
         (28.8,  (74.0, 10.0, -48.0),    (11.0, 46.0, 36.0),    1180.0, 0.3),    # stones fall; crane round to the south
         (29.85, (64.0, 30.0, 4.0),      (6.0, 46.0, 46.0),     1250.0, 0.3),    # the roof
         (30.9,  (24.0, 7.5, -40.0),     (0.3, 23.0, 0.0),      1600.0, 0.8),    # the rose
@@ -63,8 +64,8 @@ KEYS = [(24.45, (63.0, 1.15, -70.0),     (8.0, 50.0, 31.0),     1140.0, 0.1),   
         (33.95, (38.0, 14.0, -32.0),    (24.5, 84.0, 47.0),    1220.0, 0.4),    # up the tower
         (34.35, (46.0, 24.0, -38.0),    (24.5, 122.0, 47.0),   1300.0, 0.35),
         (34.58, (47.0, 25.0, -40.0),    (24.5, 128.0, 47.0),   1250.0, 0.35),   # the first shell over the spire
-        (34.98, (63.0, 1.15, -70.0),     (9.0, 56.0, 32.0),     1000.0, 0.1),   # the finale, wide
-        (35.2,  (62.0, 1.15, -69.5),     (8.0, 52.0, 30.0),     1010.0, 0.1),
+        (34.98, (63.0, 0.85, -70.0),     (9.0, 70.0, 32.0),     1000.0, 0.04),   # the finale, wide
+        (35.2,  (62.0, 0.85, -69.5),     (8.0, 68.0, 30.0),     1010.0, 0.04),
         (36.2,  (58.0, 1.3, -68.0),     (5.0, 44.0, 22.0),     1100.0, 0.35)]   # B5
 
 
@@ -172,9 +173,9 @@ def _base():
     weight[roof] = TILE_W[ti[roof]]
     # the crowd: black, heavy; the phones: small cold screens
     crowd = k == CB.CROWD; top = L.aux[:, 0]
-    rimc = (top ** 3) * np.exp(-L.edge / 0.025)
-    col[crowd] = np.array([0.012, 0.014, 0.024]) + m.syntax[crowd] * 0.012 + (warm * 0.55)[None] * rimc[crowd][:, None]
-    bright[crowd] = 0.8 + 0.6 * rimc[crowd]; weight[crowd] = 1.0
+    rimc = 0.5 + 0.5 * top
+    col[crowd] = (warm * 0.8)[None] * rimc[crowd][:, None] + m.syntax[crowd] * 0.1
+    bright[crowd] = 0.7 + 0.6 * rimc[crowd]; weight[crowd] = 1.0
     ph = k == CB.PHONE; col[ph] = C["phone"]; bright[ph] = 1.7; weight[ph] = 0.85
     gr = k == CB.GROUND; col[gr] = (warm * 0.6 + cool * 0.4) * 0.7 + m.syntax[gr] * 0.3; bright[gr] = 0.30; weight[gr] = 0.15
     inside = k == CB.INTERIOR; col[inside] = C["sodium"] * 0.7 + m.syntax[inside] * 0.3; bright[inside] = 1.2; weight[inside] = 0.55
@@ -241,9 +242,63 @@ def rest(t, cam=None):
     st.italic = m.italic.copy()
     # the crowd sways a little, each person in their own time
     cr = (L.kind == CB.CROWD) | (L.kind == CB.PHONE)
-    ph = (L.feat[cr] * 0.6180339) % 1.0
-    sway = 0.05 * np.sin(2 * np.pi * (0.23 + 0.1 * ph) * t + 6.28 * ph) * np.clip(CB.metres(L.pos[cr])[:, 1] / 1.7, 0, 1)
-    U = L.u[cr]; st.pos[cr] = st.pos[cr] + U * (sway * CB.K)[:, None]
+    sw = sway(L.feat[cr], CB.metres(L.pos[cr])[:, 1], t)
+    U = L.u[cr]; st.pos[cr] = st.pos[cr] + U * (sw * CB.K)[:, None]
+    return st
+
+
+def sway(pid, h, t):
+    """how far (metres, across the row) person `pid` leans at height h and time t"""
+    ph = (np.asarray(pid) * 0.6180339) % 1.0
+    return 0.03 * np.sin(2 * np.pi * (0.23 + 0.1 * ph) * t + 6.28 * ph) * np.clip(np.asarray(h) / 1.7, 0, 1)
+
+
+def crowd_hide(pos, cam, t):
+    """the crowd as black cut-outs: per glyph, how much of it the people in front hide.  Each glyph's line of sight is
+    intersected with every crowd row's plane between it and the camera, and looked up in that row's silhouette
+    (cathedral_build.crowd_masks), with each person's sway.  Anything behind a person, stone, cobbles, a further row,
+    disappears, so heads and shoulders cut crisp black shapes into the lit church."""
+    C_ = np.asarray(cam.pos, float); P = np.asarray(pos, float); D = P - C_
+    vis = np.ones(len(P)); halo = np.zeros(len(P))
+    for r in CB.crowd_masks():
+        n = CB.wvec(r["fwd"]); cw = CB.world(r["c"]); Uw = CB.wvec(r["U"])
+        den = D @ n; num = (cw - C_) @ n
+        lam = np.where(np.abs(den) > 1e-6, num / np.where(np.abs(den) > 1e-6, den, 1.0), -1.0)
+        ok = (lam > 0) & (lam < 0.999)
+        if not ok.any(): continue
+        idx = np.nonzero(ok)[0]; X = C_ + lam[idx, None] * D[idx]
+        sx = (X - cw) @ Uw / CB.K; hy = (CB.YG - X[:, 1]) / CB.K
+        sd, pidg, s0, st_ = r["sd"], r["pid"], r["s0"], r["step"]
+        def look(sv, hv, grid, fill):
+            j = np.round((sv - s0) / st_).astype(np.int64); i = np.round(hv / st_).astype(np.int64)
+            inb = (j >= 0) & (j < grid.shape[1]) & (i >= 0) & (i < grid.shape[0])
+            out = np.full(len(sv), fill, grid.dtype); out[inb] = grid[i[inb], j[inb]]; return out
+        who = look(sx, hy, pidg, -1)
+        sx2 = sx - np.where(who >= 0, sway(who, hy, t), 0.0)
+        d_ = look(sx2, hy, sd, 9.0)
+        vis[idx] *= np.clip(0.5 + d_ / 0.02, 0, 1)                        # hidden inside, a soft edge 2 cm wide
+        w = 11.0 * r["d"] / 1100.0                                        # about 11 px on screen in the ground shots
+        halo[idx] = np.maximum(halo[idx], np.exp(-np.maximum(d_, 0) / w) * (d_ > 0))
+    return vis, halo * vis
+
+
+def apply_crowd(st, t, weight=1.0):
+    """cut the crowd out of the picture, and light the backdrop's edge around every head and shoulder: the rim"""
+    L = CB.layout()
+    dc = np.linalg.norm(np.asarray(st.camera.pos) - CB.world(CB.CROWD_EYE)) / CB.K
+    weight = weight * float(F.ss(dc, 14.0, 7.0))                              # we are among them only near their spot
+    ph = L.kind == CB.PHONE
+    st.alpha[ph] = (st.alpha[ph] * weight).astype(np.float32)
+    if weight <= 0: return st
+    vis, halo = crowd_hide(st.pos, st.camera, t)
+    halo = halo * ((L.kind != CB.PHONE) & (L.kind != CB.SPARK))
+    col, w = spill(t); w_ = np.clip(0.6 + 0.3 * w, 0, 1.2)
+    sat = col - col.min(); sat = sat / max(sat.max(), 1e-6) * 0.7 + 0.3       # the rim takes the show's hue, saturated
+    hc = (halo * weight * w_)[:, None]
+    st.color = (st.color * (1 - 0.7 * hc) + sat * 0.7 * hc).astype(np.float32)
+    st.bright = (st.bright * (1 + 0.9 * hc[:, 0]) + 0.3 * hc[:, 0]).astype(np.float32)
+    st.weight = np.clip(st.weight + 0.6 * hc[:, 0], 0, 1).astype(np.float32)
+    st.alpha = (st.alpha * (1 - weight + weight * vis)).astype(np.float32)
     return st
 
 
@@ -261,6 +316,8 @@ def finish(st, t, occl=1.0, solid_extra=None):
         d = CB.wvec(dv); d = d - R[2][None] * (d @ R[2])[:, None]; d = _unit(d + 1e-6 * R[0][None])
         st.u[ii] = d; st.v[ii] = _unit(np.cross(R[2][None], d))
     dcam = np.linalg.norm(st.pos - st.camera.pos, axis=1)
+    gr = L.kind == CB.GROUND                                                 # only the distant cobbles glint
+    st.alpha = np.where(gr, st.alpha * F.ss(dcam, 1500.0, 3200.0), st.alpha).astype(np.float32)
     crowd = (L.kind == CB.CROWD) | (L.kind == CB.PHONE)
     st.alpha = (st.alpha * np.where(crowd, F.ss(dcam, 140.0, 300.0), F.ss(dcam, 350.0, 1100.0))).astype(np.float32)
     if occl > 0:
@@ -268,6 +325,7 @@ def finish(st, t, occl=1.0, solid_extra=None):
         if solid_extra is not None: solid = solid & solid_extra
         vis = occlusion(st.pos, st.camera, solid, b["occ_part"])
         st.alpha = (st.alpha * (1 - occl + occl * vis)).astype(np.float32)
+    apply_crowd(st, t)
     return st
 
 
@@ -402,6 +460,8 @@ def arrival(t):
     st.alpha = (st.alpha * np.where(landed, 1.0, F.ss(dcam, 300.0, 900.0))).astype(np.float32)
     b_ = _base(); vis = occlusion(st.pos, st.camera, b_["solid"] & landed, b_["occ_part"])
     st.alpha = (st.alpha * vis).astype(np.float32)
+    wc = float(F.ss(t, 24.0, 24.6))                                          # the crowd's cut-outs arrive with the crowd
+    if wc > 0: apply_crowd(st, t, wc)
     return st
 
 
@@ -496,43 +556,54 @@ def _bez(P, s):
     return pt, d / max(np.linalg.norm(d), 1e-9)
 
 
-WHALE_PATH = [(-420.0, 760.0), (300.0, 700.0), (760.0, 640.0), (760.0, 180.0)]
+@functools.lru_cache(maxsize=1)
+def _whale_screen():
+    """the whale is mapped from where the audience stands at 26.95, so it is undistorted in the shot"""
+    x, y, _, _ = camera(26.95).project(CB.layout().pos); return x, y
+
+
+WHALE_PATH = [(470.0, 740.0), (510.0, 735.0), (550.0, 722.0), (590.0, 700.0)]      # in the shot's own image
+WHALE_BODY = np.array([(0.50, 0.0), (0.47, -0.045), (0.38, -0.085), (0.22, -0.11), (0.05, -0.115), (-0.10, -0.10),
+                       (-0.18, -0.085), (-0.21, -0.118), (-0.235, -0.085), (-0.30, -0.055), (-0.38, -0.02), (-0.41, -0.01),
+                       (-0.41, 0.012), (-0.30, 0.04), (-0.15, 0.075), (0.0, 0.10), (0.15, 0.115), (0.30, 0.105),
+                       (0.42, 0.07), (0.48, 0.035)])
+WHALE_FLUKE = np.array([(-0.39, -0.01), (-0.47, -0.13), (-0.53, -0.145), (-0.49, -0.07), (-0.455, 0.0), (-0.49, 0.07),
+                        (-0.53, 0.145), (-0.47, 0.13), (-0.39, 0.01)])
 
 
 def _whale(t, x, y):
-    """the humpback of the deep, swimming across the front and up round the tower: a luminous pale whale with a dark
-    outline, long pectoral fins, flukes and throat pleats, over a saturated blue sea with bright caustics.
-    Returns (intensity, colour) per glyph from its place in the projector's image."""
-    tau = t - 26.45; s = tau / 1.12
+    """the humpback of the deep, projected across the front, the flank and onto the tower: a classic side profile in
+    near-white (long pectoral fin angled down, a clear fluke, a hard belly line with throat pleats, an eye) cut out by a
+    dark gap, over a dim deep-blue sea with fine caustics.  Returns (intensity, colour, darkness) per glyph."""
+    tau = t - 26.45; s = float(np.clip(tau / 1.05, 0, 1))
     c, hd = _bez(WHALE_PATH, s)
-    Lw = 820.0 * (1 - 0.5 * F.ss(s, 0.5, 1.0))
+    Lw = 640.0
     dx, dy = x - c[0], y - c[1]
     a = (dx * hd[0] + dy * hd[1]) / Lw; q = (-dx * hd[1] + dy * hd[0]) / Lw
-    if hd[0] < 0: q = -q                                                # belly stays down when it turns
-    ph = F.TAU * 1.5 * tau
-    q2 = q - 0.05 * np.sin(ph - 2.5 * a) * (np.clip(-a, 0, 0.5) / 0.5) ** 2
-    body = F.smin(F.sd_segment(a, q2, 0.32, 0.0, -0.44, 0.0, 0.14, 0.02), F.sd_ellipse(a, q2, 0.26, 0.015, 0.19, 0.12), 0.04)
-    tail = 0.05 * np.sin(ph - 1.1)
-    fl = np.minimum(F.sd_segment(a, q2, -0.44, tail, -0.56, tail - 0.16, 0.045, 0.012), F.sd_segment(a, q2, -0.44, tail, -0.56, tail + 0.16, 0.045, 0.012))
-    fa = 0.75 + 0.3 * np.sin(ph * 0.6)
-    fin = F.sd_segment(a, q2, 0.17, 0.08, 0.17 - 0.36 * np.cos(fa), 0.08 + 0.36 * np.sin(fa), 0.05, 0.015)
-    sd = np.minimum(np.minimum(body, fl), fin) * Lw
-    inside = F.coverage(sd, 3.0)
-    outline = np.exp(-(np.abs(sd + 4.0) / 5.0) ** 2)                  # a dark contour just inside the edge
-    belly = F.ss(q2, 0.0, 0.08) * (a > -0.1)
-    pleats = belly * (0.5 + 0.5 * np.cos(F.TAU * q2 * Lw / 16.0)) * (a > 0.0) * (a < 0.36)
-    eye = F.coverage(F.sd_circle(a, q2, 0.30, -0.02, 0.012) * Lw, 2.0)
-    caus = F.ss(0.62, 0.95, 0.5 + 0.5 * np.sin(x / 32.0 + 2.0 * np.sin(y / 48.0 + 1.9 * t) + 2.6 * t)) * (0.5 + 0.5 * np.sin(y / 41.0 - 1.3 * np.sin(x / 57.0 - t)))
-    rays = F.ss(0.62, 1.0, 0.5 + 0.5 * np.sin((x * 0.94 + y * 0.34) / 50.0 + 0.6 * t)) * np.clip(1.15 - y / 1100.0, 0, 1)
-    deep = np.array([0.04, 0.22, 0.95]); mid = np.array([0.0, 0.55, 0.95])
-    sea_c = F.ramp(np.clip(y / 1300.0, 0, 1), (0, 0.55, 1.0), [mid, deep, deep * 0.8])
-    sea_c = sea_c * (1 - caus[:, None]) + np.array([0.5, 0.95, 1.0]) * caus[:, None]
-    sea_i = 0.7 + 0.6 * caus + 0.45 * rays
-    whale_c = np.array([0.78, 0.93, 1.0]) * (1 - belly[:, None] * 0.3) + np.array([1.0, 1.0, 1.0]) * belly[:, None] * 0.3
-    col = sea_c * (1 - inside[:, None]) + whale_c * inside[:, None]
-    I = sea_i * (1 - inside) + 2.1 * inside * (1 - 0.35 * pleats)
-    I = I * (1 - 0.92 * outline) + 0.3 * eye
-    return I, col
+    ph = F.TAU * 1.3 * tau
+    q2 = q - 0.035 * np.sin(ph - 3.0 * a) * (np.clip(-a, 0, 0.55) / 0.55) ** 2     # the tail stock beats
+    tail = 0.035 * np.sin(ph - 1.65)
+    body = F.sd_polygon(a, q2, WHALE_BODY)
+    fl = F.sd_polygon(a, q2 - tail, WHALE_FLUKE)
+    flap = 0.06 * np.sin(ph * 0.8)
+    fin = F.sd_segment(a, q2, 0.25, 0.085, -0.02, 0.33 + flap, 0.035, 0.012)
+    sd = np.minimum(np.minimum(body, fl), fin) * Lw                     # px in the projector's image
+    inside = (sd < 0).astype(float)
+    gap = ((sd >= 0) & (sd < 12.0)).astype(float)                       # the dark gap around it
+    belly = (q2 > 0.02 + 0.04 * np.clip(-a, 0, 1)) & (a > -0.2)
+    pleats = belly & (a > 0.06) & (a < 0.46) & (np.abs(((q2 * Lw) % 13.0) - 6.5) < 1.6)
+    eye = F.sd_circle(a, q2, 0.37, 0.0, 0.011) < 0
+    mouth = F.sd_segment(a, q2, 0.50, 0.0, 0.33, 0.04, 0.004, 0.004) < 0
+    caus = F.ss(0.65, 0.95, 0.5 + 0.5 * np.sin(x / 28.0 + 2.0 * np.sin(y / 44.0 + 1.9 * t) + 2.6 * t)) \
+        * (0.5 + 0.5 * np.sin(y / 37.0 - 1.3 * np.sin(x / 53.0 - t)))
+    sea_c = np.array([0.08, 0.28, 0.95]) * (1 - caus[:, None]) + np.array([0.45, 0.85, 1.0]) * caus[:, None]
+    sea_i = 0.75 + 0.45 * caus
+    dark_marks = (pleats | eye | mouth) & (inside > 0)
+    whale_c = np.where(belly[:, None], np.array([1.0, 1.0, 1.0]), np.array([0.82, 0.93, 1.0]))
+    col = np.where((inside > 0)[:, None], whale_c, sea_c)
+    I = np.where(inside > 0, np.where(dark_marks, 0.25, 2.6), sea_i * (1 - gap))
+    dark = np.maximum(gap, dark_marks.astype(float))
+    return I, col, dark
 
 
 def _stag(t, x, y):
@@ -595,7 +666,7 @@ def show(st, t):
     #      the towers and over the roof.  Dashes on a 16th-note grid; the outline stays under the imagery, on the bass.
     if 25.2 < t < 29.6:
         u = t - T_TRACE
-        env = F.window(t, T_TRACE, 26.5, 0.05, 0.2); keep = 0.28 * F.window(t, 26.5, 29.5, 0.1, 0.2) * (0.6 + 0.4 * _bass(t))
+        env = F.window(t, T_TRACE, 26.3, 0.05, 0.15); keep = 0.18 * F.window(t, 27.5, 29.5, 0.1, 0.2) * (0.6 + 0.4 * _bass(t))
         for sysm, c, v, lag in ((K_["sys_cyan"], CYAN, 210.0, 0.0), (K_["sys_mag"], MAGENTA, 180.0, 0.04), (K_["sys_gold"], C["amber"], 290.0, 0.06)):
             uu = u - lag; reach = 1.25 * F.ss(uu - dist / v, -0.05, 0.12)
             dash = np.exp(-(((uu - dist / v) % 0.125) / 0.03) ** 2) * (uu > dist / v - 0.02)
@@ -606,7 +677,10 @@ def show(st, t):
     st.bright = np.where(scr, st.bright * (1 - scr_dim), st.bright).astype(np.float32)
     on = F.window(t, 26.45, 27.5, 0.08, 0.1)
     if on > 0:
-        I, col = _whale(t, K_["px"], K_["py"]); add(I * on * scr * (1 + 0.35 * lines), col)
+        wx, wy = _whale_screen(); I, col, dk = _whale(t, wx, wy); add(I * on * scr, col)
+        shade = dk * on * scr                                                   # the gap and the pleats are black
+        st.bright = (st.bright * (1 - 0.95 * shade)).astype(np.float32)
+        st.weight = np.where(scr, np.maximum(st.weight, 0.6 * on), st.weight).astype(np.float32)   # a solid screen
     # ---- 27.5: sunset; a murmuration settles into the stag; at 28.5 the picture breaks with the falling stones
     on = F.window(t, 27.45, 28.62, 0.06, 0.35)
     if on > 0:
@@ -743,29 +817,26 @@ def _stones(st, t):
 
 
 def _crowd_light(st, t):
-    """the crowd stands in the show's light: dark figures with a rim in the show's current colour along heads and
-    shoulders, its spill on the nearest backs, phones whose tiny screens copy the show, and the wet cobbles between their
-    feet glistening in the same hue"""
+    """the crowd stands in the show's light: black cut-outs (see crowd_hide) whose heads and shoulders carry a crisp rim
+    in the show's current colour, phones whose tiny screens copy the show, and the wet cobbles of the square glistening
+    in the same hue behind and between them"""
     L = CB.layout(); m = B.mat(); cr = L.kind == CB.CROWD
     col, w = spill(t)
-    top = L.aux[cr, 0]; near = np.clip((14.0 - L.aux[cr, 1]) / 9.0, 0, 1)
-    rim = (0.25 + 0.75 * top ** 3) * np.exp(-L.edge[cr] / (0.022 + 0.02 * near))
-    a = np.clip(0.6 + 0.3 * w, 0, 1) * rim
-    back = (0.01 + 0.015 * w) * (0.2 + 0.8 * top ** 2) + (0.10 + 0.12 * w) * near ** 2 * (0.3 + 0.7 * top)
-    st.color[cr] = (st.color[cr] * (1 - a[:, None]) + col * a[:, None] + col * back[:, None]).astype(np.float32)
-    st.bright[cr] = (st.bright[cr] + (1.2 * a + 0.9 * back) * (0.6 + 0.4 * w)).astype(np.float32)
+    if cr.any():                                                           # rim glyphs, if a build sets any
+        top = L.aux[cr, 0]; a = np.clip(0.7 + 0.25 * w, 0, 1) * (0.55 + 0.45 * top)
+        st.color[cr] = ((col * 0.88 + m.syntax[cr] * 0.12) * a[:, None]).astype(np.float32)
+        st.bright[cr] = (0.9 + 1.0 * a * (0.6 + 0.4 * w)).astype(np.float32); st.weight[cr] = 1.0
     ph = L.kind == CB.PHONE
     hue = (m.hash[ph] + 0.35 * t) % 1.0                                    # each little screen shows a piece of the show
     screen = F.ramp(hue, (0, 0.33, 0.66, 1.0), [col, C["amber"], CYAN * 0.6 + col * 0.4, col])
     st.color[ph] = (C["phone"] * 0.35 + screen * 0.65).astype(np.float32)
-    st.bright[ph] = 1.9; st.weight[ph] = 1.0
+    st.bright[ph] = 2.0; st.weight[ph] = 1.0
     gr = L.kind == CB.GROUND
     if gr.any():
-        glint = F.ss(0.15, 0.9, 0.5 + 0.5 * F.noise(L.pos[gr] * np.array([1.0, 0.0, 0.35]), t, scale=110.0, speed=0.35, seed=3061))
-        far = np.clip((L.aux[gr, 1] - 5.0) / 12.0, 0, 1)
-        st.color[gr] = (col * (0.75 + 0.25 * glint[:, None]) * 0.85 + m.syntax[gr] * 0.15).astype(np.float32)
-        st.bright[gr] = ((0.25 + 0.85 * glint * (0.5 + 0.5 * far)) * (0.55 + 0.45 * w)).astype(np.float32)
-        st.weight[gr] = (0.35 + 0.4 * glint).astype(np.float32)
+        glint = F.ss(0.1, 0.85, 0.5 + 0.5 * F.noise(L.pos[gr] * np.array([1.0, 0.0, 0.35]), t, scale=130.0, speed=0.35, seed=3061))
+        st.color[gr] = (col * (0.8 + 0.2 * glint[:, None]) * 0.88 + m.syntax[gr] * 0.12).astype(np.float32)
+        st.bright[gr] = ((0.45 + 1.0 * glint) * (0.55 + 0.45 * min(w, 1.4))).astype(np.float32)
+        st.weight[gr] = (0.5 + 0.4 * glint).astype(np.float32)
 
 
 def _interior(st, t):

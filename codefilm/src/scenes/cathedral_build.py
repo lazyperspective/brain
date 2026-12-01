@@ -594,7 +594,7 @@ def build_ground(b):
 
 CROWD_EYE = np.array([60.0, 1.9, -68.0])          # the crowd is laid out around the place the ground cameras stand
 CROWD_AT = np.array([6.0, 0.0, 26.0])
-CROWD_ROWS = [7.0, 9.5, 12.5, 16.0, 21.0, 28.0, 38.0]   # metres ahead of CROWD_EYE
+CROWD_ROWS = [7.5, 11.0, 15.5]   # metres ahead of CROWD_EYE
 
 
 NEAR_ROW = 4.3                                            # the people right in front of us, built last
@@ -613,7 +613,7 @@ def person_sd(s, h, x, H, ln, ph, side):
     return d_
 
 
-RIM_ROWS = 13.0                   # rows nearer than this get a rim of glyphs; further rows are pure silhouette
+RIM_ROWS = 0.0                    # rows nearer than this get a rim of glyphs (none: the rim is the lit backdrop's halo)
 CROWD_EM = 8.0                    # on-screen em (px) of the rim glyphs in the ground shots
 
 
@@ -628,9 +628,10 @@ def build_crowd(b, rows=None, first_index=0, seed=3101, pid0=0):
     for ri, d in enumerate(CROWD_ROWS if rows is None else rows, start=first_index):
         c = e + fwd * d; c[1] = 0
         half = d * 0.52 + 1.8
-        n = int(2 * half / 0.58); xs = np.linspace(-half, half, n) + g.normal(0, 0.13, n)
+        gap = 1.15 if d < 6 else 0.98 if d < 9 else 0.88 if d < 13 else 0.8   # spaced so every head reads
+        n = int(2 * half / gap); xs = np.linspace(-half, half, n) + g.normal(0, 0.1 * gap, n) + (0.5 * gap if (ri % 2) else 0.0)
         hh = 1.58 + 0.20 * g.random(n); lean = g.normal(0, 0.05, n)
-        phone = g.random(n) < (0.4 if d < 13 else 0.3); arm_side = np.where(g.random(n) < 0.5, -1, 1)
+        phone = g.random(n) < 0.5; arm_side = np.where(g.random(n) < 0.5, -1, 1)
         people = list(zip(xs, hh, lean, phone, arm_side, range(pid, pid + n))); pid += n
         floor = 0.0
         b.crowd_rows.append(dict(c=c, U=U, fwd=fwd, d=d, half=half, floor=floor, people=people))
@@ -692,11 +693,11 @@ def build_wet_square(b):
     e = CROWD_EYE.copy(); fwd = CROWD_AT - e; fwd[1] = 0; fwd /= np.linalg.norm(fwd)
     U = np.cross(np.array([0, 1.0, 0]), fwd); U /= np.linalg.norm(U)
     O = np.array([e[0], 0.02, e[2]])
-    for h0, h1 in ((6.0, 14.0), (14.0, 32.0), (32.0, 72.0)):
+    for h0, h1 in ((4.0, 9.0), (9.0, 18.0), (18.0, 36.0), (36.0, 80.0)):
         def sd(s, h, h0=h0, h1=h1):                                    # h: metres ahead of the cameras
             half = h * 0.62 + 3.0
             return np.maximum(np.abs(s) - half, np.maximum(h0 - h, h - h1))
-        sc = 1.0 * (h0 + h1) / 2 * K / (11.0 * 1100.0) * 30.0
+        sc = 1.0 * (h0 + h1) / 2 * K / (11.0 * 1100.0) * 21.0
         b.face("ground", O, U, fwd, (-0.62 * h1 - 3.0, h0, 0.62 * h1 + 3.0, h1), sd, sc,
                lambda s, h, row: dict(kind=np.full(len(s), GROUND), edge=np.full(len(s), 9.0), aux=np.stack([s, h], -1)), aspect=3.6)
 

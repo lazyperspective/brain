@@ -102,105 +102,122 @@ def deform(animal, wb, x, y, angles, root=(0.0, 0.0, 0.0)):
 # ================================================================================================================
 # HORSE
 # ================================================================================================================
+# leg joints in the rest pose (x, y), near side; the far legs sit a little behind (dx)
+FORE_J = dict(u=(232, -575), l=(246, -300), p=(248, -105))          # elbow, knee, fetlock
+HIND_J = dict(u=(-238, -700), m=(-188, -485), l=(-276, -300), p=(-262, -105))   # hip, stifle, hock, fetlock
+HOOF_Y = -12
+
+
 def _leg_fore(dx, near):
     r = 1.0 if near else 0.92
-    return {"u": lambda x, y: seg(x, y, 230 + dx, -575, 245 + dx, -330, 54 * r, 33 * r),
-            "l": lambda x, y: seg(x, y, 245 + dx, -330, 246 + dx, -112, 25 * r, 21 * r),
-            "p": lambda x, y: np.minimum(seg(x, y, 246 + dx, -112, 262 + dx, -28, 22 * r, 24 * r),
-                                         F.sd_box(x, y, 266 + dx, -16, 30 * r, 17 * r, 6))}
+    (ux, uy), (lx, ly), (px, py) = FORE_J["u"], FORE_J["l"], FORE_J["p"]
+    return {"u": lambda x, y: seg(x, y, ux + dx, uy - 40, lx + dx, ly, 58 * r, 30 * r),          # forearm, muscled
+            "l": lambda x, y: seg(x, y, lx + dx, ly, px + dx, py, 22 * r, 19 * r),                # cannon
+            "p": lambda x, y: np.minimum(seg(x, y, px + dx, py, px + 16 + dx, HOOF_Y - 12, 21 * r, 24 * r),
+                                         F.sd_box(x, y, px + 20 + dx, HOOF_Y, 30 * r, 14 * r, 6))}
 
 
 def _leg_hind(dx, near):
     r = 1.0 if near else 0.92
-    return {"u": lambda x, y: seg(x, y, -235 + dx, -640, -175 + dx, -420, 82 * r, 50 * r),
-            "m": lambda x, y: seg(x, y, -175 + dx, -420, -275 + dx, -255, 42 * r, 27 * r),
-            "l": lambda x, y: seg(x, y, -275 + dx, -255, -262 + dx, -110, 24 * r, 21 * r),
-            "p": lambda x, y: np.minimum(seg(x, y, -262 + dx, -110, -248 + dx, -28, 22 * r, 24 * r),
-                                         F.sd_box(x, y, -244 + dx, -16, 30 * r, 17 * r, 6))}
+    (ux, uy), (mx, my), (lx, ly), (px, py) = HIND_J["u"], HIND_J["m"], HIND_J["l"], HIND_J["p"]
+    return {"u": lambda x, y: seg(x, y, ux + dx, uy, mx + dx, my, 95 * r, 56 * r),                # thigh into the quarters
+            "m": lambda x, y: seg(x, y, mx + dx, my, lx + dx, ly, 46 * r, 26 * r),                # gaskin, angled back
+            "l": lambda x, y: seg(x, y, lx + dx, ly, px + dx, py, 22 * r, 19 * r),                # cannon
+            "p": lambda x, y: np.minimum(seg(x, y, px + dx, py, px + 14 + dx, HOOF_Y - 12, 21 * r, 24 * r),
+                                         F.sd_box(x, y, px + 18 + dx, HOOF_Y, 30 * r, 14 * r, 6))}
 
 
 @functools.lru_cache(maxsize=1)
 def horse():
+    """a horse in profile: a powerful barrel as deep as the legs are long, an arched neck, the head reaching forward.
+    The mane and tail are not part of the fill: they are strands of code (see horse_strands)."""
     def torso(x, y):
-        return smin_all([ell(x, y, 0, -655, 300, 140), ell(x, y, 235, -660, 150, 168), ell(x, y, -250, -690, 178, 160),
-                         ell(x, y, 160, -770, 130, 70), ell(x, y, -60, -585, 220, 90)], 55)
+        return smin_all([ell(x, y, 0, -682, 305, 192), ell(x, y, 238, -690, 155, 185), ell(x, y, -252, -705, 182, 182),
+                         ell(x, y, 175, -830, 125, 70), ell(x, y, -330, -760, 95, 110)], 55)
     def neck(x, y):
-        return seg(x, y, 300, -735, 450, -965, 118, 68)
+        # an arched crest: thick at the shoulder, curving up and forward to the poll
+        d = F.sd_polyline(x, y, [(285, -760), (350, -905), (420, -1010), (470, -1052)], [122, 102, 80, 62])
+        return F.smin(d, ell(x, y, 365, -935, 78, 92), 40)
     def head(x, y):
-        d = F.smin(seg(x, y, 462, -990, 628, -862, 62, 35), ell(x, y, 498, -935, 72, 56), 25)
-        d = np.minimum(d, seg(x, y, 452, -1035, 470, -1100, 15, 4))                  # ears
-        return np.minimum(d, seg(x, y, 430, -1030, 438, -1088, 12, 3))
-    def mane(x, y):
-        # a band along the crest of the neck, its outer edge torn into locks
-        t = np.clip(((x - 290) * 150 + (y + 790) * -230) / (150 ** 2 + 230 ** 2), 0, 1)
-        cx, cy = 290 + 150 * t, -790 - 230 * t
-        nx, ny = -230 / 274.0, -150 / 274.0                                          # outward, up and back
-        off = (x - cx) * nx + (y - cy) * ny
-        lock = 34 + 26 * np.abs(np.sin(t * 19.0)) * (1 - 0.4 * t)
-        return np.maximum(np.maximum(off - lock - 40 * (1 - t), -off - 10), np.abs(t - 0.5) * 2 * 290 - 280)
-    def tail(x, y):
-        return F.sd_polyline(x, y, [(-410, -735), (-505, -720), (-590, -660), (-655, -575), (-700, -470), (-720, -390)],
-                             [42, 46, 44, 38, 26, 10])
-    parts = {"torso": torso, "neck": neck, "head": head, "mane": mane, "tail": tail}
-    bone_of = {"torso": "root", "neck": "neck", "head": "head", "mane": "neck", "tail": "tail1"}
-    bones = {"root": (None, (0, -655)), "neck": ("root", (320, -745)), "head": ("neck", (458, -978)),
-             "tail1": ("root", (-410, -725)), "tail2": ("tail1", (-600, -650))}
-    for leg, dx, near, hind in (("NF", 0, True, False), ("FF", -46, False, False), ("NH", 0, True, True), ("FH", 44, False, True)):
+        d = F.smin(seg(x, y, 478, -1052, 650, -905, 62, 36), ell(x, y, 515, -1000, 74, 52), 25)   # reaching forward
+        d = np.minimum(d, seg(x, y, 465, -1095, 478, -1158, 15, 5))                    # ears
+        return np.minimum(d, seg(x, y, 442, -1088, 450, -1145, 12, 4))
+    parts = {"torso": torso, "neck": neck, "head": head}
+    bone_of = {"torso": "root", "neck": "neck", "head": "head"}
+    bones = {"root": (None, (0, -690)), "neck": ("root", (300, -770)), "head": ("neck", (470, -1045))}
+    for leg, dx, near, hind in (("NF", 0, True, False), ("FF", -44, False, False), ("NH", 0, True, True), ("FH", 42, False, True)):
         P = _leg_hind(dx, near) if hind else _leg_fore(dx, near)
-        if hind:
-            bones[leg + "u"] = ("root", (-235 + dx, -640)); bones[leg + "m"] = (leg + "u", (-175 + dx, -420))
-            bones[leg + "l"] = (leg + "m", (-275 + dx, -255)); bones[leg + "p"] = (leg + "l", (-262 + dx, -110))
-        else:
-            bones[leg + "u"] = ("root", (230 + dx, -575)); bones[leg + "l"] = (leg + "u", (245 + dx, -330))
-            bones[leg + "p"] = (leg + "l", (246 + dx, -112))
-        for k, f in P.items():
-            parts[leg + k] = f; bone_of[leg + k] = leg + k
-    # tail part 2 shares the polyline: split by x
-    t1 = parts["tail"]
-    parts["tail"] = lambda x, y: np.where(x > -590, t1(x, y), 1e4)
-    parts["tailB"] = lambda x, y: np.where(x <= -590, t1(x, y), 1e4)
-    bone_of["tailB"] = "tail2"
-    return Animal("horse", parts, bone_of, bones, (-760, -1130, 720, 10))
+        J = HIND_J if hind else FORE_J; parent = "root"
+        for k in ("u", "m", "l", "p") if hind else ("u", "l", "p"):
+            bones[leg + k] = (parent, (J[k][0] + dx, J[k][1])); parent = leg + k
+            parts[leg + k] = P[k]; bone_of[leg + k] = leg + k
+    return Animal("horse", parts, bone_of, bones, (-560, -1180, 720, 10))
 
 
 def _ph(t, f, off):
     return (t * f + off) % 1.0
 
 
+GALLOP_F = 2.0                                     # strides per second
+GALLOP = dict(NH=0.00, FH=0.10, NF=0.38, FF=0.48)   # footfalls: near hind, far hind, near fore, far fore (Muybridge)
+STANCE = 0.26
+
+
+def _phase(t, leg, t0=11.5):
+    return _ph(t - t0 + 0.13, GALLOP_F, -GALLOP[leg])
+
+
 def gallop_air(t, t0=11.5):
-    """1 in the gallop's suspension, when all four hooves are off the ground"""
-    p = _ph(t - t0 + 0.30, 2.1, -0.42 - 0.30)
-    return float(np.sin(np.pi * np.clip(p / 0.28, 0, 1)) * (p < 0.28))
+    """1 in the gallop's suspension, when all four hooves are off the ground and the legs are gathered under"""
+    on = [(_phase(t, k, t0) < STANCE) for k in GALLOP]
+    p = _ph(t - t0 + 0.13, GALLOP_F, -(GALLOP["FF"] + STANCE))           # time since the last fore leaves the ground
+    span = 1 - (GALLOP["FF"] + STANCE)
+    return float(np.sin(np.pi * np.clip(p / span, 0, 1)) * (not any(on)))
 
 
 def horse_pose(t, t0=11.5):
-    """a transverse gallop (right lead) at 2.1 strides a second.  Footfalls in Muybridge's order: near hind, far hind,
-    near fore, far fore; then the suspension, with all four legs gathered under the body."""
-    f = 2.1; tt = t - t0 + 0.30
+    """a transverse gallop.  Each leg has a stance (on the ground, swept from reaching forward to pushing back, joint
+    straight) and a swing (lifted and folded: the foreleg's knee bends forward so the hoof tucks back under the elbow,
+    the hind leg's hock bends backward so the hoof comes forward under the belly), then reaches out for the next stride.
+    Angles: positive turns clockwise on screen, so a positive swing moves a hanging foot backward."""
     A = {}
-    def fore(leg, off):
-        p = _ph(tt, f, off); s = 0.30
-        if p < s:
-            q = p / s; up = 0.48 - 1.02 * q; lo = 0.0; pa = -0.42 * np.sin(np.pi * q)
+    for leg in GALLOP:
+        p = _phase(t, leg, t0)
+        if p < STANCE:
+            q = p / STANCE; swing = 0.0
         else:
-            q = (p - s) / (1 - s); up = -0.54 + 1.02 * F.ss(q, 0.05, 0.85)
-            lo = 1.95 * np.sin(np.pi * np.clip(q * 1.1, 0, 1)) ** 1.3; pa = 0.85 * np.sin(np.pi * q)
-        A[leg + "u"] = -up; A[leg + "l"] = lo; A[leg + "p"] = pa
-    def hind(leg, off):
-        p = _ph(tt, f, off); s = 0.30
-        if p < s:
-            q = p / s; up = 0.42 - 1.0 * q; mid = 0.08 - 0.25 * q; lo = -0.15 * np.sin(np.pi * q); pa = -0.35 * np.sin(np.pi * q)
-        else:
-            q = (p - s) / (1 - s); up = -0.58 + 1.0 * F.ss(q, 0.05, 0.9)
-            mid = -0.17 - 0.5 * np.sin(np.pi * q); lo = -1.15 * np.sin(np.pi * q) ** 1.2; pa = 0.6 * np.sin(np.pi * q)
-        A[leg + "u"] = -up; A[leg + "m"] = -mid; A[leg + "l"] = -lo; A[leg + "p"] = pa
-    hind("NH", 0.00); hind("FH", -0.10); fore("NF", -0.32); fore("FF", -0.42)
-    ph = 2 * np.pi * (tt * f)
-    A["neck"] = 0.10 * np.sin(ph + 1.2) - 0.05
-    A["head"] = -0.08 * np.sin(ph + 1.2) + 0.05
-    A["tail1"] = -0.25 + 0.08 * np.sin(ph * 0.5 + 0.4); A["tail2"] = -0.15 + 0.12 * np.sin(ph * 0.5 + 1.3)
-    root = (0.0, -38 * np.sin(ph - 0.6) - 20, 0.06 * np.sin(ph + 0.4))
+            q = (p - STANCE) / (1 - STANCE); swing = 1.0
+        if leg.endswith("F"):                                               # forelegs
+            if not swing:
+                A[leg + "u"] = -0.42 + 0.92 * q; A[leg + "l"] = 0.0; A[leg + "p"] = -0.35 * np.sin(np.pi * q)
+            else:
+                A[leg + "u"] = 0.50 - 0.92 * F.ss(q, 0.15, 0.95)              # swings forward again
+                A[leg + "l"] = 1.75 * np.sin(np.pi * np.clip(q / 0.8, 0, 1)) ** 1.2   # knee folds: hoof tucked back
+                A[leg + "p"] = 0.9 * np.sin(np.pi * q)
+        else:                                                               # hind legs
+            if not swing:
+                A[leg + "u"] = -0.38 + 0.80 * q; A[leg + "m"] = -0.05 * np.sin(np.pi * q); A[leg + "l"] = 0.10 * q
+                A[leg + "p"] = -0.30 * np.sin(np.pi * q)
+            else:
+                A[leg + "u"] = 0.42 - 0.80 * F.ss(q, 0.1, 0.9)               # the thigh drives forward under the belly
+                A[leg + "m"] = 0.30 * np.sin(np.pi * q)                      # stifle
+                A[leg + "l"] = -1.15 * np.sin(np.pi * np.clip(q / 0.85, 0, 1)) ** 1.1   # hock bends back: hoof comes forward
+                A[leg + "p"] = 0.55 * np.sin(np.pi * q)
+    ph = 2 * np.pi * _ph(t - t0 + 0.13, GALLOP_F, 0.0)
+    A["neck"] = 0.07 * np.sin(ph + 2.4) - 0.02
+    A["head"] = -0.06 * np.sin(ph + 2.4)
+    root = (0.0, 0.0, 0.05 * np.sin(ph - 0.9))                             # the body rocks: forehand up as the hinds push
     return A, root
+
+
+def horse_strands(M):
+    """mane and tail as strands of code: anchor points on the posed crest and croup, each strand streaming back"""
+    crest = np.array([(295, -880), (325, -925), (355, -965), (385, -1000), (415, -1030), (440, -1050), (460, -1070)], float)
+    def tf(m, P):
+        return np.stack([m[0, 0] * P[:, 0] + m[0, 1] * P[:, 1] + m[0, 2], m[1, 0] * P[:, 0] + m[1, 1] * P[:, 1] + m[1, 2]], -1)
+    mane = tf(M["neck"], crest)
+    croup = tf(M["root"], np.array([(-405, -800), (-412, -780), (-418, -760), (-420, -740), (-418, -722)], float))
+    return mane, croup
 
 
 # ================================================================================================================
