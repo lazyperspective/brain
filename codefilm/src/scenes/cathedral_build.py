@@ -40,7 +40,7 @@ SIGMA = 0.68                             # target on-screen type size (em / 11 p
 # which is how ashlar reads, and it is also how 30,000 characters stretch over a whole cathedral.
 TUNE = dict(west=(1.0, 1.3), door=(0.9, 1.25), west_glass=(0.95, 1.1), ht_west=(1.15, 1.5), ht_glass=(1.0, 1.2),
             ht_south=(1.2, 1.55), flank=(1.2, 1.75), flank_glass=(1.0, 1.25), buttress=(1.15, 1.45), buttress_side=(1.2, 1.5),
-            roof=(1.15, 1.08), roof_gable=(1.1, 1.5), tower0=(0.95, 1.4), tower1=(0.95, 1.4), tower2=(0.95, 1.35),
+            roof=(1.15, 1.25), roof_gable=(1.1, 1.5), tower0=(0.95, 1.4), tower1=(0.95, 1.4), tower2=(0.95, 1.35),
             tower_glass=(1.0, 1.2), octagon=(1.0, 1.25), spire=(1.0, 1.1), pinnacle=(1.0, 1.1), finial=(1.0, 1.0),
             ground=(1.0, 1.0), crowd=(1.0, 1.0))
 
@@ -171,7 +171,7 @@ class _Builder:
                       part=np.full(n, -1), nrm=np.zeros((n, 3)), hm=np.zeros(n), sl=np.zeros(n), edge=np.full(n, 9.0),
                       trim=np.zeros(n), block=np.full(n, -1), feat=np.full(n, -1), aux=np.zeros((n, 2)),
                       bill=np.zeros(n, bool), tile=np.full(n, -1), hidden=np.zeros(n, bool))
-        self.names = []; self.counts = {}
+        self.names = []; self.counts = {}; self.crowd_rows = []
 
     def put(self, ids, name, **kw):
         if name not in self.names: self.names.append(name)
@@ -600,73 +600,105 @@ CROWD_ROWS = [7.0, 9.5, 12.5, 16.0, 21.0, 28.0, 38.0]   # metres ahead of CROWD_
 NEAR_ROW = 4.3                                            # the people right in front of us, built last
 
 
+def person_sd(s, h, x, H, ln, ph, side):
+    """one person seen from behind: head, neck, shoulders and body, and an arm raised with a phone"""
+    hd = F.sd_ellipse(s, h, x + ln, H - 0.12, 0.105, 0.125)
+    nk = F.sd_box(s, h, x + ln * 0.7, H - 0.3, 0.06, 0.08)
+    sh = F.sd_ellipse(s, h, x + ln * 0.3, H - 0.47, 0.25, 0.13)
+    body = F.sd_box(s, h, x, (H - 0.5) / 2 - 0.1, 0.235, (H - 0.5) / 2 + 0.1)
+    d_ = F.smin(F.smin(hd, nk, 0.05), F.smin(sh, body, 0.08), 0.05)
+    if ph:
+        ax, ay = x + side * 0.2, H - 0.42; px, py = x + side * 0.33, H + 0.32
+        d_ = np.minimum(d_, F.sd_segment(s, h, ax, ay, px, py - 0.08, 0.075, 0.06))
+    return d_
+
+
+RIM_ROWS = 13.0                   # rows nearer than this get a rim of glyphs; further rows are pure silhouette
+CROWD_EM = 8.0                    # on-screen em (px) of the rim glyphs in the ground shots
+
+
 def build_crowd(b, rows=None, first_index=0, seed=3101, pid0=0):
-    """rows of people facing the church: heads and shoulders, raised arms and phones.  Each row is one silhouette
-    typeset as a whole (so it is solid and crisp) on a plane square to the cameras.  Nearer rows hide all but the
-    heads of the rows behind them, so only the front rows are set down to the bottom of the frame."""
+    """rows of people facing the church.  A person is mostly NOT glyphs: each row is an exact silhouette (rasterised
+    once, see crowd_masks) that hides whatever lies behind it, the lit stone and the wet cobbles, so the crowd is a row
+    of black cut-outs against the show.  On the nearer rows a thin rim of small, heavy glyphs is typeset just inside the
+    outline of heads, shoulders and raised arms, to catch the show's light.  Phones are small bright blocks of glyphs."""
     e = CROWD_EYE.copy(); fwd = CROWD_AT - e; fwd[1] = 0; fwd /= np.linalg.norm(fwd)
     U = np.cross(np.array([0, 1.0, 0]), fwd); U /= np.linalg.norm(U)    # to the right, seen from the camera
     g = np.random.default_rng(seed); pid = pid0
     for ri, d in enumerate(CROWD_ROWS if rows is None else rows, start=first_index):
         c = e + fwd * d; c[1] = 0
-        half = d * 0.56 + 3.5
+        half = d * 0.52 + 1.8
         n = int(2 * half / 0.58); xs = np.linspace(-half, half, n) + g.normal(0, 0.13, n)
         hh = 1.58 + 0.20 * g.random(n); lean = g.normal(0, 0.05, n)
-        phone = g.random(n) < (0.45 if d < 13 else 0.3); arm_side = np.where(g.random(n) < 0.5, -1, 1)
+        phone = g.random(n) < (0.4 if d < 13 else 0.3); arm_side = np.where(g.random(n) < 0.5, -1, 1)
         people = list(zip(xs, hh, lean, phone, arm_side, range(pid, pid + n))); pid += n
-        floor = 0.0 if d < 10 else 0.95
-        def person_sd(s, h, x, H, ln, ph, side):
-            hd = F.sd_ellipse(s, h, x + ln, H - 0.12, 0.105, 0.125)
-            nk = F.sd_box(s, h, x + ln * 0.7, H - 0.3, 0.06, 0.08)
-            sh = F.sd_ellipse(s, h, x + ln * 0.3, H - 0.47, 0.25, 0.13)
-            body = F.sd_box(s, h, x, (H - 0.5) / 2 - 0.1, 0.235, (H - 0.5) / 2 + 0.1)
-            d_ = F.smin(F.smin(hd, nk, 0.05), F.smin(sh, body, 0.08), 0.05)
-            if ph:
-                ax, ay = x + side * 0.2, H - 0.42; px, py = x + side * 0.33, H + 0.32
-                d_ = np.minimum(d_, F.sd_segment(s, h, ax, ay, px, py - 0.08, 0.075, 0.06))
-            return d_
-        def row_sd(s, h, people=people, floor=floor):
-            d_ = np.full(np.shape(s), np.inf)
-            for x, H, ln, ph, side, _ in people:
-                if np.all(np.abs(s - x) > 0.6): continue
-                d_ = np.minimum(d_, person_sd(s, h, x, H, ln, ph, side))
-            return np.maximum(d_, -(h - floor))
-        def cl(s, h, row, people=people, rd=d):
-            who = np.full(len(s), -1); best = np.full(len(s), np.inf); top = np.zeros(len(s))
-            for x, H, ln, ph, side, p in people:
-                near = np.abs(s - x) < 0.6
-                if not near.any(): continue
-                dp = np.where(near, person_sd(s, h, x, H, ln, ph, side), np.inf)
-                bt = dp < best; who = np.where(bt, p, who); best = np.where(bt, dp, best)
-                top = np.where(bt, np.clip((h - (H - 0.62)) / 0.62, 0, 1), top)
-            return dict(kind=np.full(len(s), CROWD), feat=who, edge=np.abs(best), aux=np.stack([top, np.full(len(s), rd)], -1))
-        sc = (3.0 if d < 5 else 2.7 if d < 8 else 2.1 if d < 10 else 1.8) * max(d - 2.0, 4.5) / 1100.0 * K
-        b.face("crowd", c, U, (0, 1, 0), (-half, floor, half, 2.4), row_sd, sc, cl, gap=0.0)
-        # the raised phones: small bright screens held up over the heads (a 2 x 2 block of glyphs on the near rows)
+        floor = 0.0
+        b.crowd_rows.append(dict(c=c, U=U, fwd=fwd, d=d, half=half, floor=floor, people=people))
+        sc = CROWD_EM * d * K / (11.0 * 1100.0)                       # world glyph scale for a small, constant type size
+        if d < RIM_ROWS:
+            band = 1.0 * 14 * sc / K
+            def rim_sd(s, h, people=people, band=band):              # a band inside the outline of head, shoulders, arm
+                d_ = np.full(np.shape(s), np.inf); full = np.full(np.shape(s), np.inf)
+                for x, H, ln, ph, side, _ in people:
+                    if np.all(np.abs(s - x) > 0.6): continue
+                    pd = person_sd(s, h, x, H, ln, ph, side); full = np.minimum(full, pd)
+                    d_ = np.minimum(d_, np.maximum(pd, (H - 0.56) - h))
+                return np.maximum(d_, -(full + band))
+            def cl(s, h, row, people=people, rd=d):
+                who = np.full(len(s), -1); best = np.full(len(s), np.inf); top = np.zeros(len(s))
+                for x, H, ln, ph, side, p in people:
+                    near = np.abs(s - x) < 0.6
+                    if not near.any(): continue
+                    dp = np.where(near, person_sd(s, h, x, H, ln, ph, side), np.inf)
+                    bt = dp < best; who = np.where(bt, p, who); best = np.where(bt, dp, best)
+                    top = np.where(bt, np.clip((h - (H - 0.62)) / 0.62, 0, 1), top)
+                return dict(kind=np.full(len(s), CROWD), feat=who, edge=np.abs(best), aux=np.stack([top, np.full(len(s), rd)], -1))
+            b.face("crowd", c, U, (0, 1, 0), (-half, 1.0, half, 2.4), rim_sd, sc, cl, gap=0.0, aspect=0.85)
+        # the raised phones: small bright screens held up over the heads
         k_ = 2 if d < 10 else 1
         for x, H, ln, ph, side, p in people:
             if not ph: continue
             free = b.al.peek()[:400]; dense = np.isin(b.m.ch[free], list("#@%&MWBNHQD08$=*"))
             ids = (free[dense][:k_ * k_] if dense.sum() >= k_ * k_ else free[:k_ * k_])
-            ox = (np.arange(k_ * k_) % k_ - (k_ - 1) / 2) * 0.045; oy = (np.arange(k_ * k_) // k_ - (k_ - 1) / 2) * 0.075
+            if len(ids) < k_ * k_: b.counts["phones (starved)"] = 1; continue
+            ox = (np.arange(k_ * k_) % k_ - (k_ - 1) / 2) * 0.04; oy = (np.arange(k_ * k_) // k_ - (k_ - 1) / 2) * 0.07
             P = c[None] + U[None] * (x + side * 0.33 + ox)[:, None] + np.stack([0 * ox, H + 0.33 - oy, 0 * ox], -1)
+            psc = max(0.07 * K / 14.0, sc * 1.1)
             b.put(ids, "crowd", pos=world(P), u=np.broadcast_to(wvec(U), P.shape), v=np.broadcast_to([0, 1.0, 0], P.shape),
-                  scale=sc * (0.45 if k_ == 2 else 0.55), kind=PHONE, nrm=(-fwd[0], 0, -fwd[2]), hm=P[:, 1], sl=x, feat=p,
+                  scale=psc, kind=PHONE, nrm=(-fwd[0], 0, -fwd[2]), hm=P[:, 1], sl=x, feat=p,
                   aux=np.broadcast_to([1.0, d], (len(ids), 2)), edge=0.0)
 
 
+@functools.lru_cache(maxsize=1)
+def crowd_masks(step=0.015):
+    """each crowd row's silhouette rasterised once in its own plane: (signed distance, person id) on a grid of s across
+    by h up, in metres.  The scene projects anything behind a row onto its plane and hides it where it lands inside."""
+    L = layout(); out = []
+    for r in L.crowd_rows:
+        ss_ = np.arange(-r["half"] - 0.8, r["half"] + 0.8, step); hs = np.arange(0.0, 2.45, step)
+        S_, Hh = np.meshgrid(ss_, hs)
+        sd = np.full(S_.shape, 9.0); pid = np.full(S_.shape, -1, np.int64)
+        for x, H, ln, ph, side, p in r["people"]:
+            j0 = max(int((x - 0.65 - ss_[0]) / step), 0); j1 = min(int((x + 0.65 - ss_[0]) / step) + 1, len(ss_))
+            d_ = person_sd(S_[:, j0:j1], Hh[:, j0:j1], x, H, ln, ph, side)
+            bt = d_ < sd[:, j0:j1]; sd[:, j0:j1] = np.where(bt, d_, sd[:, j0:j1]); pid[:, j0:j1] = np.where(bt, p, pid[:, j0:j1])
+        out.append(dict(s0=ss_[0], step=step, sd=sd.astype(np.float32), pid=pid, c=r["c"], U=r["U"], fwd=r["fwd"], d=r["d"]))
+    return out
+
+
 def build_wet_square(b):
-    """the cobbles of the square, wet, between the crowd's feet: one band of big, flat glyphs lying on the ground in front
-    of the cameras, which the show lights with its own colour"""
+    """the wet cobbles of the square, from the crowd's feet to the church: flat glyphs lying on the ground that catch the
+    show's colour.  Set in bands whose type grows with distance, so every band costs about the same."""
     e = CROWD_EYE.copy(); fwd = CROWD_AT - e; fwd[1] = 0; fwd /= np.linalg.norm(fwd)
     U = np.cross(np.array([0, 1.0, 0]), fwd); U /= np.linalg.norm(U)
     O = np.array([e[0], 0.02, e[2]])
-    def sd(s, h):                                                      # h: metres ahead of the cameras
-        half = h * 0.62 + 3.0
-        return np.maximum(np.abs(s) - half, np.maximum(5.0 - h, h - 17.0))
-    sc = 2.1
-    b.face("ground", O, U, fwd, (-14.0, 5.0, 14.0, 17.0), sd, sc,
-           lambda s, h, row: dict(kind=np.full(len(s), GROUND), edge=np.full(len(s), 9.0), aux=np.stack([s, h], -1)), aspect=3.4)
+    for h0, h1 in ((6.0, 14.0), (14.0, 32.0), (32.0, 72.0)):
+        def sd(s, h, h0=h0, h1=h1):                                    # h: metres ahead of the cameras
+            half = h * 0.62 + 3.0
+            return np.maximum(np.abs(s) - half, np.maximum(h0 - h, h - h1))
+        sc = 1.0 * (h0 + h1) / 2 * K / (11.0 * 1100.0) * 30.0
+        b.face("ground", O, U, fwd, (-0.62 * h1 - 3.0, h0, 0.62 * h1 + 3.0, h1), sd, sc,
+               lambda s, h, row: dict(kind=np.full(len(s), GROUND), edge=np.full(len(s), 9.0), aux=np.stack([s, h], -1)), aspect=3.6)
 
 
 # ---- inside: the nave of ribbed vaults the facade reveals when it turns transparent; sparks for the fireworks -------
@@ -730,5 +762,5 @@ def layout():
                  scale=L["scale"].astype(np.float32), kind=L["kind"], part=L["part"], nrm=L["nrm"], hm=L["hm"], sl=L["sl"],
                  edge=L["edge"], trim=L["trim"], block=L["block"], feat=L["feat"], aux=L["aux"], bill=L["bill"],
                  order=order, names=b.names, tile=L["tile"], hidden=L["hidden"])
-    out.counts = b.counts
+    out.counts = b.counts; out.crowd_rows = b.crowd_rows
     return out
