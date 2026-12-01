@@ -496,11 +496,12 @@ def _bez(P, s):
     return pt, d / max(np.linalg.norm(d), 1e-9)
 
 
-WHALE_PATH = [(-420.0, 1000.0), (330.0, 1010.0), (780.0, 820.0), (760.0, 200.0)]
+WHALE_PATH = [(-420.0, 760.0), (300.0, 700.0), (760.0, 640.0), (760.0, 180.0)]
 
 
 def _whale(t, x, y):
-    """the humpback of the deep, swimming across the front and up round the tower; the stone becomes sea.
+    """the humpback of the deep, swimming across the front and up round the tower: a luminous pale whale with a dark
+    outline, long pectoral fins, flukes and throat pleats, over a saturated blue sea with bright caustics.
     Returns (intensity, colour) per glyph from its place in the projector's image."""
     tau = t - 26.45; s = tau / 1.12
     c, hd = _bez(WHALE_PATH, s)
@@ -512,25 +513,25 @@ def _whale(t, x, y):
     q2 = q - 0.05 * np.sin(ph - 2.5 * a) * (np.clip(-a, 0, 0.5) / 0.5) ** 2
     body = F.smin(F.sd_segment(a, q2, 0.32, 0.0, -0.44, 0.0, 0.14, 0.02), F.sd_ellipse(a, q2, 0.26, 0.015, 0.19, 0.12), 0.04)
     tail = 0.05 * np.sin(ph - 1.1)
-    fl = np.minimum(F.sd_segment(a, q2, -0.44, tail, -0.55, tail - 0.15, 0.04, 0.012), F.sd_segment(a, q2, -0.44, tail, -0.55, tail + 0.15, 0.04, 0.012))
+    fl = np.minimum(F.sd_segment(a, q2, -0.44, tail, -0.56, tail - 0.16, 0.045, 0.012), F.sd_segment(a, q2, -0.44, tail, -0.56, tail + 0.16, 0.045, 0.012))
     fa = 0.75 + 0.3 * np.sin(ph * 0.6)
-    fin = F.sd_segment(a, q2, 0.17, 0.08, 0.17 - 0.34 * np.cos(fa), 0.08 + 0.34 * np.sin(fa), 0.045, 0.014)
+    fin = F.sd_segment(a, q2, 0.17, 0.08, 0.17 - 0.36 * np.cos(fa), 0.08 + 0.36 * np.sin(fa), 0.05, 0.015)
     sd = np.minimum(np.minimum(body, fl), fin) * Lw
-    inside = F.coverage(sd, 4.0)
-    belly = F.ss(q2, -0.01, 0.07)
-    rim = np.exp(-np.abs(sd) / 7.0)
-    eye = F.coverage(F.sd_circle(a, q2, 0.30, -0.02, 0.011) * Lw, 2.0)
-    # the sea: teal, with caustics and shafts of sunlight from above
-    caus = F.ss(0.55, 0.95, 0.5 + 0.5 * np.sin(x / 70.0 + 2.2 * np.sin(y / 110.0 + 1.7 * t) + 2.4 * t))
-    rays = F.ss(0.6, 1.0, 0.5 + 0.5 * np.sin((x * 0.94 + y * 0.34) / 55.0 + 0.6 * t)) * np.clip(1.1 - y / 1100.0, 0, 1)
-    sea_c = F.ramp(np.clip(y / 1300.0, 0, 1), (0, 0.5, 1.0), [S.DEEP["swell"], S.DEEP["teal"] * 1.3, S.DEEP["water"] * 2.0])
-    sea_i = 0.16 + 0.2 * caus + 0.28 * rays
-    whale_c = (S.DEEP["steel"] * 0.7 + S.DEEP["foam"] * 0.3) * (1 - belly[:, None]) + S.DEEP["belly"] * belly[:, None]
+    inside = F.coverage(sd, 3.0)
+    outline = np.exp(-(np.abs(sd + 4.0) / 5.0) ** 2)                  # a dark contour just inside the edge
+    belly = F.ss(q2, 0.0, 0.08) * (a > -0.1)
+    pleats = belly * (0.5 + 0.5 * np.cos(F.TAU * q2 * Lw / 16.0)) * (a > 0.0) * (a < 0.36)
+    eye = F.coverage(F.sd_circle(a, q2, 0.30, -0.02, 0.012) * Lw, 2.0)
+    caus = F.ss(0.62, 0.95, 0.5 + 0.5 * np.sin(x / 32.0 + 2.0 * np.sin(y / 48.0 + 1.9 * t) + 2.6 * t)) * (0.5 + 0.5 * np.sin(y / 41.0 - 1.3 * np.sin(x / 57.0 - t)))
+    rays = F.ss(0.62, 1.0, 0.5 + 0.5 * np.sin((x * 0.94 + y * 0.34) / 50.0 + 0.6 * t)) * np.clip(1.15 - y / 1100.0, 0, 1)
+    deep = np.array([0.04, 0.22, 0.95]); mid = np.array([0.0, 0.55, 0.95])
+    sea_c = F.ramp(np.clip(y / 1300.0, 0, 1), (0, 0.55, 1.0), [mid, deep, deep * 0.8])
+    sea_c = sea_c * (1 - caus[:, None]) + np.array([0.5, 0.95, 1.0]) * caus[:, None]
+    sea_i = 0.7 + 0.6 * caus + 0.45 * rays
+    whale_c = np.array([0.78, 0.93, 1.0]) * (1 - belly[:, None] * 0.3) + np.array([1.0, 1.0, 1.0]) * belly[:, None] * 0.3
     col = sea_c * (1 - inside[:, None]) + whale_c * inside[:, None]
-    col = col * (1 - rim[:, None] * 0.6) + S.DEEP["foam"] * rim[:, None] * 0.6
-    col = col * (1 - eye[:, None]) + np.array([1.0, 0.95, 0.8]) * eye[:, None]
-    I = sea_i * (1 - inside) + (1.35 + 0.5 * belly) * inside + 0.8 * rim + 1.5 * eye
-    rays_c = S.DEEP["sun"]; col = col * (1 - 0.35 * rays[:, None] * (1 - inside[:, None])) + rays_c * 0.35 * rays[:, None] * (1 - inside[:, None])
+    I = sea_i * (1 - inside) + 2.1 * inside * (1 - 0.35 * pleats)
+    I = I * (1 - 0.92 * outline) + 0.3 * eye
     return I, col
 
 
@@ -538,8 +539,8 @@ def _stag(t, x, y):
     """a sunset across the stone; a murmuration of dark birds wheels over it and settles into the stag on 28.0,
     its antlers lit like branching code"""
     tau = t - 27.45
-    sky = F.ramp(np.clip(y / 1300.0, 0, 1), (0.0, 0.35, 0.7, 1.0),
-                 [S.MENAGERIE["rose"] * 0.8 + S.MENAGERIE["violet"] * 0.2, S.MENAGERIE["ember"], S.MENAGERIE["gold"], S.MENAGERIE["gold"]])
+    sky = F.ramp(np.clip(y / 1300.0, 0, 1), (0.0, 0.3, 0.62, 1.0),
+                 [np.array([0.95, 0.12, 0.62]), np.array([1.0, 0.25, 0.35]), np.array([1.0, 0.48, 0.08]), np.array([1.0, 0.72, 0.15])])
     d = np.full(len(x), np.inf)
     for i in range(3):
         cx = 360 + 170 * np.sin(1.4 * tau + 2.1 * i) + 90 * np.sin(0.7 * tau + i)
@@ -552,10 +553,11 @@ def _stag(t, x, y):
     w = F.sss((t - 27.92) / 0.32)
     dm = d * (1 - w) + ds * w
     dark = F.coverage(dm, 4.0) * 0.97
-    rim = np.exp(-np.abs(ds) / 5.0) * w + 0.6 * np.exp(-np.abs(d) / 4.0) * (1 - w)
-    antler = w * F.ss(t, 28.0, 28.35) * (sy < 420) * np.exp(-np.abs(ds) / 7.0)
-    col = sky * (1 - rim[:, None] * 0.7) + S.MENAGERIE["ivory"] * rim[:, None] * 0.7
-    I = 0.85 * (1 - dark) + 1.0 * rim + 1.8 * antler
+    antler = w * F.ss(t, 28.0, 28.3) * (sy < 420) * F.coverage(ds - 6.0, 3.0)
+    gold = np.array([1.0, 0.78, 0.25])
+    col = sky * (1 - antler[:, None]) + gold * antler[:, None]
+    I = 1.45 * (1 - dark) + 3.0 * antler
+    dark = dark * (1 - antler)
     return I, col, dark
 
 
@@ -594,8 +596,8 @@ def show(st, t):
     if 25.2 < t < 29.6:
         u = t - T_TRACE
         env = F.window(t, T_TRACE, 26.5, 0.05, 0.2); keep = 0.28 * F.window(t, 26.5, 29.5, 0.1, 0.2) * (0.6 + 0.4 * _bass(t))
-        for sysm, c, v, lag in ((K_["sys_cyan"], CYAN, 70.0, 0.0), (K_["sys_mag"], MAGENTA, 55.0, 0.12), (K_["sys_gold"], C["amber"], 95.0, 0.2)):
-            uu = u - lag; reach = F.ss(uu - dist / v, -0.05, 0.2)
+        for sysm, c, v, lag in ((K_["sys_cyan"], CYAN, 210.0, 0.0), (K_["sys_mag"], MAGENTA, 180.0, 0.04), (K_["sys_gold"], C["amber"], 290.0, 0.06)):
+            uu = u - lag; reach = 1.25 * F.ss(uu - dist / v, -0.05, 0.12)
             dash = np.exp(-(((uu - dist / v) % 0.125) / 0.03) ** 2) * (uu > dist / v - 0.02)
             front = np.exp(-((uu - dist / v) / 0.06) ** 2)
             add(sysm * (env * (2.4 * dash + 1.2 * reach + 2.0 * front) + keep * reach), c)
@@ -604,13 +606,13 @@ def show(st, t):
     st.bright = np.where(scr, st.bright * (1 - scr_dim), st.bright).astype(np.float32)
     on = F.window(t, 26.45, 27.5, 0.08, 0.1)
     if on > 0:
-        I, col = _whale(t, K_["px"], K_["py"]); add(I * on * scr, col)
+        I, col = _whale(t, K_["px"], K_["py"]); add(I * on * scr * (1 + 0.35 * lines), col)
     # ---- 27.5: sunset; a murmuration settles into the stag; at 28.5 the picture breaks with the falling stones
     on = F.window(t, 27.45, 28.62, 0.06, 0.35)
     if on > 0:
         I, col, dk = _stag(min(t, 28.5), K_["px"], K_["py"]); add(I * on * scr, col)
-        shade = dk * on * scr                                                   # the silhouette is a shadow on the stone
-        st.bright = (st.bright * (1 - 0.92 * shade)).astype(np.float32); st.weight = (st.weight * (1 - 0.7 * shade)).astype(np.float32)
+        shade = dk * on * scr                                                   # the silhouette is a hard black shadow
+        st.bright = (st.bright * (1 - 0.97 * shade)).astype(np.float32); st.weight = (st.weight * (1 - 0.8 * shade)).astype(np.float32)
     # ---- 28.5: the wall is lit as projected masonry; the stones fall out of it and fly back on 29.0 (see _stones)
     if 28.4 < t < 29.7:
         wl = (k == CB.WALL) * F.window(t, 28.5, 29.5, 0.04, 0.2)
@@ -634,9 +636,9 @@ def show(st, t):
         tw = K_["tower"]; tier = K_["tier"]; t_on = T_CLIMB + 0.085 * tier
         on = F.ss(t - t_on, 0.0, 0.07) * tw
         fresh = np.exp(-np.maximum(t - t_on, 0) / 0.22)
-        tc = SHOW_PAL[(tier * 2 + 1) % len(SHOW_PAL)]
-        add(on * (0.4 + 1.0 * fresh) * (0.5 + 0.5 * lines + 0.3 * (k == CB.SPIRE)), tc)
-        add(on * lines * 1.3, CYAN * 0.5 + tc * 0.5)
+        tc = np.where((tier % 2 == 0)[:, None], C["amber"][None], CYAN[None])
+        add(on * (0.3 + 0.55 * fresh) * (0.5 + 0.5 * lines + 0.2 * (k == CB.SPIRE)), tc)
+        add(on * lines * 0.7, np.where((tier % 2 == 0)[:, None], CYAN[None], C["amber"][None]))
     # ---- 34.5: the finale, all of it at once, then the afterglow
     fin = F.ss(t, 34.485, 34.505) * (1 - F.ss(t, 35.4, 36.15))
     if fin > 0:
@@ -738,19 +740,29 @@ def _stones(st, t):
 
 
 def _crowd_light(st, t):
-    """the crowd stands in the show's light: dark figures, a bright rim along every outline (strongest on heads and
-    shoulders) in the show's current colour, its spill on their backs, and phones whose screens take the colour too"""
-    L = CB.layout(); cr = L.kind == CB.CROWD
+    """the crowd stands in the show's light: dark figures with a rim in the show's current colour along heads and
+    shoulders, its spill on the nearest backs, phones whose tiny screens copy the show, and the wet cobbles between their
+    feet glistening in the same hue"""
+    L = CB.layout(); m = B.mat(); cr = L.kind == CB.CROWD
     col, w = spill(t)
     top = L.aux[cr, 0]; near = np.clip((14.0 - L.aux[cr, 1]) / 9.0, 0, 1)
-    rim = (top ** 3) * np.exp(-L.edge[cr] / (0.022 + 0.01 * near))
+    rim = (0.25 + 0.75 * top ** 3) * np.exp(-L.edge[cr] / (0.022 + 0.02 * near))
     a = np.clip(0.6 + 0.3 * w, 0, 1) * rim
-    back = (0.008 + 0.012 * w) * (0.2 + 0.8 * top ** 2) + 0.07 * w * near ** 2 * (0.35 + 0.65 * top)
+    back = (0.01 + 0.015 * w) * (0.2 + 0.8 * top ** 2) + (0.10 + 0.12 * w) * near ** 2 * (0.3 + 0.7 * top)
     st.color[cr] = (st.color[cr] * (1 - a[:, None]) + col * a[:, None] + col * back[:, None]).astype(np.float32)
-    st.bright[cr] = (st.bright[cr] + (1.1 * a + 0.4 * back) * (0.6 + 0.4 * w)).astype(np.float32)
-    ph = L.kind == CB.PHONE; tint = np.clip(w * 0.3, 0, 0.55)
-    st.color[ph] = (C["phone"] * (1 - tint) + col * tint).astype(np.float32)
+    st.bright[cr] = (st.bright[cr] + (1.2 * a + 0.9 * back) * (0.6 + 0.4 * w)).astype(np.float32)
+    ph = L.kind == CB.PHONE
+    hue = (m.hash[ph] + 0.35 * t) % 1.0                                    # each little screen shows a piece of the show
+    screen = F.ramp(hue, (0, 0.33, 0.66, 1.0), [col, C["amber"], CYAN * 0.6 + col * 0.4, col])
+    st.color[ph] = (C["phone"] * 0.35 + screen * 0.65).astype(np.float32)
     st.bright[ph] = 1.9; st.weight[ph] = 1.0
+    gr = L.kind == CB.GROUND
+    if gr.any():
+        glint = F.ss(0.15, 0.9, 0.5 + 0.5 * F.noise(L.pos[gr] * np.array([1.0, 0.0, 0.35]), t, scale=110.0, speed=0.35, seed=3061))
+        far = np.clip((L.aux[gr, 1] - 5.0) / 12.0, 0, 1)
+        st.color[gr] = (col * (0.75 + 0.25 * glint[:, None]) * 0.85 + m.syntax[gr] * 0.15).astype(np.float32)
+        st.bright[gr] = ((0.25 + 0.85 * glint * (0.5 + 0.5 * far)) * (0.55 + 0.45 * w)).astype(np.float32)
+        st.weight[gr] = (0.35 + 0.4 * glint).astype(np.float32)
 
 
 def _interior(st, t):
@@ -786,7 +798,7 @@ BURSTS = [(34.5,  (26.0, 162.0, 48.0),  C["amber"],       40.0),
           (34.75, (-22.0, 128.0, 40.0), MAGENTA,          32.0),
           (35.0,  (52.0, 128.0, 78.0),  CYAN,             34.0),
           (35.3,  (6.0, 150.0, 60.0),   C["emerald"] * 0.5 + C["amber"] * 0.5, 44.0)]
-TRAIL, CRACKLE = 9, 2                                         # glyphs per streak: a trail, and crackle at the tip
+TRAIL, CRACKLE = 8, 1                                         # glyphs per streak: a trail, and crackle at the tip
 
 
 @functools.lru_cache(maxsize=1)
@@ -819,12 +831,13 @@ def _sparks(st, t):
         trail = q < TRAIL; qq = np.where(trail, q, 0).astype(float)
         if dt < 0:                                                    # the comet climbs: head bright, trail fading
             u = F.ease_out((dt + 0.45) / 0.45, 2.0)
-            lag = np.clip(qq * 0.025 + 0.004 * s_ % 0.02, 0, 0.5)
+            lag = np.clip(qq * 0.035, 0, 0.5)
             ul = np.clip(u - lag, 0, 1); Pm = launch[None] + (ctr - launch)[None] * ul[:, None]
             st.pos[ii] = CB.world(Pm)
-            a = np.exp(-qq * 0.45) * (s_ < 6) * trail
-            st.alpha[ii] = a.astype(np.float32); st.color[ii] = C["sodium"] * 0.4 + 0.6; st.bright[ii] = 1.9
-            st.weight[ii] = 0.75; st.scale[ii] = (L.scale[ii] * 1.2).astype(np.float32)
+            a = (1 - qq / TRAIL) ** 1.5 * (s_ == 0) * trail * (u > lag)
+            st.alpha[ii] = a.astype(np.float32); st.color[ii] = C["amber"] * 0.6 + C["sodium"] * 0.4
+            st.bright[ii] = (1.8 - 0.1 * qq).astype(np.float32)
+            st.weight[ii] = 0.7; st.scale[ii] = (L.scale[ii] * (1.5 - 0.08 * qq)).astype(np.float32)
             st._spark_dir[i] = (ii, np.broadcast_to(ctr - launch, (len(ii), 3)) / np.linalg.norm(ctr - launch))
             continue
         tau = np.maximum(dt - qq * 0.045, 0.0)                        # each trail glyph is where the head was a moment ago
@@ -841,10 +854,10 @@ def _sparks(st, t):
         a_tr = (1 - qq / TRAIL) ** 1.4 * fade
         a_cr = F.window(dt, 0.6, life - 0.05, 0.1, 0.1) * (0.4 + 0.6 * tw)
         st.alpha[ii] = np.where(trail, a_tr, a_cr).astype(np.float32)
-        white = np.exp(-dt / 0.12)
+        white = np.exp(-dt / 0.07)
         cc = col * (1 - white) + np.array([1.0, 0.97, 0.9]) * white
         st.color[ii] = np.where(trail[:, None], cc[None] * (1 - 0.25 * qq[:, None] / TRAIL) + 0.0, np.array([1.0, 0.95, 0.85])[None]).astype(np.float32)
-        core = 2.5 * np.exp(-dt / 0.09)
+        core = 1.1 * np.exp(-dt / 0.08)
         st.bright[ii] = np.where(trail, (2.4 + core) * (1 - 0.55 * qq / TRAIL), 2.0 + 1.0 * tw).astype(np.float32)
         st.weight[ii] = np.where(trail, 0.9 - 0.06 * qq, 0.7).astype(np.float32)
         st.scale[ii] = (L.scale[ii] * np.where(trail, 2.7 - 0.12 * qq, 1.6)).astype(np.float32)

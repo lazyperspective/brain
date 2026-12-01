@@ -38,11 +38,11 @@ SIGMA = 0.68                             # target on-screen type size (em / 11 p
 
 # per surface: (type size multiplier, line spacing).  Line spacing above 1 opens dark joints between the courses,
 # which is how ashlar reads, and it is also how 30,000 characters stretch over a whole cathedral.
-TUNE = dict(west=(1.0, 1.3), door=(0.9, 1.25), west_glass=(0.95, 1.1), ht_west=(1.05, 1.45), ht_glass=(1.0, 1.2),
-            ht_south=(1.1, 1.5), flank=(1.05, 1.7), flank_glass=(1.0, 1.25), buttress=(1.0, 1.4), buttress_side=(1.0, 1.4),
+TUNE = dict(west=(1.0, 1.3), door=(0.9, 1.25), west_glass=(0.95, 1.1), ht_west=(1.15, 1.5), ht_glass=(1.0, 1.2),
+            ht_south=(1.2, 1.55), flank=(1.2, 1.75), flank_glass=(1.0, 1.25), buttress=(1.15, 1.45), buttress_side=(1.2, 1.5),
             roof=(1.15, 1.08), roof_gable=(1.1, 1.5), tower0=(0.95, 1.4), tower1=(0.95, 1.4), tower2=(0.95, 1.35),
             tower_glass=(1.0, 1.2), octagon=(1.0, 1.25), spire=(1.0, 1.1), pinnacle=(1.0, 1.1), finial=(1.0, 1.0),
-            ground=(1.3, 2.4), crowd=(1.0, 1.0))
+            ground=(1.0, 1.0), crowd=(1.0, 1.0))
 
 
 def world(P):
@@ -612,7 +612,7 @@ def build_crowd(b, rows=None, first_index=0, seed=3101, pid0=0):
         half = d * 0.56 + 3.5
         n = int(2 * half / 0.58); xs = np.linspace(-half, half, n) + g.normal(0, 0.13, n)
         hh = 1.58 + 0.20 * g.random(n); lean = g.normal(0, 0.05, n)
-        phone = g.random(n) < (0.34 if d < 13 else 0.22); arm_side = np.where(g.random(n) < 0.5, -1, 1)
+        phone = g.random(n) < (0.45 if d < 13 else 0.3); arm_side = np.where(g.random(n) < 0.5, -1, 1)
         people = list(zip(xs, hh, lean, phone, arm_side, range(pid, pid + n))); pid += n
         floor = 0.0 if d < 10 else 0.95
         def person_sd(s, h, x, H, ln, ph, side):
@@ -653,6 +653,20 @@ def build_crowd(b, rows=None, first_index=0, seed=3101, pid0=0):
             b.put(ids, "crowd", pos=world(P), u=np.broadcast_to(wvec(U), P.shape), v=np.broadcast_to([0, 1.0, 0], P.shape),
                   scale=sc * (0.45 if k_ == 2 else 0.55), kind=PHONE, nrm=(-fwd[0], 0, -fwd[2]), hm=P[:, 1], sl=x, feat=p,
                   aux=np.broadcast_to([1.0, d], (len(ids), 2)), edge=0.0)
+
+
+def build_wet_square(b):
+    """the cobbles of the square, wet, between the crowd's feet: one band of big, flat glyphs lying on the ground in front
+    of the cameras, which the show lights with its own colour"""
+    e = CROWD_EYE.copy(); fwd = CROWD_AT - e; fwd[1] = 0; fwd /= np.linalg.norm(fwd)
+    U = np.cross(np.array([0, 1.0, 0]), fwd); U /= np.linalg.norm(U)
+    O = np.array([e[0], 0.02, e[2]])
+    def sd(s, h):                                                      # h: metres ahead of the cameras
+        half = h * 0.62 + 3.0
+        return np.maximum(np.abs(s) - half, np.maximum(5.0 - h, h - 17.0))
+    sc = 2.1
+    b.face("ground", O, U, fwd, (-14.0, 5.0, 14.0, 17.0), sd, sc,
+           lambda s, h, row: dict(kind=np.full(len(s), GROUND), edge=np.full(len(s), 9.0), aux=np.stack([s, h], -1)), aspect=3.4)
 
 
 # ---- inside: the nave of ribbed vaults the facade reveals when it turns transparent; sparks for the fireworks -------
@@ -701,6 +715,7 @@ def layout():
     build_west(b); build_flanking_towers(b); build_crowd(b)
     build_flank(b); build_roof(b); build_tower(b)
     build_crowd(b, rows=[NEAR_ROW], first_index=len(CROWD_ROWS), seed=3171, pid0=5000)
+    build_wet_square(b)
     build_interior(b); build_sparks(b)
     L = b.L
     L["bill"][L["kind"] == CROWD] = True; L["bill"][L["kind"] == PHONE] = True
