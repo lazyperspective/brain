@@ -508,7 +508,7 @@ def sea_state(t, base):
     jit = 0.12 * F.rand(m, k_(9))[used]
     t_out = np.maximum(np.where(np.isin(used, home_fall), _splash_down(used), 10.45 + d_old / 1800.0 + jit), T0 + 0.005)
     dur = np.where(np.isin(used, home_fall), 0.4, 0.25)
-    t_in = np.minimum(np.maximum(10.6 + d_new / 1800.0 + jit, t_out + dur + 0.02), 11.2 + 0.1 * jit)
+    t_in = np.minimum(np.maximum(10.52 + d_new / 3000.0 + jit, t_out + dur + 0.02), 10.95 + 0.1 * jit)
     fo = F.sss(F.clamp01((t - t_out) / dur)); fi = F.sss(F.clamp01((t - t_in) / 0.35))
     w = (fo >= 1) * 1.0                                                   # switch places only while invisible
     w2 = w[:, None]
@@ -526,7 +526,7 @@ def sea_state(t, base):
     c = night * (1 - far[:, None] * 0.4) + np.array([0.25, 0.30, 0.50]) * (far[:, None] * 0.4)
     c = c * (1 - path[:, None] * 0.75) + moon * (path * 0.75)[:, None]
     c = c * 0.85 + m.syntax[used] * 0.15
-    lv = 0.30 + 0.35 * far ** 1.2 + 0.30 * glint + path * (0.3 + 2.2 * glint ** 1.5)
+    lv = rows_look(t)[3]
     out.color[used] = out.color[used] * (1 - w2) + c * w2
     out.bright[used] = out.bright[used] * (1 - w) + lv * w
     out.weight[used] = out.weight[used] * (1 - w) + (0.12 + 0.25 * glint + 0.15 * far + 0.45 * path * glint) * w
@@ -551,7 +551,10 @@ def rows_look(t):
     c = c * (1 - path[:, None] * 0.75) + moon * (path * 0.75)[:, None]
     c = c * 0.85 + m.syntax[used] * 0.15
     lv = 0.30 + 0.35 * far ** 1.2 + 0.30 * glint + path * (0.3 + 2.2 * glint ** 1.5)
-    wt = 0.12 + 0.25 * glint + 0.15 * far + 0.45 * path * glint
+    db = np.hypot(P[:, 0] - deep.BREACH[0], P[:, 1] - deep.BREACH[1])        # rings spreading from the breach
+    ring = sum(np.exp(-((db - 900 * (t - t0)) / 70.0) ** 2) for t0 in (9.9, 10.15, 10.4) if t > t0) * np.exp(-max(t - 10.3, 0) / 0.9)
+    lv = lv + 1.3 * ring
+    wt = 0.12 + 0.25 * glint + 0.15 * far + 0.45 * path * glint + 0.3 * ring
     return used, Pt, c, lv, wt, Sc, path, glint
 
 
@@ -769,21 +772,26 @@ def _opening(t):
     if st.roll is None: st.roll = np.zeros(m.n, np.float32)
     st = sea_state(t, st)
     # the surf's own glyphs (crests, wind, spray) appear once the old surface has sunk
-    if t > 10.94:
-        hw = world_full("horse", t); extra = sea[N_ROWS:]
-        fa = float(F.sss((t - 10.94) / 0.4))
-        st.pos[extra] = hw[0][extra]; st.roll[extra] = hw[1][extra]; st.color[extra] = hw[2][extra]; st.bright[extra] = hw[3][extra]
-        st.weight[extra] = hw[4][extra]; st.scale[extra] = hw[5][extra]; st.alpha[extra] = hw[6][extra] * fa
+    if t > T0:                                                           # the night rises in out of the sea:
+        hw = world_full("horse", t); extra = sea[N_ROWS:]                # moon, clouds, crests, from below the water
+        fa = F.sss(F.clamp01((t - T0 - 0.25 * F.rand(m, k_(61))[extra]) / 0.45))[:, None]
+        st.pos[extra] = st.pos[extra] * (1 - fa) + hw[0][extra] * fa; st.roll[extra] = hw[1][extra] * fa[:, 0]
+        st.color[extra] = st.color[extra] * (1 - fa) + hw[2][extra] * fa
+        st.bright[extra] = st.bright[extra] * (1 - fa[:, 0]) + hw[3][extra] * fa[:, 0]
+        st.weight[extra] = st.weight[extra] * (1 - fa[:, 0]) + hw[4][extra] * fa[:, 0]
+        st.scale[extra] = st.scale[extra] * (1 - fa[:, 0]) + hw[5][extra] * fa[:, 0]
+        st.alpha[extra] = st.alpha[extra] * (1 - fa[:, 0]) + hw[6][extra] * fa[:, 0]
     P = flock_state(t, st)
     g = F.sss(F.clamp01((t - T0 - _depart()) / 0.40))[flock]
     src = st.pos[flock].astype(np.float64)
     Pf = src * (1 - g[:, None]) + P[flock] * g[:, None] + (np.sin(np.pi * g) * 40)[:, None] * F.curl(src, t, scale=400, speed=0.5, seed=k_(15))
     cflock = PAL["ivory"] * 0.55 + m.syntax[flock] * 0.45
     st.color[flock] = st.color[flock] * (1 - g[:, None]) + cflock * g[:, None]
-    st.bright[flock] = st.bright[flock] * (1 - g) + 0.72 * g
+    bf = st.bright[flock] * (1 - g) + 0.62 * g
+    st.bright[flock] = bf - g * np.maximum(bf - 1.1, 0)                  # capped as it lifts: the column never blows out
     st.weight[flock] = st.weight[flock] * (1 - g) + 0.24 * g
     st.scale[flock] = st.scale[flock] * (1 - g) + 1.0 * g
-    st.alpha[flock] = st.alpha[flock] * (1 - g) + g
+    st.alpha[flock] = (st.alpha[flock] * (1 - g) + g) * (1 - 0.3 * np.sin(np.pi * g))
     st.roll[flock] = st.roll[flock] * (1 - g)
     st.pos[flock] = Pf
     if t >= BEATS[0] - FLIGHT:
@@ -833,7 +841,7 @@ def _flock_local():
     where it will sit in the horse, so the murmuration starts as the whale loosened and ends as the horse folded up"""
     m = B.mat(); c = deep.cast(); sk = c["skin"]; f = figure("horse")
     ja, jv = deep.spray_jets()                                      # spray: its jets fan out ahead of the head, in order
-    lw = np.stack([0.55 + 0.5 * jv, 0.55 * np.sin(ja) * (0.3 + 0.7 * jv), 0.5 * np.cos(ja) * (0.3 + 0.7 * jv)], -1)
+    lw = np.stack([0.2 + 0.6 * jv, 1.6 * np.sin(ja) * (0.35 + 0.65 * jv), 1.2 * np.cos(ja) * (0.35 + 0.65 * jv)], -1)   # wide sheets
     lw[sk.ids] = np.stack([(0.42 - np.clip(sk.s, 0, 1)) * 2.0, -np.clip(sk.b / 260.0, -1, 1) * 0.6, np.clip(sk.z / 260.0, -1, 1) * 0.5], -1)
     lh = F.rand_sphere(m, k_(13)) * 0.9
     x, y = f["x"], f["y"]

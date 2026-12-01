@@ -138,15 +138,13 @@ def layout(name, extra_key):
     m = B.mat(); pool = Pool(extra); lay = Lay(); g = np.random.default_rng({"horse": 31, "tiger": 32, "hummingbird": 33,
                                                                               "koi": 34, "stag": 35}[name])
     if name == "horse":
-        # breaking crests: each a few rows of code following the curl of a wave, toward us
-        for ci, (d, y0) in enumerate(((330, 40), (640, 90))):
-            curl = np.array([(0, 0), (12, -45), (40, -85), (85, -98), (120, -70)], float)
+        # breaking crests: rows of code following the curl of a wave, in front of the horse and behind it
+        curl = np.array([(0, 0), (20, -95), (70, -175), (140, -195)], float)
+        for ci, (d, y0, sc_) in enumerate(((520, 10, 1.45), (180, 0, 1.3), (-380, -5, 1.25), (-900, -5, 1.4))):
             for r, (dd, dy) in enumerate(curl):
-                pts = [(-1900, y0 + dy), (1900, y0 + dy)]
-                n0 = len(lay.ids)
-                place_line(lay, pool, pts, 1, 1.15 + 0.15 * ci, d + dd, (0.55, 0.78, 1.0), el=ci, kind=r)
+                place_line(lay, pool, [(-1600, y0 + dy), (1600, y0 + dy)], 1, sc_, d + dd, (0.55, 0.78, 1.0), el=ci, kind=r)
         # wind streaks racing past
-        for k in range(64):
+        for k in range(36):
             ids = pool.take(22)
             x0 = g.uniform(-2000, 2000); y0 = g.uniform(-1150, -150); d0 = g.uniform(-700, 700)
             lay.add(ids, x0 + np.arange(len(ids)) * 9.0, y0, d0, (0.75, 0.85, 1.0), 0.8, 0.0, el=100 + k, kind=0)
@@ -154,7 +152,7 @@ def layout(name, extra_key):
         ids = pool.take(1300)
         lay.add(ids, 0.0, 0.0, 0.0, (0.75, 0.9, 1.0), 0.9, 0.0, el=200, kind=0)
         add_moon(lay, pool, -430, -1500, -1500, 420, 2.2)
-        add_clouds(lay, pool, 5, g)
+        add_clouds(lay, pool, 3, g)
     elif name == "tiger":
         # big leaves near and far; ferns rising from the ground; vines hanging from above
         leaves = [(-560, -1000, 520, 380, 2.2, 1.0), (520, -1080, 560, 360, 0.9, 1.0), (-620, -260, 650, 420, -0.4, 1.1),
@@ -266,12 +264,12 @@ def world(name, t, extra, ctx):
     if name == "horse":
         crest = L.el < 100; streak = (L.el >= 100) & (L.el < 200); spray = L.el == 200
         speed = 1400.0 * float(F.ss(t, 11.2, 11.6))
-        X = np.where(crest, ((X - speed * (t - 11.2) * 0.8 + 1900) % 3800) - 1900, X)       # the surf runs past us
-        Y = np.where(crest, Y + 10 * np.sin(X / 90.0 - 6 * t), Y)
-        lip = L.kind / 4.0
+        X = np.where(crest, ((X - speed * (t - 11.2) * (0.6 + 0.25 * L.el) + 1600) % 3200) - 1600, X)   # the surf runs past us
+        Y = np.where(crest, Y + 14 * np.sin(X / 90.0 - 6 * t) - 30 * np.sin(X / 260.0 + L.el) ** 2, Y)
+        lip = L.kind / 3.0
         col = np.where(crest[:, None], (np.array([0.35, 0.60, 1.0]) * (1 - lip[:, None]) + np.array([0.9, 0.97, 1.0]) * lip[:, None]), col)
-        br = np.where(crest, 0.95 + 1.0 * lip + 0.4 * np.sin(X / 70.0 - 7 * t) ** 2, br)
-        wt = np.where(crest, 0.3 + 0.4 * lip, wt)
+        br = np.where(crest, 0.62 + 0.55 * lip + 0.3 * np.sin(X / 70.0 - 7 * t) ** 2, br)
+        wt = np.where(crest, 0.32 + 0.35 * lip, wt)
         xs = ((X - 2600.0 * (t - 11.2) * (0.6 + 0.8 * r1) + 2000) % 4000) - 2000          # wind streaks
         X = np.where(streak, xs, X)
         edge = F.ss(2000 - np.abs(xs), 0, 400)
@@ -288,7 +286,7 @@ def world(name, t, extra, ctx):
                 v = 600 + 500 * np.sin(np.pi * u) * (0.7 + 0.3 * r1[sel])
                 X[sel] = hx + np.cos(ang) * v * dt; Y[sel] = hy + np.sin(ang) * v * dt + 1800 * dt * dt
                 D[sel] = 40 * (r2[sel] - 0.5)
-                al[sel] = (1 - F.ss(dt, 0.35, 0.7)) * 0.9; br[sel] = 1.4 - dt; wt[sel] = 0.3
+                al[sel] = (1 - F.ss(dt, 0.4, 0.7)); br[sel] = 1.7 - dt; wt[sel] = 0.45; sc[sel] = 1.2
                 roll[sel] = ang
     elif name == "tiger":
         sway = 25 * np.sin(1.3 * t + L.el * 0.7)
