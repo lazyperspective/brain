@@ -145,7 +145,9 @@ def state(t):
     R = cam.basis(); cp = np.asarray(cam.pos); f = cam.focal
     def to_cam(W): Q = (W - cp) @ R.T; z = np.maximum(Q[:, 2], 60.0); return Q[:, 0] / z, Q[:, 1] / z, z
     ua, va, za = to_cam(a.pos.astype(np.float64)); uf, vf, zf = to_cam(Wf)
-    za = np.maximum(za, 200.0)
+    # nothing flies through the lens: a glyph near the camera (the crowd's phones are within 15 m at 36.5) is pushed
+    # back to at least 1400 px as soon as it starts to move; on the boundary frame itself it is exactly where B5 put it
+    za = np.maximum(za, 60.0); za = za + (np.maximum(za, 1400.0) - za) * F.ss(e, 0.0, 0.12)
     # from the stone into the flock: screen paths that curl gently about the rose (coherent streams), depth in log
     u_ = ua * (1 - e) + uf * e; v_ = va * (1 - e) + vf * e
     sw = 0.38 * np.sin(np.pi * e) * (0.8 + 0.4 * P["rl"][ln])
@@ -161,6 +163,7 @@ def state(t):
     z2 = np.exp(np.log(z1) * (1 - qd) + np.log(zh) * qd) if True else z1
     z2 = np.where(qd > 1, zh * (1 - 0.06 * (qd - 1)), z2)
     pos = cp[None] + np.stack([u2 * z2, v2 * z2, z2], -1) @ R
+    pos = np.where((e <= 0)[:, None], a.pos.astype(np.float64), pos)     # untouched until its line peels
     landed = w_app >= 1
     pos = np.where(landed[:, None], hp, pos)
     if P["last"] >= 0:                                                 # run() flies into the caret

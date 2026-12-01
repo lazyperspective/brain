@@ -224,7 +224,7 @@ def droplet(bus, t, m, gain=1.0, pan=0.0):
 
 def kick(bus, t, gain=1.0):
     n = int(0.45 * SR); tt = np.arange(n) / SR
-    f = 44 + 110 * np.exp(-tt / 0.035)
+    f = 49 + 110 * np.exp(-tt / 0.035)
     x = np.sin(phase(f)) * np.exp(-tt / 0.22) + 0.35 * hp(RNG.normal(size=n), 3000) * np.exp(-tt / 0.003)
     x = np.tanh(1.6 * x) / np.tanh(1.6)
     bus.add(t, x * gain * 0.8)
@@ -337,6 +337,156 @@ def riser(bus, t_end, dur, gain=1.0, m0=50, m1=74):
     bus.add(t_end - dur, lp(x, 4000) * gain * 0.12)
 
 
+def plip(bus, t, m, gain=1.0, pan=0.0):
+    """a line of code hitting the water: a tiny tick of impact and a pitched drop"""
+    n = int(0.25 * SR); tt = np.arange(n) / SR; g = np.random.default_rng(int(t * 1e4) % 99991)
+    f = hz(m)
+    x = np.sin(2 * np.pi * f * tt * (1 - 0.12 * np.minimum(tt / 0.04, 1))) * np.exp(-tt / 0.07) * np.minimum(tt / 0.0006, 1)
+    x += bp(g.normal(size=n), 1800, 7000) * np.exp(-tt / 0.004) * 0.5
+    bus.add(t, x * gain * 0.16, pan=pan)
+
+
+def splash(bus, t, gain=1.0, size=1.0):
+    """a body breaking the surface: the thump, the crash of white water, and the spray falling back"""
+    n = int(2.2 * SR); tt = np.arange(n) / SR; g = np.random.default_rng(int(t * 1000))
+    thump = np.sin(2 * np.pi * np.cumsum(38 + 60 * np.exp(-tt / 0.06)) / SR) * np.exp(-tt / 0.18) * size
+    crash = bp(g.normal(size=n), 250, 3500) * np.exp(-tt / (0.16 * size)) * np.minimum(tt / 0.004, 1)
+    spray = hp(g.normal(size=n), 2500) * (np.minimum(tt / 0.05, 1) * np.exp(-tt / (0.55 * size))) * 0.45
+    L = thump * 0.9 + crash + spray; R = thump * 0.9 + np.roll(crash, 61) + hp(g.normal(size=n), 2500) * np.minimum(tt / 0.05, 1) * np.exp(-tt / (0.55 * size)) * 0.45
+    bus.add(t - 0.002, stereo=np.stack([L, R]), gain=gain * 0.45)
+    HITS.append((round(t, 4), "splash", ""))
+
+
+def surge(bus, t_peak, dur=1.2, gain=1.0, pan=0.0):
+    """water pushed aside: a dark swell of noise and sub that peaks on t_peak"""
+    n = int(dur * SR); tt = np.arange(n) / SR; u = tt / dur; g = np.random.default_rng(int(t_peak * 777))
+    env = np.sin(np.pi * u) ** 2
+    x = lp_sweep(g.normal(size=n), 120 + 900 * env) * env + 0.6 * np.sin(2 * np.pi * 45 * tt) * env
+    bus.add(t_peak - dur / 2, x * gain * 0.35, pan=pan)
+
+
+def scatter(bus, t, gain=1.0):
+    """a bait ball parting: a flutter of tiny fins, bubbles and ticks spreading out in the stereo field"""
+    g = np.random.default_rng(int(t * 313))
+    for k in range(46):
+        tk = t + 0.45 * g.random() ** 1.6
+        if k % 3: bubble(bus, tk, 600 + 900 * g.random(), gain=0.25 * gain, pan=g.uniform(-1, 1))
+        else: plip(bus, tk, 84 + int(g.integers(0, 10)), gain=0.35 * gain, pan=g.uniform(-1, 1))
+
+
+def hoof(bus, t, gain=1.0, pan=0.0):
+    """a hoof on the stage: the dull thud of the strike and the crack of horn"""
+    n = int(0.25 * SR); tt = np.arange(n) / SR; g = np.random.default_rng(int(t * 1e4))
+    thud = np.sin(2 * np.pi * np.cumsum(95 + 70 * np.exp(-tt / 0.01)) / SR) * np.exp(-tt / 0.055)
+    thud += lp(g.normal(size=n), 500) * np.exp(-tt / 0.02) * 0.6
+    crack = bp(g.normal(size=n), 1400, 3600) * np.exp(-tt / 0.006) * 0.55
+    bus.add(t, (thud + crack) * gain * 0.42, pan=pan)
+    HITS.append((round(t, 4), "hoof", ""))
+
+
+def shatter_snd(bus, t, gain=1.0):
+    """the stag breaks: shards of glassy code, bright pings scattering across the stereo field"""
+    g = np.random.default_rng(1650); n = int(1.2 * SR); tt = np.arange(n) / SR
+    L, R = np.zeros(n), np.zeros(n)
+    for k in range(38):
+        f = 1800 * 2 ** (g.random() * 2.2); d = 0.04 + 0.22 * g.random(); o = int(0.28 * g.random() ** 1.5 * SR)
+        x = np.zeros(n); seg = np.sin(2 * np.pi * f * tt[:n - o]) * np.exp(-tt[:n - o] / d) * np.minimum(tt[:n - o] / 0.0005, 1)
+        x[o:] = seg * (0.5 + 0.5 * g.random()); p = g.uniform(-1, 1)
+        L += x * (1 - p) / 2; R += x * (1 + p) / 2
+    burst = hp(g.normal(size=n), 3000) * np.exp(-tt / 0.05)
+    bus.add(t, stereo=np.stack([L + burst * 0.6, R + burst * 0.6]), gain=gain * 0.16)
+    HITS.append((round(t, 4), "shatter", ""))
+
+
+def boom(bus, t, gain=1.0, f0=90.0, f1=34.0, dur=0.9, lead=0.45):
+    """a sub drop with a reversed breath leading into it: the globe turning inside out"""
+    n = int(dur * SR); tt = np.arange(n) / SR
+    f = f1 + (f0 - f1) * np.exp(-tt / (dur / 4))
+    x = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-tt / (dur / 2.5)) * np.minimum(tt / 0.004, 1)
+    bus.add(t, np.tanh(1.4 * x) * gain * 0.55)
+    swoosh(bus, t, lead, gain=0.55 * gain, lo=400, hi=6000, rise=True)
+    HITS.append((round(t, 4), "boom", ""))
+
+
+def rumble(bus, t0, t1, gain=1.0):
+    """masonry falling: a deep rumble under a cascade of heavy, low thuds"""
+    g = np.random.default_rng(2850); dur = t1 - t0 + 1.2; n = int(dur * SR); tt = np.arange(n) / SR
+    env = np.minimum(tt / 0.08, 1) * np.exp(-np.maximum(tt - (t1 - t0), 0) / 0.5)
+    x = lp(g.normal(size=n), 140, 4) * env * 1.6
+    for k in range(22):
+        o = int((t1 - t0) * g.random() ** 0.8 * SR); m = n - o; q = tt[:m]
+        f = 48 + 30 * g.random()
+        x[o:] += np.sin(2 * np.pi * np.cumsum(f * (1 + 0.6 * np.exp(-q / 0.02))) / SR) * np.exp(-q / 0.12) * (0.5 + 0.5 * g.random())
+        x[o:] += bp(g.normal(size=m), 200, 900) * np.exp(-q / 0.03) * 0.3
+    bus.add(t0, x * gain * 0.5, pan=0.1)
+    HITS.append((round(t0, 4), "rumble", ""))
+
+
+def rebuild_snd(bus, t0, t1, gain=1.0):
+    """the stones fly back: a reversed swell and stone clicking into stone, rising in pitch as the wall closes"""
+    g = np.random.default_rng(2900)
+    swoosh(bus, t0 + 0.25, 0.4, gain=0.4 * gain, lo=200, hi=3000, rise=True)
+    for k in range(26):
+        u = (k + g.random()) / 26; tk = t0 + (t1 - t0) * u ** 0.9
+        n = int(0.15 * SR); tt = np.arange(n) / SR; f = 700 + 900 * u + 200 * g.random()
+        x = np.sin(2 * np.pi * f * tt) * np.exp(-tt / 0.025) + bp(g.normal(size=n), 1200, 4000) * np.exp(-tt / 0.006) * 0.8
+        x += np.sin(2 * np.pi * 70 * tt) * np.exp(-tt / 0.05) * 0.5
+        bus.add(tk, x * gain * 0.22 * (0.6 + 0.4 * u), pan=g.uniform(-0.6, 0.6))
+    HITS.append((round(t0, 4), "rebuild", ""))
+
+
+def echo_whale(bus, t, contour, dur, gain=1.0):
+    """the projected whale's call, echoing off the stone of the square: the voice and its slapback reflections"""
+    for d, a, p in ((0.0, 1.0, -0.2), (0.21, 0.42, 0.55), (0.43, 0.26, -0.6), (0.68, 0.15, 0.3), (0.97, 0.08, -0.1)):
+        whale(bus, t + d, contour, dur, gain=gain * a, pan=p)
+
+
+def crowd(bus, t, dur, gain=1.0):
+    """a square full of people cheering softly: a chorus of open vowels, rising and falling, with applause in it"""
+    g = np.random.default_rng(3450); n = int((dur + 1.5) * SR); tt = np.arange(n) / SR
+    L, R = np.zeros(n), np.zeros(n)
+    for k in range(18):                                                   # voices: noise through drifting formants
+        f1 = 550 + 300 * g.random(); f2 = 1100 + 700 * g.random()
+        src = g.normal(size=n) * (0.6 + 0.4 * np.sin(2 * np.pi * (0.7 + g.random()) * tt + g.random() * 6))
+        v = resonator(src, f1, 90, 1.0) + resonator(src, f2, 130, 0.6)
+        onset = 0.1 + 0.5 * g.random()
+        e = np.clip((tt - onset) / 0.4, 0, 1) * np.exp(-np.maximum(tt - onset - 0.5, 0) / (0.9 + 0.8 * g.random()))
+        p = g.uniform(-0.9, 0.9); L += v * e * (1 - p) / 2; R += v * e * (1 + p) / 2
+    for k in range(int(26 * dur)):                                        # applause
+        o = int(min(dur * g.random() ** 0.7, dur) * SR); m = min(int(0.03 * SR), n - o); q = np.arange(m) / SR
+        c = bp(g.normal(size=m), 900, 5000) * np.exp(-q / 0.006) * (0.3 + 0.7 * g.random())
+        p = g.uniform(-1, 1); L[o:o + m] += c * (1 - p); R[o:o + m] += c * (1 + p)
+    bus.add(t, stereo=np.stack([L, R]), gain=gain * 0.05)
+    HITS.append((round(t, 4), "crowd", ""))
+
+
+def firework(bus, launch, burst, gain=1.0, pan=0.0, size=1.0):
+    """a shell: the launch whistle climbing into its burst, the bang, and the crackle of the stars burning out"""
+    g = np.random.default_rng(int(burst * 1000))
+    n = int((burst - launch) * SR); tt = np.arange(n) / SR; u = tt / max(burst - launch, 1e-3)
+    f = 700 + 2400 * u ** 0.8 + 40 * np.sin(2 * np.pi * 23 * tt)
+    wh = np.sin(phase(f)) * (0.25 + 0.75 * u) * np.minimum((1 - u) / 0.04, 1) + hp(g.normal(size=n), 4000) * 0.25 * u
+    bus.add(launch, wh * gain * 0.06, pan=pan * 0.5)
+    n2 = int(2.0 * SR); tt2 = np.arange(n2) / SR
+    bang = np.sin(2 * np.pi * np.cumsum(35 + 70 * np.exp(-tt2 / 0.03)) / SR) * np.exp(-tt2 / 0.35) * size
+    bang += lp(g.normal(size=n2), 900) * np.exp(-tt2 / 0.12) * 0.9 + hp(g.normal(size=n2), 3000) * np.exp(-tt2 / 0.02) * 0.6
+    bus.add(burst, np.tanh(1.2 * bang) * gain * 0.42, pan=pan)
+    for k in range(int(110 * size)):                                     # crackle
+        tk = burst + 0.35 + 0.9 * g.random() ** 1.3; m = int(0.004 * SR); q = np.arange(m) / SR
+        c = bp(g.normal(size=m), 2500, 9000) * np.exp(-q / 0.0012)
+        bus.add(tk, c * gain * (0.10 + 0.12 * g.random()), pan=float(np.clip(pan + g.uniform(-0.6, 0.6), -1, 1)))
+    HITS.append((round(launch, 4), "launch", "")); HITS.append((round(burst, 4), "firework", ""))
+
+
+def wind(bus, t0, t1, gain=1.0):
+    """air rushing past: the camera's pull-back out of the square"""
+    g = np.random.default_rng(3660); n = int((t1 - t0) * SR); tt = np.arange(n) / SR; u = tt / (t1 - t0)
+    env = np.sin(np.pi * u) ** 1.5
+    fc = 250 + 2600 * env
+    L = lp_sweep(g.normal(size=n), fc) * env; R = lp_sweep(g.normal(size=n), fc * 1.1) * env
+    bus.add(t0, stereo=np.stack([L, R]), gain=gain * 0.22)
+
+
 # =====================================================================================================================
 # the score
 # =====================================================================================================================
@@ -348,8 +498,17 @@ ROOT = {"Dsus2": 38, "Dm9": 38, "Bbmaj7": 34, "Gm9": 31, "A7sus4": 33, "A7": 33,
         "F": 29, "C": 36, "D": 38}
 
 
+def sync():
+    """the picture's own event times (audio/sync.py -> plan/sync.json); regenerated if missing"""
+    p = os.path.join(PROJ, "plan", "sync.json")
+    if not os.path.exists(p):
+        import subprocess; subprocess.run([sys.executable, os.path.join(HERE, "sync.py")], check=True)
+    return json.load(open(p))
+
+
 def compose():
     dry, room, hall, side = Bus(), Bus(), Bus(), Bus()          # side: things the kick ducks
+    ev = sync()
     # ---- 0: the editor ------------------------------------------------------------------------------------------
     for k, tk in enumerate([0.10, 0.17, 0.24, 0.33, 0.40]): key_click(room, tk, gain=0.9, pan=-0.15 + 0.07 * k)
     key_click(room, 0.5, heavy=True, gain=1.2)
@@ -365,11 +524,20 @@ def compose():
         sub(dry, bar(b), 1.98 if b < 5 else 1.0, ROOT[name] + 12, gain=0.2)
     pad(hall, bar(5) + 0.9, 1.1, CH["A7"], gain=0.85, cutoff=1000, attack=0.2, release=1.2)
     sub(dry, bar(5) + 1.0, 0.95, 45, gain=0.2)
-    for k in range(40):                                                 # the rain: droplets in the chord, thinning
-        tr = 2.5 + 1.4 * (k / 40) ** 1.6 + RNG.random() * 0.03
-        droplet(hall, tr, RNG.choice([62, 64, 65, 69, 72, 74, 76, 77, 81]), gain=0.5 * (1 - k / 50), pan=RNG.uniform(-0.9, 0.9))
+    hits = np.array(ev["rain_hits"])                                    # the rain: one drop for each line that lands
+    pick = hits[np.linspace(0, len(hits) - 1, min(len(hits), 120)).astype(int)]
+    for k, tr in enumerate(pick):
+        plip(hall, tr, int(RNG.choice([62, 64, 65, 69, 72, 74, 76, 77, 81, 84])), gain=0.9 - 0.4 * k / len(pick), pan=RNG.uniform(-0.9, 0.9))
+    dens = np.histogram(hits, bins=np.arange(2.5, 4.6, 0.02))[0].astype(float)  # and the hiss of it all on the water
+    n = int(2.2 * SR); tt = np.arange(n) / SR
+    env = np.interp(2.5 + tt, np.arange(2.5, 4.58, 0.02) + 0.01, dens / max(dens.max(), 1)) ** 0.7
+    hall.add(2.5, stereo=np.stack([hp(RNG.normal(size=n), 3000), hp(RNG.normal(size=n), 3000)]) * env[None], gain=0.05)
+    HITS.append((ev["rain_peak"], "rain", "peak"))
     swoosh(hall, 3.6, 1.2, gain=0.6, lo=150, hi=1600, rise=True)        # the swell forms
-    swoosh(hall, 7.6, 1.0, gain=0.5, lo=150, hi=1400, rise=True)        # push into the eye
+    swoosh(room, ev["eye_in"] + 0.55, 0.9, gain=0.45, lo=150, hi=1400, rise=True)   # the push into the eye: a swell
+    pad(room, ev["eye_in"] + 0.35, 1.0, [86, 88, 93], gain=0.12, cutoff=5000, attack=0.5, release=0.8, voices=3, detune=6)
+    surge(hall, ev["lunge"], 1.3, gain=1.0, pan=0.2); scatter(hall, ev["lunge"] - 0.05, gain=1.0)   # the lunge
+    HITS.append((ev["lunge"], "lunge", ""))
     whale(hall, 4.5, lambda u: 50 + 7 * np.sin(np.pi * u) ** 1.5 - 2 * u, 2.4, gain=0.7, pan=-0.2)
     whale(hall, 5.7, lambda u: 57 + 5 * u - 3 * u ** 2, 0.8, gain=0.5, pan=0.3)
     whale(hall, 6.5, lambda u: 45 + 12 * u ** 0.6 - 4 * u ** 3, 2.0, gain=0.8, pan=0.25)
@@ -378,10 +546,12 @@ def compose():
     for k in range(70):                                                 # bubbles
         tb = 2.9 + RNG.random() * 7.4
         bubble(hall, tb, 280 + 700 * RNG.random(), gain=0.35 + 0.4 * RNG.random(), pan=RNG.uniform(-0.9, 0.9))
-    riser(hall, 10.5, 1.0, gain=0.9, m0=45, m1=69)                       # the breach
+    riser(hall, ev["splash"], 1.25, gain=0.9, m0=45, m1=69)              # the run to the surface
+    splash(hall, ev["splash"], gain=1.3, size=1.4)                       # the breach
+    for k in range(40):                                                  # the spray falling back
+        droplet(hall, ev["splash"] + 0.25 + 0.9 * RNG.random() ** 0.8, RNG.choice([74, 77, 81, 86, 89]), gain=0.35, pan=RNG.uniform(-1, 1))
     # ---- 10.5: the menagerie ---------------------------------------------------------------------------------------
-    cymbal(hall, 10.5, gain=0.7)
-    for k in range(30): droplet(hall, 10.5 + RNG.random() * 0.5, RNG.choice([74, 77, 81, 86, 89]), gain=0.4, pan=RNG.uniform(-1, 1))
+    cymbal(hall, 10.5, gain=0.45)
     men = [("Dm", 6, 0), ("Bb", 7, 0), ("Gm", 8, 0), ("A", 8, 1.0)]
     for name, b, off in men:
         d = 2.0 if off == 0 and b < 8 else 1.0
@@ -394,8 +564,10 @@ def compose():
             pluck(hall, tt_ + 0.375, m, gain=0.18, dur=0.5, pan=-0.6 * np.sin(s * 0.9))   # dotted-eighth echo
         pluck(room, bar(b) + off, ROOT[name] + 12, gain=0.9, dur=1.6, bright=0.6, body=0.6)
         pad(hall, bar(b) + off, d, CH[name], gain=0.4, cutoff=1300, attack=0.3, release=0.9)
-    for k, tm in enumerate([11.5, 12.5, 13.5, 14.5, 15.5]):              # a sound for every morph
-        swoosh(hall, tm, 0.32, gain=0.75, lo=500, hi=7000, pan=(-1) ** k * 0.4)
+    for th, leg in ev["hooves"]: hoof(room, th, gain=1.0, pan={"NH": -0.25, "FH": -0.1, "NF": 0.1, "FF": 0.25}[leg])
+    for k, mo in enumerate(ev["morphs"]):                                # a sound for every morph
+        tm = mo["t"]
+        swoosh(hall, tm, mo["flight"] + 0.02, gain=0.75, lo=500, hi=7000, pan=(-1) ** k * 0.4)
         mallet(hall, tm, [81, 77, 86, 79, 81][k], gain=0.9, pan=(-1) ** k * 0.3)
         HITS.append((tm, "morph", ["horse", "tiger", "hummingbird", "koi", "stag"][k]))
     for s in range(8): hat(room, 15.5 + s * 0.125, gain=0.25 + 0.08 * s, pan=0.3)
@@ -419,6 +591,11 @@ def compose():
             m = tones[[0, 2, 4, 2, 1, 3, 4, 3][s % 8] % len(tones)] + 12
             pluck(room, bar(b) + s * 0.125, m, gain=0.35, dur=0.35, bright=2.0, pan=0.4 * np.cos(s))
     cymbal(dry, bar(9), gain=0.8); HITS.append((bar(9), "drop", "B3"))
+    shatter_snd(hall, ev["drop"], gain=1.0)                              # the stag breaks
+    swoosh(hall, ev["wind"][1], ev["wind"][1] - ev["wind"][0], gain=0.45, lo=300, hi=5000)   # rivers wound onto the globe
+    boom(dry, ev["evert"], gain=1.0)                                     # inside out
+    swoosh(hall, ev["unroll"][1], 0.45, gain=0.35, lo=500, hi=6000, rise=False, pan=-0.3)
+    swoosh(hall, ev["roll"][1], 0.45, gain=0.35, lo=400, hi=6000, pan=0.3)
     kick(dry, bar(11) + 1.25, gain=0.6); kick(dry, bar(11) + 1.375, gain=0.5)
     riser(hall, 22.5, 1.0, gain=1.1, m0=50, m1=86)
     cymbal(hall, 22.5, gain=0.4, swell=1.0)
@@ -432,6 +609,10 @@ def compose():
     for b, off, d, m in melody:
         organ(hall, bar(b) + off, d - 0.04, [m], gain=0.9 + 0.08 * (b - 12), stops=[(1.0, 1.0), (2.0, 0.5), (4.0, 0.3)], chiff=0.8)
     timpani(hall, 22.5, 38, gain=1.0)
+    echo_whale(hall, ev["projected_whale"][0], lambda u: 50 + 7 * np.sin(np.pi * u) ** 1.4 - 3 * u, 1.05, gain=0.55)
+    HITS.append((ev["projected_whale"][0], "whale", "projected"))
+    rumble(hall, ev["stones_fall"][0], ev["stones_fall"][1], gain=1.1)
+    rebuild_snd(hall, ev["stones_rebuild"][0], ev["stones_rebuild"][1], gain=1.0)
     for b in range(14, 18):                                              # synth bass pulses in eighths from bar 14
         name = {14: "F", 15: "C", 16: "Gm", 17: "Bb"}[b]
         for e in range(16):
@@ -456,17 +637,27 @@ def compose():
         m = [74, 78, 81, 86][k % 4] + (0 if k < 8 else 12)
         pluck(hall, bar(18) + k * 0.125, m, gain=0.4, dur=0.6, bright=2.0, pan=0.6 * np.sin(k))
     HITS.append((bar(18), "finale", "D major"))
+    crowd(hall, ev["finale"] + 0.1, 2.0, gain=1.0)
+    for k, fw in enumerate(ev["fireworks"]):
+        firework(hall, fw["launch"], fw["burst"], gain=0.9, pan=[0.25, -0.45, 0.6, 0.0][k % 4], size=fw["radius"] / 40.0)
     # ---- 36.5: the return ------------------------------------------------------------------------------------------
-    for k in range(24):                                                  # glyphs lift off: a falling glissando of light
-        tg = 36.5 + 0.9 * k / 24
+    p0, p1 = ev["return_peel"]
+    for k in range(24):                                                  # lines peel off the stone: a falling glissando
+        tg = p0 + (p1 - p0) * k / 23
         pluck(hall, tg, [93, 90, 86, 81, 78, 74][k % 6] - 12 * (k // 12), gain=0.2 * (1 - k / 30), dur=0.8, bright=1.5, pan=np.sin(k * 0.7) * 0.7)
-    swoosh(hall, 37.6, 1.1, gain=0.35, lo=300, hi=5000, rise=True)
+    wind(hall, 36.6, 38.4, gain=1.0)                                     # the pull-back out of the square
     pad(hall, 36.3, 2.2, [50, 57, 62, 66, 69], gain=0.22, cutoff=1600, attack=0.4, release=1.5)
     choir(hall, 36.4, 1.6, [62, 66, 69], gain=0.16, vowel="o", attack=0.3, release=1.4)
-    land = np.sort(np.concatenate([37.9 + 0.55 * RNG.random(30) ** 0.7, 38.45 + 0.8 * RNG.random(90) ** 0.8]))
-    for k, tl in enumerate(land):                                       # the cascade of key clicks as glyphs land
-        key_click(room, tl, gain=0.18 + 0.25 * RNG.random(), pan=RNG.uniform(-0.7, 0.7))
-    for k, tl in enumerate([39.22, 39.255, 39.29, 39.325, 39.36]): key_click(room, tl, gain=0.4, pan=0.05 * k)
+    off = np.array(ev["return_offscreen"])                               # the codebase lands out of frame: a soft patter
+    for tl in off[np.linspace(0, len(off) - 1, min(len(off), 40)).astype(int)]:
+        key_click(room, tl, gain=0.08 + 0.06 * RNG.random(), pan=RNG.uniform(-1, 1))
+    for r in ev["return_rows"]:                                          # every row of the page lands with a key click
+        g_ = 0.15 + 0.15 * min(r["glyphs"] / 80.0, 1.0)
+        key_click(room, r["t"], gain=g_, pan=-0.5 + r["row"] / 91.0)
+    if ev["return_caret"]: key_click(room, ev["return_caret"] + 0.05, gain=0.25, pan=-0.45)   # run(), swallowed
+    hush = 1 - 0.45 * np.clip(np.interp(np.arange(N) / SR, [ev["eye_in"], ev["eye_in"] + 0.3, ev["eye_out"] - 0.35, ev["eye_out"]],
+                                         [0, 1, 1, 0]), 0, 1)
+    hall.x *= hush[None]                                                 # inside the eye the sea goes quiet
     return dry, room, hall, side
 
 
@@ -517,7 +708,7 @@ def master(dry, room, hall, side):
     sc = sidechain(side)
     mix = dry.x + sc + room.x * 0.85 + hall.x * 0.6
     mix = mix + 0.18 * convolve(room.x + sc * 0.3 + dry.x * 0.05, room_ir) + 0.34 * convolve(hall.x + sc * 0.15 + room.x * 0.15, hall_ir)
-    mix = hp(mix, 25, 2)
+    mix = hp(mix, 31, 4)                                                  # nothing below the pedal's D: a clean floor
     mix[:, -int(0.3 * SR):] *= np.linspace(1, 0, int(0.3 * SR))[None] ** 2   # the room settles before the loop
     for _ in range(4):                                                    # normalise, limit, measure, repeat
         mix = mix * db(-14.0 - lufs(mix)); mix = limiter(mix, -1.4)
