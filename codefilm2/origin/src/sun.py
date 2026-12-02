@@ -142,7 +142,7 @@ def dress(t, fr):
     flash = 40.0 * np.exp(-max(t - T_IGNITE, 0) / 0.07) * (t >= T_IGNITE) + 4 * np.exp(-max(t - T_IGNITE, 0) / 0.35) * (t >= T_IGNITE)
     if t > T_IGNITE:
         dG = rot_y(P["d"], 0.08 * (t - T_IGNITE))
-        mu = np.clip(Wd.facing(dG, CO.S2G(np.zeros(3)), fr.camera), 0, 1)
+        mu = np.clip(Wd.facing(dG, CO.S2G(np.zeros(3)), fr.camera, radius(t) * CO.SIG_S), 0, 1)
         g = Wd.cell_noise(P["d"] * 600.0, t, 70.0, 21)
         spot = spots(P["d"])
         hot = (0.62 + 0.38 * g) * (0.35 + 0.65 * mu ** 0.55) * (1 - 0.85 * spot)
@@ -152,7 +152,7 @@ def dress(t, fr):
         sun = col * (1.0 + 6.0 * hot ** 2.5)[:, None] * (mu > -0.05)[:, None]
         sun = sun * (1 - far) + np.outer(14.0 + 8.0 * hot, [1.0, 0.93, 0.80]) * far
         c = c * (1 - on_surf) + sun * on_surf
-        c = c + np.array([0.85, 0.9, 1.0]) * flash
+        c = c + np.array([0.85, 0.9, 1.0]) * flash * np.where(t > T_IGNITE + 0.3, mu > 0, 1.0)[:, None]
     Wd.set_light(fr, sp, c.astype(np.float32), win[:ns] * F.ss(win[:ns], 0.6, 1.0), absorb=0.0, weight=np.where(fall > 0.5, 1.0, 0.45))
     if t > T_IGNITE and fr.front is None: fr.front = np.zeros(len(fr.pos), bool)
     if t > T_IGNITE: fr.front[sp] = t < 17.5              # (once we leave it, the planet may hide it)

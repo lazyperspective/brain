@@ -46,11 +46,11 @@ def parts():
     rock = np.argmax(d @ rd.T, axis=1)
     tm = np.sort(T_FIRST - 0.9 + (T_MOLTEN - T_FIRST + 0.9) * g.random(NROCK) ** 0.8)
     tm = tm[g.permutation(NROCK)]
-    r0 = 900 + 1800 * g.random(NROCK); om = (0.25 + 0.35 * g.random(NROCK)) * np.where(g.random(NROCK) < 0.8, 1, -1)
+    r0 = 820 + 800 * g.random(NROCK); om = (0.25 + 0.35 * g.random(NROCK)) * np.where(g.random(NROCK) < 0.8, 1, -1)
     size = np.bincount(rock, minlength=NROCK)
     rho = 40.0 * np.sqrt(size / 60.0)                                         # each boulder's radius
     off = g.normal(size=(n, 3)); off /= np.linalg.norm(off, axis=1, keepdims=True)
-    off *= (u[:, 0] ** (1 / 3) * rho[rock])[:, None]
+    off *= ((0.92 + 0.08 * u[:, 0]) * rho[rock])[:, None]                    # a boulder is a shell of code
     # the disc around the protostar (S frame), as a ring with a little thickness, each glyph on its own orbit
     dr = 1100 + 3600 * u[:, 1] ** 0.8; dth = TAU * u[:, 2]; dy = g.normal(size=n) * (8 + 0.02 * dr)
     h = height(d); cell_seed = 43
@@ -81,13 +81,18 @@ def local(t):
     dkr = np.stack([c * dk[:, 0] - s * dk[:, 2], dk[:, 1], s * dk[:, 0] + c * dk[:, 2]], -1)
     Rw = world_radius(t)
     rr = Rw + (P["r0"][k] - Rw) * F.ss(tm - t, 0.0, 1.6) ** 1.3
-    spin = 0.8 * t + k
-    o = P["off"]; cs, sn = np.cos(spin), np.sin(spin)
-    o = np.stack([cs * o[:, 0] - sn * o[:, 2], o[:, 1], sn * o[:, 0] + cs * o[:, 2]], -1)
+    o = boulder_offsets(t)
     boulder = dkr * (rr + 20)[:, None] + o
     surf = P["d"] * Rw
     w = merged(t)
     return boulder * (1 - w)[:, None] + surf * w[:, None]
+
+
+def boulder_offsets(t):
+    """each glyph's place on its boulder's shell, the boulder tumbling"""
+    P = parts(); spin = 0.8 * t + P["rock"]
+    o = P["off"]; cs, sn = np.cos(spin), np.sin(spin)
+    return np.stack([cs * o[:, 0] - sn * o[:, 2], o[:, 1], sn * o[:, 0] + cs * o[:, 2]], -1)
 
 
 def disc_S(t):
@@ -109,7 +114,7 @@ def dress(t, fr):
         wS = CO.P2S(local(t)); wSp = CO.P2S(local(t - SHUT))
         pos = dS * (1 - wrock)[:, None] + wS * wrock[:, None]; ppos = dSp * (1 - wrock)[:, None] + wSp * wrock[:, None]
     m = merged(t)
-    sc_disc, sc_rock = 7.0, 7.0 * CO.SIG_P / 1.0
+    sc_disc, sc_rock = 7.0, 4.2 * CO.SIG_P / 1.0
     Rw = world_radius(t)
     sc_world = P["s"] * Rw * 1.45 * CO.SIG_P
     scale = sc_disc * (1 - wrock) + (sc_rock * (1 - m) + sc_world * m) * wrock
@@ -120,7 +125,9 @@ def dress(t, fr):
     cam = fr.camera
     lam = np.clip(P["d"] @ LIGHT, 0, 1)
     disc_col = np.array([0.55, 0.28, 0.12]) * 0.10
-    rock_col = np.array([0.42, 0.36, 0.32]) * (0.02 + 0.6 * lam ** 1.2)[:, None]
+    nb = boulder_offsets(t); nb /= np.linalg.norm(nb, axis=1, keepdims=True)
+    toward = np.asarray(cam.pos) - fr.pos[ids]; toward /= np.maximum(np.linalg.norm(toward, axis=1, keepdims=True), 1e-12)
+    rock_col = np.array([0.42, 0.36, 0.32]) * (0.6 * np.clip(nb @ LIGHT, 0, 1) ** 1.2)[:, None] * ((nb * toward).sum(1) > 0)[:, None]
     # molten: each patch white-hot as it lands, then the whole world glows and boils; then the crust
     since = np.maximum(t - P["tm"][P["rock"]], 0)
     T = np.clip(np.exp(-since / 0.9) + 0.55 * F.ss(t, T_FIRST + 0.8, T_MOLTEN) * (1 - F.ss(t, T_CRUST, T_CRUST + 1.4)), 0, 1)
@@ -152,7 +159,7 @@ def dress(t, fr):
     col = disc_col * (1 - wrock)[:, None] + (rock_col * (1 - m)[:, None] + world * m[:, None]) * wrock[:, None]
     # the far side of the world is hidden (it is a solid: the near side occludes it)
     if t > T_FIRST:
-        mu = Wd.facing(P["d"], CO.P2G(np.zeros(3)), cam)
+        mu = Wd.facing(P["d"], CO.P2G(np.zeros(3)), cam, Rw * CO.SIG_S * CO.SIG_P)
         hide = (m > 0.5) & (mu < -0.02)
         col[hide] = 0
     absorb = np.where(wrock > 0.5, 2.5, 0.9) * (1 - 0.0 * m)

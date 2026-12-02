@@ -32,9 +32,7 @@ SCENES = [("fjord",   fjord,   0.0,                    (0.0, 7.0)),
           ("above",   above,   34.6,                   (34.6, 39.3)),
           ("return",  fjord,   LAST,                   (38.7, DURATION))]
 BRIDGES = [(6.4, 7.0), (13.6, 14.2), (20.6, 21.2), (27.6, 28.2), (34.6, 35.2), (38.7, 39.3)]
-SYNC = dict(rain=6.0, gates=7.0, lantern=13.9, moon=14.0, caravan=15.2, star=18.4, streams=20.9, first_wave=22.6,
-            big_wave=25.0, through_wave=27.9, windows=29.0, rise=31.0, clouds=34.8, space=36.4, tip=37.6,
-            dive=38.6, home=LAST)
+from .score import SYNC                           # one sync map for picture and sound
 
 
 def active(t):
@@ -52,7 +50,8 @@ def active(t):
 def look(t):
     L = {}
     for name, mod, off, w in active(t):
-        for k, v in mod.LOOK.items(): L[k] = L.get(k, 0.0) + w * v
+        items = mod.look(t - off) if hasattr(mod, "look") else mod.LOOK
+        for k, v in items.items(): L[k] = L.get(k, 0.0) + w * v
     return L
 
 

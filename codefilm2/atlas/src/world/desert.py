@@ -29,8 +29,8 @@ CREST = 0.0                                          # the camera stands on the 
 SAND = S.lin("#cfc6b6")
 SILVER = S.lin("#e8eeff")
 INDIGO = S.lin("#3a3fa8") / S.lin("#3a3fa8").mean()
-SKY_TOP, SKY_BOT = S.lin("#02030f"), S.lin("#0a0d2c")
-LOOK = dict(exposure=1.8, halation=0.10, streaks=0.035)
+SKY_TOP, SKY_BOT = S.lin("#03061c"), S.lin("#0d1440")
+LOOK = dict(exposure=2.4, halation=0.10, streaks=0.035)
 DENS = (0.00012, 180.0, 0.000035, 1500.0)
 CARAVAN_Z = 350.0
 
@@ -81,7 +81,7 @@ def camera(u):
     walk = N.sss(u, 5.3, 7.6)
     f = _lerp_log(26000.0, 1050.0, zoom)
     yaw = 42.0 * turn - 8.0 * walk
-    pitch = np.degrees(MOON_EL) * (1 - zoom) + 1.0 * zoom + 32.0 * turn - 46.0 * walk
+    pitch = np.degrees(MOON_EL) * (1 - zoom) + 1.0 * zoom + 19.0 * turn - 33.0 * walk
     ry = np.radians(yaw)
     fwd = np.array([np.sin(ry), 0.0, np.cos(ry)])
     p = b + fwd * 34.0 * walk
@@ -191,7 +191,7 @@ def dune_glyphs(u, A, land=None):
     LP, LPhi = moon_light(u)
     E = light.irradiance(L["P"], L["nrm"], L["hor"], LP, LPhi, np.array([0, -1e6, 0.0]), np.zeros(3), np.array([0, 1.0, 0]))
     ny = L["nrm"][:, 1:2]
-    fill = 0.45 * INDIGO[None] * (0.35 + 0.65 * ny)                             # the sky's indigo in every shadow
+    fill = 0.7 * INDIGO[None] * (0.35 + 0.65 * ny)                             # the sky's indigo in every shadow
     rad = SAND[None] * 0.55 * (E + fill) / np.pi
     lum = rad.mean(1)
     wgt = 0.15 + 0.75 * N.ss(np.log10(np.maximum(lum, 1e-6)), -2.8, -0.6)
@@ -266,7 +266,7 @@ def meteor(u, A):
     if not (t0 < u < t0 + 0.9): return None
     k = np.arange(48)
     a = (u - t0) / 0.9
-    F = np.array([0.545, 0.53, 0.65]); Rt = np.array([0.766, 0.0, -0.643]); Up = np.cross(F, Rt) * -1
+    F = np.array([0.629, 0.342, 0.698]); Rt = np.array([0.766, 0.0, -0.643]); Up = np.cross(F, Rt) * -1
     d0 = F - 0.22 * Rt + 0.38 * Up; d1 = F + 0.30 * Rt - 0.02 * Up
     head = d0 * (1 - a) + d1 * a; head /= np.linalg.norm(head)
     trail = d1 - d0; trail /= np.linalg.norm(trail)
@@ -293,7 +293,7 @@ def hdr(u):
     img = C.background(SKY_TOP, SKY_BOT)
     buf = R.new_buffer()
     for i, g in enumerate(sky.glyphs(u + 20.0, A, cam)):
-        g.color = g.color * (1.6 if i == 0 else 4.5)                   # the desert's sky: the Milky Way at its brightest
+        g.color = g.color * (2.2 if i == 0 else 20.0)                  # the desert's sky: the Milky Way at its brightest
         R.draw(buf, R.project(g, cam, cam0, cam1, A), A)
     m = meteor(u, A)
     if m is not None: R.draw(buf, R.project(m, cam, cam0, cam1, A), A, max_sub=48)

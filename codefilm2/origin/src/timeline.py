@@ -31,7 +31,7 @@ def chapters():
 
 def bubble(p, t):
     """the knot's neighbourhood empties as we dive: stars that would hang in front of the lens drift out of the way"""
-    w = float(F.ss(t, 8.8, 10.4))
+    w = float(F.ss(t, 8.8, 10.4) * (1 - F.ss(t, 36.0, 36.7)))      # (on the way home the arm closes round us)
     if w <= 0: return p
     d = p - CO.K(); r = np.linalg.norm(d, axis=1)
     R = 95.0 * w; push = np.maximum(R - r, 0) * (1 + 0.5 * np.sin(r))

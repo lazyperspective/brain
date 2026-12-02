@@ -98,7 +98,7 @@ def dress(t, fr):
         pos = disc(t) * (1 - wg)[:, None] + CO.P2S(lp) * wg[:, None]
         ppos = disc(t - SHUT) * (1 - wg)[:, None] + CO.P2S(lpp) * wg[:, None]
     wm = np.broadcast_to(np.asarray(wm, float), (len(ids),)); wr = np.broadcast_to(np.asarray(wr, float), (len(ids),))
-    sc_imp = P["s"] * R_IMP * 1.3 * CO.SIG_P; sc_moon = P["s"] * R_MOON * 1.3 * CO.SIG_P; sc_deb = 5.0 * CO.SIG_P
+    sc_imp = P["s"] * R_IMP * 1.3 * CO.SIG_P; sc_moon = P["s"] * R_MOON * 1.3 * CO.SIG_P; sc_deb = 3.2 * CO.SIG_P
     scale = 7.0 * (1 - wg) + wg * np.where(t < T_IMPACT, sc_imp, sc_deb * (1 - wm) + sc_moon * wm)
     on = wm > 0.9
     uu = np.where(on[:, None], rot_y(P["east"], 0.1 * (t - T_MOON)), np.nan)
@@ -117,7 +117,7 @@ def dress(t, fr):
         mc = moon_centre(t); dm = rot_y(P["d"], 0.1 * (t - T_MOON))
         lam = np.clip(dm @ L, 0, 1); crater = Wd.cell_noise(P["d"] * 900, 0, 120, 52)
         moonc = np.array([0.62, 0.60, 0.58]) * ((0.85 + 0.15 * crater) * (0.01 + 2.0 * lam ** 1.1))[:, None]
-        mu = Wd.facing(dm, CO.P2G(mc), fr.camera); moonc[mu < -0.02] = 0
+        mu = Wd.facing(dm, CO.P2G(mc), fr.camera, R_MOON * CO.SIG_S * CO.SIG_P); moonc[mu < -0.02] = 0
         lit = np.where(t < T_IMPACT, hot[None].repeat(len(ids), 0).T, (deb * (1 - wm)[:, None] + moonc * wm[:, None]).T).T
         col = col * (1 - wg)[:, None] + lit * wg[:, None]
     Wd.set_light(fr, ids, col.astype(np.float32), win * F.ss(win, 0.5, 1.0), absorb=np.where(wm > 0.5, 2.5, 0.6).astype(np.float32),

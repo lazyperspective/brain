@@ -50,7 +50,7 @@ def atl():
 def camera(u):
     """glide up the path; at the start we are still looking up into the rain, at the end into the great lantern"""
     k = N.sss(u, 0.0, 1.9)
-    z = -1.2 + 4.75 * u
+    z = -1.2 + 4.75 * u + 1.25 * N.sss(u, 6.5, 7.7)
     y = 1.55 + 0.20 * N.sss(u, 6.0, 7.6)
     x = 0.10 * np.sin(u * 0.8) * (1 - N.sss(u, 6.0, 7.4))
     pitch = 68.0 * (1 - k) + 1.5 * k

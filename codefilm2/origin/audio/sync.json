@@ -1,0 +1,152 @@
+[
+ {
+  "t": 0.5,
+  "frame": 15,
+  "event": "key-click: the caret"
+ },
+ {
+  "t": 0.6,
+  "frame": 18,
+  "event": "THE BANG: sub-boom, crack"
+ },
+ {
+  "t": 0.95,
+  "frame": 28,
+  "event": "lines of code whip past (swishes, 0.95-1.6)"
+ },
+ {
+  "t": 4.6,
+  "frame": 138,
+  "event": "def ignite sweeps across"
+ },
+ {
+  "t": 5.4,
+  "frame": 162,
+  "event": "the galaxy: choir opens to D major"
+ },
+ {
+  "t": 7.8,
+  "frame": 234,
+  "event": "the dive: riser"
+ },
+ {
+  "t": 11.4,
+  "frame": 342,
+  "event": "protostar heartbeat (11.4-13.5)"
+ },
+ {
+  "t": 11.7,
+  "frame": 351,
+  "event": "the jets hiss"
+ },
+ {
+  "t": 13.55,
+  "frame": 406,
+  "event": "IGNITION: boom and the full chord"
+ },
+ {
+  "t": 15.6,
+  "frame": 468,
+  "event": "the flare cracks"
+ },
+ {
+  "t": 16.5,
+  "frame": 495,
+  "event": "solar wind"
+ },
+ {
+  "t": 18.7,
+  "frame": 561,
+  "event": "boulders strike (one thud each, 18.7-21.3)"
+ },
+ {
+  "t": 22.35,
+  "frame": 670,
+  "event": "THE GIANT IMPACT"
+ },
+ {
+  "t": 24.0,
+  "frame": 720,
+  "event": "rain"
+ },
+ {
+  "t": 25.0,
+  "frame": 750,
+  "event": "the flood"
+ },
+ {
+  "t": 27.0,
+  "frame": 810,
+  "event": "the blue marble: wide choir"
+ },
+ {
+  "t": 30.8,
+  "frame": 924,
+  "event": "sunrise: the bell"
+ },
+ {
+  "t": 31.0,
+  "frame": 930,
+  "event": "the cities type themselves (31-34.6)"
+ },
+ {
+  "t": 31.3,
+  "frame": 939,
+  "event": "lightning (thunder 0.25 s later)"
+ },
+ {
+  "t": 31.55,
+  "frame": 946,
+  "event": "lightning (thunder 0.25 s later)"
+ },
+ {
+  "t": 32.2,
+  "frame": 966,
+  "event": "lightning (thunder 0.25 s later)"
+ },
+ {
+  "t": 32.92,
+  "frame": 988,
+  "event": "lightning (thunder 0.25 s later)"
+ },
+ {
+  "t": 33.12,
+  "frame": 994,
+  "event": "lightning (thunder 0.25 s later)"
+ },
+ {
+  "t": 33.6,
+  "frame": 1008,
+  "event": "the launch: ignition"
+ },
+ {
+  "t": 34.05,
+  "frame": 1021,
+  "event": "lightning (thunder 0.25 s later)"
+ },
+ {
+  "t": 34.6,
+  "frame": 1038,
+  "event": "lightning (thunder 0.25 s later)"
+ },
+ {
+  "t": 35.95,
+  "frame": 1078,
+  "event": "the rocket passes the lens"
+ },
+ {
+  "t": 36.0,
+  "frame": 1080,
+  "event": "the return: riser"
+ },
+ {
+  "t": 38.2,
+  "frame": 1146,
+  "event": "the reversed bang: everything falls back into the caret"
+ },
+ {
+  "t": 39.27,
+  "frame": 1178,
+  "event": "key-click: the caret (the resolve; the loop)"
+ }
+]

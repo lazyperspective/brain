@@ -64,17 +64,17 @@ def dress(t, fr):
     pos, wc, tf, r = local_S(t); ppos, _, _, _ = local_S(t - SHUT)
     landed = r <= R + 2.5
     sc_sea = P["s"] * R * 1.5 * CO.SIG_P
-    scale = 9.0 * (1 - wc) + wc * np.where(landed, sc_sea, 4.0 * CO.SIG_P)
+    scale = 9.0 * (1 - wc) + wc * np.where(landed, sc_sea, 2.6 * CO.SIG_P)
     uu = np.where(landed[:, None], P["east"], np.nan); vv = np.where(landed[:, None], P["south"], np.nan)
     Wd.put(fr, ids, pos, "S", win, scale, uu if t > T_RAIN else None, vv if t > T_RAIN else None, prev_local=ppos)
     # ---- light
     cam = fr.camera
     belt = np.array([0.35, 0.55, 1.0]) * 0.08
     comet = np.array([0.55, 0.78, 1.0]) * (0.4 + 1.6 * (wc * (1 - wc)) * 4)[:, None].T[0][:, None]
-    vapour = np.array([0.75, 0.82, 0.95]) * 0.035
-    falling = np.array([0.70, 0.85, 1.0]) * 0.7
+    vapour = np.array([0.75, 0.82, 0.95]) * 0.015
+    falling = np.array([0.70, 0.85, 1.0]) * 0.45
     # the sea: deep blue, lit by the sun, with a specular glint; hidden where the land stands above the shore
-    n = P["d"]; mu = Wd.facing(n, CO.P2G(np.zeros(3)), cam)
+    n = P["d"]; mu = Wd.facing(n, CO.P2G(np.zeros(3)), cam, R * CO.SIG_S * CO.SIG_P)
     view = np.asarray(cam.pos) - CO.P2G(n * R); view /= np.linalg.norm(view, axis=1, keepdims=True)
     Hh = LIGHT[None] + view; Hh /= np.linalg.norm(Hh, axis=1, keepdims=True)
     spec = np.clip((n * Hh).sum(1), 0, 1) ** 220

@@ -1,22 +1,61 @@
-# SOURCE II: ATLAS — look test notes
+# SOURCE II: ATLAS — notes
 
-Five seconds, one take, 1080×1920 at 30 fps: the northern lights over a Norwegian fjord at night. Every visible
-pixel is a glyph of this folder's own Python (`src/**/*.py`, 21 files, ~84k non-space characters), read and
-classified by Python's tokenizer at runtime. Glyphs make the light, the mist, the reflections and the lens effects:
-there are no sprites, images or text overlays. The only non-glyph pixels are a near-black sky gradient.
+**The film.** Forty seconds, 1080×1920 at 30 fps (1200 frames), one continuous camera through six places on Earth at
+night, every pixel a glyph of this folder's own Python. Frame 1199 is identical to frame 0, so the film loops, and
+the score loops too.
 
 ```
-python render.py --stills 0.6 2.4 3.6 4.9     # full-res PNGs -> work/stills/
-python render.py --strip 0 5 0.25             # contact sheet -> work/strip.png
-python render.py --film                       # out/atlas_test.mp4 (150 frames piped to ffmpeg, score muxed)
-python -m src.score                           # the score alone -> work/score.wav
+python render.py --film                      # out/atlas_film.mp4 (1200 frames piped to ffmpeg, score muxed)
+python render.py --strip 0 40 0.5            # work/strip_05s.png
+python render.py --stills 5.6 9.5 ...        # full-resolution stills -> work/stills/
+python render.py --film --step 6             # quick preview -> work/preview.mp4;  --range 7 14 for a part
+python -m src.score                          # the score -> work/score.wav and the sync map work/sync.json
 ```
 
-Each element of the world is set in its own source file, so the aurora is made of `world/aurora.py`, the water of
-`water.py`, the mountains of `terrain.py`, the mist of `engine/light.py` (the code that lights it). A world element
-that needs more text than its file has reads on through the rest of the program.
+| t (s) | place | source file (its glyphs are its code) | passage into the next place, always through light |
+|---|---|---|---|
+| 0–7 | the fjord (the look test) | `world/fjord.py` and `terrain`, `aurora`, `water`, `cabin`, `sky`, `snow`, `mist` | looking straight up into the corona: its rays converge on a point, and rain falling toward the lens radiates from the same point |
+| 7–14 | Kyoto in the rain | `world/kyoto.py` | the camera glides into the great paper lantern at the top of the path until its light fills the frame |
+| 14–21 | the desert | `world/desert.py` | the long lens is inside the moon's light; at the end the wind blows streams of sand-code across the lens |
+| 21–28 | the ocean | `world/ocean.py` | the streams turn to blue spray; at the end a wave breaks over the lens |
+| 28–35 | the city | `world/city.py` | spray becomes neon rain; at the end we rise into the cloud deck, which is lit from below |
+| 35–40 | above it all | `world/above.py` | out of the cloud to 38 km, the Earth's curve, its cities and the aurora on the limb; the fall forward into the aurora, and inside its light the fjord, descending to frame 0 |
 
-## What the engine does now (new since SOURCE)
+`src/film.py` is the timeline: each bridge is about 0.6 s in which both places are rendered and blended while light
+fills the frame in both. `src/score.py` holds the sync map that film and score share (`SYNC`): rain 6.0, gates 7.0,
+lantern 13.9, moon 14.0, caravan 15.2, falling star 18.4, streams 20.9, waves 22.5/25.2/27.8, windows typing 29.0,
+rise 31.0, clouds 34.8, space 36.4, the fall 38.6, home 39.97.
+
+## New in the film (on top of the look test's engine below)
+
+- **`engine/forms.py`**: typesetting on solid forms (planes, cylinders, ellipsoids), point-light shading,
+  back-face fading, and nearest-wins compositing inside a layer. It builds the torii, the lanterns, the cabin-like
+  forms and the towers.
+- **`engine/land.py`**: the fjord's typeset-landscape method made general (any height function, any cameras,
+  cached per place). The dunes use it, with a second fine typesetting of the caravan's ridge for the long lens,
+  faded in only while the lens is long.
+- **`engine/compose.py`**: the shared darkroom.
+  - solid layers that occlude by their own ink;
+  - glow made from a layer's own glyphs;
+  - air: per-pixel in-scattering from any number of glyph lights;
+  - point lamps' airlight in closed form (lantern halos in the rain, sodium and neon in the city, the surf's
+    blue in the sea mist);
+  - the same air seen in mirrors.
+- **The water mirror is general.** Puddles on the stone path, wet sand and sea, and the rain-slicked avenue all reuse
+  it, with surface maps for reflectance, roughness and body.
+- **`world/rain.py`**: a world-anchored rain lattice that wraps round the camera, with drops lit by inverse square
+  and drawn soft near the lens. It is shared by the fjord's end, Kyoto and the city.
+- **Readable code in every place:**
+  - the fjord: rays of scrolling code;
+  - Kyoto: gilded vertical inscriptions on the pillars, which are the `#:` lines of `kyoto.py`
+    (`for gate in path: walk_through(gate)`), and the great lantern's paper;
+  - the desert: the moon's face under the long lens, and the falling star, a burning line of code;
+  - the ocean: the wave sheets and their foam;
+  - the city: every storey of every tower is a line of `city.py` typed window by window, and the neon signs read
+    `while city.awake(): write(light)`;
+  - above: the cloud deck at close range, and the aurora rays.
+
+## The engine (from the look test)
 
 **Scale and level of detail** (`engine/raster.py`, `engine/atlas.py`)
 - A compiled (numba) rasteriser replaces SOURCE's numpy one. Each glyph takes one of three paths:

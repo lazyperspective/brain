@@ -27,6 +27,11 @@ DENS = (0.00045, 26.0, 0.000022, 900.0)            # mist on the water, haze in 
 LOOK = dict(exposure=2.0)
 
 
+def look(t):
+    """the opening is brighter (the eye has not yet adjusted to the night), settling as the corona rises"""
+    return dict(exposure=2.0 + 0.9 * (1 - float(N.sss(abs(t) if t > 0 else 0.0, 1.0, 3.5))))
+
+
 @functools.lru_cache(maxsize=1)
 def atl():
     return atlas.get(material.corpus().charset)

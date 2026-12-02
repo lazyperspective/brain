@@ -1,127 +1,97 @@
-# SOURCE II: ORIGIN — look test
+# SOURCE II: ORIGIN
 
-`out/origin_test.mp4`: 5.0 s, 1080×1920, 30 fps (150 frames), H.264 CRF 18, yuv420p BT.709, with AAC 320k audio. The score is −14.0 LUFS integrated with a −1.3 dBTP true peak.
+`out/origin_film.mp4`: 40.0 s, 1080×1920, 30 fps (1200 frames), H.264 CRF 18 with AAC 320k audio. The score is −14 LUFS integrated with a true peak of −1.3 dBTP. It **loops**: frame 1199 is pixel-identical to frame 0 (`python film.py --loopcheck` reports a max difference of 0).
 
-**The universe compiles itself.** A caret blinks in the void. A key-click, then the caret detonates: a shell of code races past the lens, cools along a black-body ramp into a nebula with dark dust lanes and god rays, and collapses into a spiral galaxy of a quarter million glyphs. Every pixel is glyph light. There are no sprites, images or overlays. Haze, rays, flares, halation and bokeh are all computed from the glyphs' own emission.
+**The universe compiles itself.** One camera, no cuts. A caret detonates into a shell of code; the shell cools into nebula pillars and falls into a galaxy. The camera dives into one knot of the galaxy's arm, where a star is born and a world forms, is struck and gets its moon. Rain fills its seas, clouds and cities write themselves across it, and a rocket climbs toward the lens. Then the camera pulls back through everything until the universe falls into the blinking caret of frame 0.
 
-`work/stills/` holds the hero stills, and `work/strip.png` has a frame every 0.25 s.
+Every pixel is a glyph of the program's own source, read at runtime: 133,105 non-blank characters, read three times over to make 400,000 glyphs. Nothing else is drawn.
 
-## Material
-- `src/engine/material.py` reads every `.py` under `src/` at runtime: about 57,800 non-blank characters.
-- That listing is read again from the top as many times as needed to fill N = 250,000 glyphs (about 4.3 passes). Any run of consecutive ids is still readable code.
-- SOURCE's scene files were deleted, so the material is this test's own engine plus `src/origin.py`.
-- The caret is a real character: the `|` in `origin.py`'s docstring (`The caret:  |`). It becomes the galaxy's centre.
-- The foreground stars are six of the `*` operators in the code.
+## Each subject is made of the code that defines it
 
-## New engine: `src/engine/lux.py` (replaces SOURCE's `render.py`)
-1. **Scale and level of detail.** All 250k glyphs are evaluated every frame.
-   - A glyph that is big and sharp enough to read (em ≥ 3 px at its layer and circle of confusion < 0.6 em) is a *letter*, affine-sampled from the FreeType atlas.
-   - Every other glyph is a *splat*: a bilinear point carrying exactly the glyph's ink energy. The new `atlas.inkarea` table holds that energy in em², so the level of detail never changes brightness.
-   - A letter **budget** (14M samples per pass) demotes the smallest letters to splats when a frame fills with huge moving letters. Without it the bang frame took 108 s; with it, 13 s.
-2. **True per-glyph motion blur.** Each glyph carries `prev`, its position half a frame earlier under the previous camera (a 180° shutter).
-   - Letters are drawn as up to 6 copies along their screen streak, each affine-stretched along the motion so the copies join into a smear.
-   - Splats are laid down as a dotted line one layer pixel apart, up to 384 samples.
-   - In flight, glyphs also roll to lie along their streak.
-3. **Depth of field with anamorphic oval bokeh.** There are 8 circle-of-confusion layers (0–96 px). The far layers are drawn at half or quarter resolution and FFT-convolved with an upright oval disc that brightens toward its rim.
-4. **Dust (absorption).** Dust glyphs are rendered first as optical depth, together with its mean depth. Every emitter is classified as in front of or behind the local dust.
-   - Light behind the dust is multiplied by `exp(-tau)`, where tau combines each dust letter's crisp ink with a soft body of fine dust around it (`dust_body`).
-   - As a result, a dark lane has legible dark letters along its edges.
-5. **Glyph light.**
-   - Emitters are splatted into a 1/8-resolution irradiance field, blurred at three scales.
-   - Glyphs with `albedo` (gas, dust) add back what falls on them, so gas beside the hot heart glows and dust lanes pick up a warm rim.
-6. **Participating medium.**
-   - *In-scatter:* a multi-scale glow of the frame's light, weighted by a gas-density map, so the nebula is its own haze.
-   - *God rays:* shadowed along the whole ray: the dust optical depth is resampled into the same polar grid and its running sum attenuates each shaft. The scene names its light-source glyphs (the hot heart). They are splatted into a quarter-resolution light buffer that is shadowed by the dust.
-   - The rays are true radial scattering: the buffer is resampled into polar coordinates around the source, given a decaying cumulative sum along every ray (`lfilter`) and mapped back. Dust lanes therefore cast dark shafts.
-7. **Lens:**
-   - energy-conserving glare
-   - anamorphic streaks from hot glyphs (two-sided exponential horizontal blur at three lengths, tinted blue)
-   - red-orange **halation** around highlights
-   - lateral **chromatic aberration**, growing with radius² (red out, blue in)
-   - natural vignetting
-8. **Film:**
-   - an exposure "iris" that clamps on the flash
-   - an **ACES-fitted** tone curve plus a soft shoulder, so highlights roll off and never clip flat
-   - a split-tone grade (warm highlights, teal shadows) and a blue-black floor
-   - luminance-weighted **grain** with a little chroma, none in the black, fixed per frame and deterministic
+| subject | source file | glyphs | what you can read on it |
+|---|---|---|---|
+| bang lines, pillars, galaxy | `origin.py` and the engine (`lux.py`, `fields.py` …) | about 260k | thrown lines (`rN = R_SHELL * …`), `def ignite(t, r):`, the galaxy's maths (`def omega(r):`, `"""the rotation curve…`) |
+| the sun | `sun.py` | 28.9k | rows of the photosphere are its lines on latitudes; jets and prominence loops are its last lines, flowing along their arcs |
+| the planet | `planet.py` | 21.9k | the crust is the file typeset on the globe; boulders are shells of consecutive lines |
+| the moon | `moon.py` | 15.3k | impactor, debris ring and moon |
+| the sea and rain | `ocean.py` | 11.3k | lines falling as rain; the sea surface is the file |
+| the clouds and air | `sky.py` | 17.8k | swirling cloud bands, lightning, the limb glow; earlier, the solar wind |
+| the cities | `city.py` | 13.1k | typeset into the night continent and typed out glyph by glyph |
+| the rocket | `rocket.py` | 10.4k | its trail starts with `def launch(t):` and the lines that follow |
 
-## The shot (`src/origin.py`), round 2
-At phone size it is now visibly made of code.
+`cosmos.py` nests the frames of the world. Glyphs leave the galaxy for the star-forming knot and shrink with their frame:
+- the galaxy
+- the star system, 1/150 of it
+- the planet's neighbourhood, a further 1/12
 
-- **0–0.6 s:** a 50 px caret blinks in absolute black, then draws in and heats white on the key-click at 0.5 s. It is the `|` in `origin.py`'s docstring.
-- **0.6 s, the bang:** a point flash with an anamorphic bar. The blast lights only coherent jets (a fixed noise over each glyph's direction): gold and orange streak lines with dark gaps around a blue-white core.
-- **0.7–1.9 s, lines of code thrown past the lens.** Fourteen real lines of `origin.py` (`L = layout(); …`, `rN = R_SHELL * …`, `grain=0.030, …`, `vignette=0.30, …`) ride the shock front.
-  - Each line lies *broadside* to the lens, across its own flight. Text flying along a ray foreshortens into a smear, so this orientation is what makes it readable: the motion blur runs across the letters, not along the line.
-  - Each line's path is set relative to the retreating camera, easing in, so it is readable while it grows and only whips past huge at the end.
-  - Focus is pulled onto the lines for the whole passage.
-- **1.3–3.0 s, pillars.** Five towering, leaning columns, each with a bulbous crown.
-  - The bodies are dust glyphs, opaque, with dark letters at their edges.
-  - Their skins are gas lit gold on the flank and crown that face the hot heart.
-  - Their radii billow with evolving noise.
-  - Behind them, a glowing wall of gas (gold near the heart, rose and violet below) has soft edges and a cloudy light.
-  - The camera tracks 2,600 px sideways through them, so the layers slide past each other with real parallax.
-  - God rays from the heart stream down between the pillars. They are shadowed along their whole path by the dust (new: transmittance accumulated along each ray in polar space).
-- **3.0–3.95 s, the "that's code" beat.** The line `def ignite(t, r):` sweeps right to left across the frame, large and glowing, while focus racks onto it. It is the real definition of the star-formation function, and its glyphs are that line of this file. Meanwhile the cloud collapses behind it.
-- **3.4–5.0 s, the galaxy.** As before, plus:
-  - A tidal stream of stars condenses in front of the lens: seven lines of the galaxy's own maths (`def omega(r):`, `"""the rotation curve: flat at large radius…`, `def galaxy_pos(t):` …).
-  - The camera pushes in and racks focus from the galaxy (about 5,600 px) to the stream (about 750 px), with the aperture opening 2.4 → 7. The code ends large, crisp and legible in the foreground while the galaxy goes soft behind it.
-  - The stream runs from sharp (near left) into soft (far right).
-- **Foreground stars:** three asterisks at three depths (230, 1,150 and 2,700 px at the end). The nearest is very bright: a big anamorphic flare and oval bokeh crossing the upper right as the camera pushes.
-- **Camera:** one Catmull-Rom move through seven keys, a shudder at the blast, three focus pulls (lines, macro, stream) and the end push.
+`lens.py` is the one camera: keyed poses per frame, joined by *geometric* dives, so a fall of five orders of magnitude feels like one push. `world.py` holds the shared surface tools: typesetting a globe, exact facing, and surface-oriented letters.
 
-## Sound (`audio/score.py`, numpy only)
-A near-silent 55 Hz hum leads to a double mechanical key-click at 0.50 s and a reversed-air inhale. The bang at 0.6 s is:
-- a sub-boom falling from 95 to 27 Hz
-- a saturated body thump and a noise crack
-- a band-swept whoosh panning left to right
+## Engine (`src/engine/lux.py`), new since the look test
+- **Oriented glyphs:** a glyph can lie on a surface. The screen images of its baseline and down vectors give an exact per-glyph affine, with level of detail chosen from its larger singular value. The handedness is validated numerically: the text reads unmirrored on every globe.
+- **`front` emitters:** a body's own light is never hidden by its own dust. Planets are dust *and* light, so a planet occludes the stars and the sun behind it.
+- **`max_em`:** glyphs above a per-look screen size fade, so no giant letters smear the frame when a camera passes near matter.
+- **Half-resolution previews:** set `FILM_SCALE=0.5`. All design is in 1080×1920 coordinates; padding, depth of field and lens effects scale.
+- **God rays shadowed along the whole ray:** the dust's optical depth, resampled into the same polar grid, is accumulated along every ray.
+- **Unchanged from the look test:**
+  - level of detail (letters or energy-exact splats, with a letter budget)
+  - true per-glyph motion blur
+  - eight depth-of-field layers with oval anamorphic bokeh
+  - dust absorption with front/back classification
+  - glyph-to-glyph irradiance
+  - in-scatter haze and polar god rays
+  - glare, anamorphic streaks, halation and chromatic aberration
+  - an ACES tone curve with a soft shoulder
+  - grain
 
-Soft swishes follow as the code lines whip past (1.0–1.6 s), then a dark drone and rumble. A bright whoosh pans right to left with a glint as `def ignite` crosses (3.0–3.95 s). From 2.9 s a six-voice formant choir ("ah") on a D major add-9 swells, with a shimmer of high partials rising an octave. The master goes through a BS.1770 meter (in numpy) and a 4× oversampled true-peak limiter, and is checked with ffmpeg `ebur128`: −14.0 LUFS, −1.3 dBTP.
+## Score (`audio/score.py`, numpy only), synced to the picture
+The score reads the picture's own event times from the code (boulder strike times from `planet.py`, lightning from `sky.py`, the launch from `rocket.py`), so each hit lands on its frame. The full sync map is in `audio/sync.json`.
+
+| time (s) | sound |
+|---|---|
+| 0.50 | key-click |
+| 0.60 | the bang (sub-boom, crack, whoosh) |
+| 0.95–1.6 | swishes of the thrown lines |
+| 1.3 | a dark choir |
+| 4.6 | the `def ignite` whoosh |
+| 5.4 | the choir opens into D major |
+| 7.8 | a riser into the dive |
+| 11.4–13.5 | the protostar's heartbeat |
+| 13.55 | ignition: a reversed swell, a boom and the full chord |
+| 15.6 | the flare cracks |
+| 16.5 | solar wind |
+| 18.7–21.3 | one thud per boulder strike |
+| 22.35 | the giant impact |
+| 24.0 | rain |
+| 25.0 | the flood |
+| 27.0 | the blue-marble choir |
+| 30.8 | the sunrise bell |
+| 31–34.6 | typing |
+| each lightning flash | thunder |
+| 33.6 | launch ignition, then a roar passing the lens at 35.95 |
+| 36.0 | a riser on the return |
+| 38.2 | the reversed bang |
+| 39.27 | the caret's key-click (the resolve) |
+
+The hum at the end matches the start, so the loop is seamless.
 
 ## Cost
-The final render ran on 2 workers at nice 10 (the 4 cores were shared with two other tests). Round 2 took **972 s wall for 150 frames** and averaged **8.8 s CPU per frame**, single-threaded numpy per worker. Round 1 was 530 s and 6.6 s; the extra cost is the pillars, the big readable letters and the wall.
+RENDER_COST
 
-| part of the frame | CPU | notes |
-|---|---|---|
-| state | 0.5–2.8 s | evaluated twice per frame (t, and t − ½ frame for the shutter); noise/curl over 250k glyphs |
-| prep and LOD | 0.03 s | |
-| raster | 0.1–10 s | about 1.5 s for the galaxy; most at the bang, when about 25M splat samples and thousands of stretched letters stream past the lens |
-| post | 1.3–1.6 s | medium (in-scatter and polar god rays), lens, film |
-
-Typical frames:
-
-| frame | CPU |
-|---|---|
-| caret | 2.4 s |
-| bang and thrown lines | 11–19 s |
-| pillars | 12–17 s |
-| galaxy with stream | 7–12 s |
-
-Disk: the folder is 383 MB, of which the glyph atlas cache is 328 MB. No frame sequences are kept; frames are piped straight to ffmpeg.
-
-To reproduce, from this folder:
-
+## Reproduce
 ```bash
-nice python audio/score.py          # audio/score.wav
-nice python film.py --stills 2.4    # full-res stills -> work/stills/
-nice python film.py --strip         # work/strip.png
-nice python film.py --render        # out/origin_test.mp4 (with audio)
+nice python audio/score.py                       # audio/score.wav, audio/sync.json
+FILM_SCALE=0.5 nice python film.py --strip       # half-res contact sheet, every 0.5 s
+nice python film.py --stills 14.9 27.4           # full-res stills -> work/stills/
+nice python film.py --loopcheck                  # frame 0 vs the last frame
+nice python film.py --render                     # out/origin_film.mp4 (2 workers, nice)
 ```
 
-## What scales to a full film
-- **Scales as is:**
-  - The renderer is resolution- and count-agnostic, and frames are pure functions of t, so they render in any order on any number of processes.
-  - The level-of-detail system plus the letter budget keeps cost bounded by what is *legible on screen*, not by glyph count. A million glyphs is mostly splats, about +1 s per frame.
-  - Post (medium, lens and film) is about 1.4 s per frame, flat, independent of content.
-- **Should move to GPU (or numba) for a feature:**
-  - the letter rasteriser (gather plus `bincount`)
-  - the per-layer FFT bokeh
-  
-  Both are embarrassingly parallel. A CUDA or WebGPU port of the same passes would be about 100× faster and allow 4K.
-- **Would improve with time:**
-  - Depth-aware dust: one front/back split per glyph now; a few depth slices would be better.
-  - The froxel medium is currently screen-space: a real 3D low-resolution light volume would let rays come from multiple sources with parallax.
-  - Temporal accumulation for grain-free 4K masters.
-  - An audio-reactive coupling: the score's energy curve driving glyph heat, as SOURCE's `beats.json` did.
-- **Fragile points:**
-  - God-ray strength depends on the light buffer's cap (`RAYCAP`) and on where the dust lies. They need art direction shot by shot, as on a live-action set.
-  - The bang's first frames are the most expensive (8–13 s CPU) because thousands of large letters stream past the lens.
+## What would scale further
+- **The rasteriser and the bokeh are the hot spots.**
+  - Letters cost gather plus `bincount`; splats are cheap.
+  - A GPU port of the same passes would make 4K and a million glyphs routine.
+- **Frames are pure functions of t.** The film renders in any order on any number of machines.
+- **Chapters are independent modules** with a small contract (`active`, `dress`, `look`), so new sequences can be added without touching the rest.
+- **Limits of the current approach:**
+  - Additive light means solid bodies must be built as surfaces, not volumes, or their light piles up.
+  - The medium is screen-space. A real low-resolution 3D light volume would give god rays from many sources with parallax.

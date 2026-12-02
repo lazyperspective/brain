@@ -82,7 +82,7 @@ def dress(t, fr):
     if ww > 0:
         wp, wpp = wind(t), wind(t - SHUT); wk = (ww * P["inwind"])[:, None]
         pos = pos * (1 - wk) + wp * wk; ppos = ppos * (1 - wk) + wpp * wk
-    scale = (9.0 - 6.5 * ww * P["inwind"]) * (1 - wv) + wv * np.concatenate([np.full(nc, P["csc"] * R * 1.7), np.full(len(ids) - nc, P["asc"] * R * 1.2)]) * CO.SIG_P
+    scale = (9.0 - 6.5 * ww * P["inwind"]) * (1 - wv) + wv * np.concatenate([np.full(nc, P["csc"] * R * 1.7), np.full(len(ids) - nc, P["asc"] * R * 0.55)]) * CO.SIG_P
     ce = rot_y(P["ce"], rot); cs = rot_y(P["cs"], rot)
     uu = np.full((len(ids), 3), np.nan); vv = np.full((len(ids), 3), np.nan)
     if t > T_CLOUD: uu[:nc] = ce; vv[:nc] = cs
@@ -90,7 +90,7 @@ def dress(t, fr):
     # ---- light
     cam = fr.camera; centre = CO.P2G(np.zeros(3))
     c = cloud(cd, t) * wform
-    mu_c = Wd.facing(cd, centre, cam); lam = cd @ LIGHT
+    mu_c = Wd.facing(cd, centre, cam, (R + 18) * CO.SIG_S * CO.SIG_P); lam = cd @ LIGHT
     sunlit = F.ss(lam, -0.10, 0.35)
     dusk = np.exp(-((lam - 0.02) / 0.10) ** 2)
     ccol = (np.array([0.92, 0.94, 1.0]) * (0.004 + 3.6 * sunlit)[:, None] + np.array([1.0, 0.45, 0.15]) * (0.9 * dusk)[:, None]) * c[:, None]
@@ -102,12 +102,12 @@ def dress(t, fr):
         ccol += np.array([0.65, 0.75, 1.0]) * (14.0 * p * np.exp(-(ang / 0.07) ** 2) * (0.3 + c))[:, None]
     ccol[mu_c < -0.02] = 0
     # the air: a glow only where the line of sight grazes it
-    mu_a = Wd.facing(ad, centre, cam); la = ad @ LIGHT
+    mu_a = Wd.facing(ad, centre, cam, (R + 35) * CO.SIG_S * CO.SIG_P); la = ad @ LIGHT
     limb = np.exp(-(np.abs(mu_a) / 0.10) ** 2)
     day = F.ss(la, -0.30, 0.25)
     acol = F.ramp(la, [-0.35, -0.05, 0.1, 0.4], [np.array([0.0, 0.0, 0.0]), np.array([1.0, 0.25, 0.05]),
                   np.array([1.0, 0.70, 0.35]), np.array([0.25, 0.50, 1.0])])
-    acol = acol * (limb * (0.6 + 5.0 * day) * wform)[:, None]
+    acol = acol * (limb * (0.5 + 4.0 * day) * wform)[:, None]
     col = np.concatenate([ccol, acol])
     dim = np.array([0.6, 0.7, 0.9]) * 0.05
     col = col * wv[:, None] + dim * (1 - wv)[:, None] * 0.5

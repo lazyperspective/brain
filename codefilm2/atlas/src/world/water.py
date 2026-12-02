@@ -207,6 +207,7 @@ def ripples(t, cam, atl):
             ok &= np.abs(x - cxz[r]) < wall[r] - 15
             out_P.append(np.stack([x[ok], np.zeros(ok.sum()), zr[r][ok]], -1))
             out_em.append(em[r][ok]); out_a.append((alpha_r * wgt)[r][ok]); out_cid.append(cid[ok]); out_row.append(jr[r][ok])
+    if not out_P: return None
     P = np.concatenate(out_P); em = np.concatenate(out_em); a = np.concatenate(out_a); cid = np.concatenate(out_cid)
     hs = _heights(waves(), P[:, 0], P[:, 2], t, em * 1.5)
     P[:, 1] = hs[:, 0]
@@ -229,7 +230,9 @@ def draw_ripples(img, t, cam, cam0, cam1, atl, ref):
     """the rows of code, each glyph showing what its own tilted face reflects, and a sheen of the whole sky"""
     sheen = cv2.resize(ref, (8, 8), interpolation=cv2.INTER_AREA).reshape(-1, 3).mean(0).mean() * 2.0 * np.array([0.6, 0.85, 1.55])
     from ..engine import raster as R_
-    P, em, a, cid, u, v, nrm = ripples(t, cam, atl)
+    rp = ripples(t, cam, atl)
+    if rp is None: return img                                         # looking up: no water in the frame
+    P, em, a, cid, u, v, nrm = rp
     o = np.asarray(cam.pos)
     d = P - o; dist = np.linalg.norm(d, axis=1); d /= dist[:, None]
     dn = (d * nrm).sum(1)

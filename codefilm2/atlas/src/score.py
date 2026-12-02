@@ -1,156 +1,208 @@
-"""score.py -- five seconds of sound for the look test, synthesised in numpy and nothing else.
+"""score.py -- forty seconds of sound for SOURCE II: ATLAS, synthesised in numpy and nothing else.
 
-  cold wind      noise through slowly wandering resonant band-passes, in gusts, wide in the stereo field, with a thin
-                 whistle riding the strongest gust
-  water          soft laps against the hull of the shore: low-passed noise swells with slow attacks, and a few small
-                 drops of sound (decaying sine chirps) near the lens while we skim
-  the pad        a deep warm chord (D, A, D, F#, A, E), detuned sawtooths under a low-pass that opens as we rise
-  the chime      a high shimmer of bell partials climbing a D major pentatonic as the corona blooms, each struck
-                 note echoed an octave up
-  the ice        far off at 1.5 s, the fjord's ice creaks: a stick-slip groan sliding down in pitch, then the long
-                 dispersive 'pew' that frozen water sings when it cracks
-Everything goes through one convolution reverb (an impulse response of decaying stereo noise), then is set to
--14 LUFS integrated (ITU-R BS.1770: K-weighting, 400 ms blocks, gating) with true peak at or under -1 dBTP (measured
-four times oversampled, held there by a look-ahead limiter).
+The score follows the picture's sync map (film.SYNC): every cue below is placed on an event the picture also uses.
+
+  0 -  7  THE FJORD   cold wind in gusts with a whistle, water lapping, a deep warm pad in D, a distant creak of ice;
+                      a high chime climbs as the corona blooms; from 5.6 s the rain comes in
+  7 - 14  KYOTO       rain on stone and on paper, and a koto (plucked strings, Karplus-Strong) walking up the
+                      in-scale (D Eb G A Bb) gate by gate; at the lantern a swell of light
+ 14 - 21  THE DESERT  a drone on D and A, slowly beating; dry wind; the caravan's bells; the falling star a rising
+                      glass tone; the sand-wind gusting into the spray
+ 21 - 28  THE OCEAN   waves breaking on their frames, each with its shimmer (the living light), the hiss of the swash
+ 28 - 35  THE CITY    a pulse at 120 beats a minute under a sidechained pad, rain, and key clicks as the windows type
+ 35 - 40  ABOVE       a soaring swell on D major, strings of sine rising; the fall; and the fjord's wind again,
+                      resolving into the first second, so the film loops in sound as it does in picture
+Everything goes through one circular convolution reverb (its tail wraps round to the start, so the loop is seamless),
+and the mix is set to -14 LUFS integrated (BS.1770) with true peak held under -1 dBTP by a look-ahead limiter.
 """
-import os, wave
+import os, wave, json, math
 import numpy as np
 from scipy import signal
+from numba import njit
 
-SR, DUR = 48000, 5.0
+SR = 48000
+DUR = 40.0
 N = int(SR * DUR)
 T = np.arange(N) / SR
 RNG = np.random.default_rng(2026)
+SYNC = dict(rain=6.0, gates=7.0, lantern=13.9, moon=14.0, caravan=15.2, star=18.4, streams=20.9, first_wave=22.5,
+            big_wave=25.2, through_wave=27.9, windows=29.0, rise=31.0, clouds=34.8, space=36.4, tip=37.6, dive=38.6,
+            home=39.97)                                  # the picture's events (film.py uses this same map)
+WAVES = [22.5, 25.2, 27.8]                                     # when the ocean's waves break on the bar (ocean.wave_state)
 
 
 def hz(m): return 440.0 * 2 ** ((np.asarray(m, float) - 69) / 12)
 
 
-def env(t0, a, d, sustain=0.0, length=None):
-    """an attack-decay envelope starting at t0 (seconds)"""
-    x = T - t0; e = np.where(x < 0, 0, np.where(x < a, x / max(a, 1e-4), np.exp(-(x - a) / d) * (1 - sustain) + sustain))
-    if length is not None: e *= np.clip((t0 + length - T) / 0.2, 0, 1)
-    return e
+def window(a, b, fa=0.5, fb=0.5):
+    """1 between a and b with soft ramps; wraps round the loop"""
+    w = np.clip((T - a + fa) / fa, 0, 1) * np.clip((b + fb - T) / fb, 0, 1)
+    return w * w * (3 - 2 * w)
 
 
-def bandnoise(lo, hi, n=N, order=2, rng=RNG):
+def env(t0, a, d):
+    x = T - t0
+    return np.where(x < 0, 0, np.where(x < a, x / max(a, 1e-4), np.exp(-(x - a) / d)))
+
+
+def band(lo, hi, order=2, n=N):
     b, a = signal.butter(order, [lo / (SR / 2), hi / (SR / 2)], "band")
-    return signal.lfilter(b, a, rng.standard_normal(n))
+    return signal.lfilter(b, a, RNG.standard_normal(n))
 
 
-def wind():
-    out = np.zeros((2, N))
-    gust = 0.55 + 0.45 * np.interp(T, np.linspace(0, DUR, 9), RNG.random(9))
-    gust = signal.fftconvolve(gust, np.hanning(SR // 2) / (SR / 4), "same")
-    for ch in range(2):
-        x = np.zeros(N)
-        for k, (lo, hi) in enumerate(((180, 700), (500, 1600), (1200, 3600))):
-            # a band-pass whose centre wanders: filter in blocks with a moving centre
-            src = RNG.standard_normal(N); y = np.zeros(N); blk = 2400
-            for i in range(0, N, blk):
-                c = (lo + hi) / 2 * (1 + 0.35 * np.sin(2 * np.pi * (0.13 + 0.07 * k) * i / SR + ch + k))
-                bw = (hi - lo) * 0.5
-                b, a = signal.butter(2, [max(c - bw / 2, 40) / (SR / 2), min(c + bw / 2, 20000) / (SR / 2)], "band")
-                seg = src[max(i - 2000, 0):i + blk]
-                y[i:i + blk] = signal.lfilter(b, a, seg)[-len(y[i:i + blk]):]
-            x += y * (0.6, 0.35, 0.12)[k]
-        out[ch] = x * gust * (0.85 + 0.3 * ch)
-    whistle = bandnoise(1350, 1420, order=3) * env(1.8, 0.8, 1.2) * 0.9
-    out += np.stack([whistle * 0.6, whistle])
-    return out * 0.20
+def pan(x, p):
+    return np.stack([x * np.cos((p + 1) * np.pi / 4), x * np.sin((p + 1) * np.pi / 4)]) * np.sqrt(2)
 
 
-def water():
-    out = np.zeros((2, N))
-    for k in range(9):
-        t0 = 0.05 + k * 0.48 + 0.2 * RNG.random()
-        lap = bandnoise(120, 520, order=2) * env(t0, 0.18, 0.35) * (1.0 - 0.6 * min(t0 / 4.0, 1))
-        pan = 0.5 + 0.35 * (RNG.random() - 0.5)
-        out += np.stack([lap * (1 - pan), lap * pan]) * 1.6
-    for k in range(14):                                         # small drops while we skim the surface
-        t0 = 0.1 + 2.4 * RNG.random(); f0 = 700 + 900 * RNG.random()
-        x = T - t0; m = x >= 0
-        drop = np.zeros(N); drop[m] = np.sin(2 * np.pi * (f0 * x[m] + 900 * x[m] ** 2)) * np.exp(-x[m] / 0.035)
-        pan = RNG.random(); out += np.stack([drop * (1 - pan), drop * pan]) * 0.09
-    return out * 0.5
+def wind(level):
+    g = np.interp(T, np.linspace(0, DUR, 41), 0.55 + 0.45 * RNG.random(41))
+    g = signal.fftconvolve(g, np.hanning(SR // 2) / (SR / 4), "same")
+    out = np.stack([band(200, 900) * 0.6 + band(700, 2400) * 0.3, band(220, 950) * 0.6 + band(650, 2200) * 0.3])
+    return out * g * level
 
 
-def pad():
-    notes = [38, 45, 50, 54, 57, 64]                           # D2 A2 D3 F#3 A3 E4
+def pad(notes, level, cutoff=900.0):
     x = np.zeros((2, N))
     for i, m in enumerate(notes):
         for ch in range(2):
-            for det in (-0.08, 0.0, 0.07):
-                f = hz(m + det + 0.02 * ch)
-                ph = 2 * np.pi * RNG.random()
-                saw = 2 * ((f * T + ph / (2 * np.pi)) % 1.0) - 1
-                x[ch] += saw * (0.9 if i < 2 else 0.55) / 3
-    # the filter opens as we rise and the corona blooms
-    cutoff = 280 + 2200 * np.clip((T - 0.5) / 4.0, 0, 1) ** 1.6
-    y = np.zeros_like(x); blk = 1200
-    for ch in range(2):
-        zi = None
-        for i in range(0, N, blk):
-            b, a = signal.butter(2, cutoff[i] / (SR / 2))
-            if zi is None: zi = signal.lfilter_zi(b, a) * 0
-            y[ch, i:i + blk], zi = signal.lfilter(b, a, x[ch, i:i + blk], zi=zi)
-    swell = np.clip(T / 1.6, 0, 1) ** 1.5 * (0.75 + 0.25 * np.clip((T - 2.5) / 2.0, 0, 1))
-    return y * swell * 0.16
+            for det in (-0.07, 0.0, 0.06):
+                f = hz(m + det + 0.02 * ch); ph = RNG.random()
+                x[ch] += (2 * ((f * T + ph) % 1.0) - 1) / 3 * (0.9 if i < 2 else 0.55)
+    b, a = signal.butter(2, cutoff / (SR / 2))
+    return signal.lfilter(b, a, x) * level
 
 
-def chime():
-    scale = [86, 88, 90, 93, 95, 98, 100, 102, 105]             # D6 E6 F#6 A6 B6 D7 E7 F#7 A7
+def bell(t0, m, amp, dec=1.2, p=0.0):
+    x = T - t0; ok = x >= 0; s = np.zeros(N); f = hz(m)
+    for r, a, d in ((1.0, 1.0, dec), (2.76, 0.45, dec * 0.45), (5.4, 0.25, dec * 0.22), (8.93, 0.12, dec * 0.11)):
+        s[ok] += a * np.sin(2 * np.pi * f * r * x[ok]) * np.exp(-x[ok] / d)
+    s[ok] *= np.clip(x[ok] / 0.003, 0, 1)
+    return pan(s * amp, p)
+
+
+@njit(cache=True)
+def _ks(n, period, damp, seed):
+    """Karplus-Strong: a burst of noise circulating in a delay line, averaged a little each pass (a plucked string)"""
+    out = np.zeros(n); buf = np.zeros(period)
+    s = seed
+    for i in range(period):
+        s = (s * 1103515245 + 12345) % 2147483648
+        buf[i] = (s / 1073741824.0) - 1.0
+    j = 0
+    for i in range(n):
+        a = buf[j]; b = buf[(j + 1) % period]
+        out[i] = a
+        buf[j] = damp * 0.5 * (a + b)
+        j = (j + 1) % period
+    return out
+
+
+def koto(t0, m, amp, p=0.0):
+    n = int(SR * 2.5); period = int(round(SR / hz(m)))
+    s = _ks(n, period, 0.996, int(t0 * 1000) + int(m))
+    b, a = signal.butter(2, [hz(m) * 0.8 / (SR / 2), min(9000, hz(m) * 9) / (SR / 2)], "band"); s = signal.lfilter(b, a, s)
+    x = np.zeros(N); i = int(t0 * SR); k = min(n, N - i); x[i:i + k] = s[:k] * np.exp(-np.arange(k) / SR / 1.1)
+    return pan(x * amp, p)
+
+
+def rain(level):
+    hiss = np.stack([band(2500, 9000), band(2600, 9500)]) * 0.5
+    drops = np.zeros((2, N))
+    idx = RNG.integers(0, N, 2600)
+    for c in range(2):
+        d = np.zeros(N); d[idx[c::2]] = RNG.random(len(idx[c::2])) * 0.8
+        b, a = signal.butter(2, [1800 / (SR / 2), 6000 / (SR / 2)], "band")
+        drops[c] = signal.lfilter(b, a, d) * 6
+    return (hiss + drops) * level
+
+
+def whoosh(t0, length, amp, up=True):
+    w = np.clip((T - t0) / length, 0, 1); shape = np.sin(np.pi * w) ** 2 * (w < 1)
+    x = band(300, 6000) * shape
+    return np.stack([x, np.roll(x, 400)]) * amp
+
+
+def breaker(t0, amp):
+    x = (band(80, 700) * env(t0, 0.25, 0.9) + band(900, 5000) * env(t0 + 0.05, 0.1, 1.6) * 0.5)
+    sh = np.zeros(N)
+    for k in range(10):
+        sh += np.sin(2 * np.pi * hz(86 + [0, 2, 4, 7, 9, 12, 14, 16, 19, 21][k]) * T) * env(t0 + 0.1 + 0.07 * k, 0.02, 0.7) * 0.08
+    return pan(x * amp, -0.2) + pan(sh * amp, 0.3)
+
+
+def city_pulse():
+    out = np.zeros((2, N)); beat = 0.5
+    kick = np.zeros(N); duck = np.ones(N)
+    for k in range(int(28.0 / beat), int(35.0 / beat)):
+        t0 = k * beat; x = T - t0; ok = (x >= 0) & (x < 0.4)
+        kick[ok] += np.sin(2 * np.pi * (45 * x[ok] + 1.8 * (1 - np.exp(-x[ok] / 0.03)))) * np.exp(-x[ok] / 0.18)   # a falling thud
+        duck[ok] = np.minimum(duck[ok], 0.35 + 0.65 * np.clip(x[ok] / 0.25, 0, 1))
+    bass = np.sin(2 * np.pi * hz(38) * T) * 0.6 + np.sin(2 * np.pi * hz(50) * T) * 0.3
+    clicks = np.zeros(N)
+    for t0 in np.sort(28.6 + 5.8 * RNG.random(70)):
+        i = int(t0 * SR); clicks[i:i + 300] += band(2000, 7000, n=300) * np.exp(-np.arange(300) / 60.0) * 0.6
+    w = window(28.0, 35.0, 0.5, 0.6)
+    return (pan(kick * 0.9, 0) + pan(bass * duck * 0.25, 0) + np.stack([clicks, np.roll(clicks, 900)])) * w
+
+
+def render():
     out = np.zeros((2, N))
-    times = 2.15 + 2.6 * (np.linspace(0, 1, len(scale)) ** 1.35)
-    for k, (t0, m) in enumerate(zip(times, scale)):
-        for oct_, g, dly in ((0, 1.0, 0.0), (12, 0.35, 0.11)):
-            f = hz(m + oct_); x = T - t0 - dly; mm = x >= 0
-            s = np.zeros(N)
-            for ratio, amp, dec in ((1.0, 1.0, 1.4), (2.76, 0.45, 0.6), (5.40, 0.25, 0.3), (8.93, 0.12, 0.15)):
-                s[mm] += amp * np.sin(2 * np.pi * f * ratio * x[mm] + k) * np.exp(-x[mm] / dec)
-            s[mm] *= np.clip(x[mm] / 0.004, 0, 1)
-            pan = 0.2 + 0.6 * (k % 3) / 2
-            out += np.stack([s * (1 - pan), s * pan]) * g * (0.5 + 0.5 * k / len(scale))
-    shimmer = bandnoise(6000, 11000) * np.clip((T - 2.5) / 2.0, 0, 1) ** 2 * 0.25
-    out += np.stack([shimmer, np.roll(shimmer, 311)])
-    return out * 0.10
+    # the fjord, at the start and at the close of the loop
+    fj = window(0.0, 6.6, 0.01, 0.8) + window(38.8, 40.0, 0.6, 0.01)
+    out += wind(0.55) * (0.35 + 0.65 * fj) * (1 - 0.6 * window(28.0, 35.0))
+    out += pad([38, 45, 50, 54, 57, 64], 0.06, 700) * np.clip(fj + 0.25, 0, 1)
+    for k, m in enumerate([86, 88, 90, 93, 95, 98, 100, 102]):
+        out += bell(2.2 + 0.42 * k ** 1.15, m, 0.10 + 0.03 * k, 1.4, -0.4 + 0.1 * k)
+    out += pan(band(60, 220) * env(1.5, 0.05, 0.6) * 0.4, 0.4)                       # the ice
+    out += rain(0.17) * (window(5.8, 14.0, 0.8, 0.4) + 0.7 * window(28.0, 35.0, 0.3, 0.4))
+    # Kyoto: the koto walks up the gates
+    insen = [62, 63, 67, 69, 70, 74, 75, 79]
+    for k in range(14):
+        out += koto(7.2 + 0.47 * k, insen[(k * 3) % len(insen)] - (12 if k % 4 == 0 else 0), 0.55, -0.5 + (k % 5) * 0.25)
+    out += pad([50, 57, 62, 65], 0.035, 1200) * window(7.0, 13.8, 0.6, 0.4)
+    out += whoosh(13.3, 1.2, 0.20)
+    out += bell(SYNC["lantern"], 81, 0.18, 2.5, 0.0)
+    # the desert
+    drone = np.sin(2 * np.pi * hz(38) * T) + 0.6 * np.sin(2 * np.pi * hz(45) * T * 1.002) + 0.3 * np.sin(2 * np.pi * hz(50) * T * 0.998)
+    out += pan(drone * 0.12 * window(14.0, 21.0, 0.6, 0.5), 0.0)
+    out += wind(0.35) * window(14.0, 21.0, 0.6, 0.5)
+    for k in range(9):
+        out += bell(SYNC["caravan"] + 0.55 * k, 83 + (k % 3) * 2, 0.05, 0.5, 0.6)
+    g = np.clip((T - SYNC["star"]) / 0.8, 0, 1); ok = (T > SYNC["star"]) & (T < SYNC["star"] + 1.6)
+    star = np.zeros(N); star[ok] = np.sin(2 * np.pi * np.cumsum(hz(96 + 12 * g[ok])) / SR) * np.exp(-(T[ok] - SYNC["star"]) / 0.6)
+    out += pan(star * 0.12, 0.5)
+    out += whoosh(20.2, 1.4, 0.35)
+    # the ocean
+    for t0 in WAVES:
+        out += breaker(t0, 0.55)
+    out += np.stack([band(150, 1200), band(160, 1300)]) * 0.28 * window(21.0, 28.0, 0.5, 0.4)
+    out += whoosh(27.4, 1.0, 0.45)
+    # the city
+    out += city_pulse() * 0.4
+    out += pad([50, 57, 62, 66, 69], 0.05, 1800) * window(28.2, 35.0, 0.5, 0.5)
+    # above it all: the swell, the fall
+    sw = window(34.8, 39.4, 1.2, 0.8) * np.clip((T - 34.0) / 3.5, 0, 1)
+    out += pad([38, 50, 54, 57, 62, 66, 69, 74], 0.09, 2600) * sw
+    for k, m in enumerate([74, 78, 81, 86, 90, 93]):
+        out += bell(35.4 + 0.5 * k, m, 0.08, 2.2, -0.5 + 0.2 * k)
+    out += whoosh(SYNC["dive"] - 0.4, 1.4, 0.45)
+    return out
 
 
-def ice():
-    out = np.zeros((2, N))
-    # the creak: stick-slip pulses through a resonance sliding down in pitch
-    t0, L = 1.45, 0.75
-    x = T - t0; m = (x >= 0) & (x < L)
-    rate = 38 - 20 * np.clip(x / L, 0, 1)
-    phase = np.cumsum(np.where(m, rate, 0)) / SR
-    pulses = np.where(m & (np.diff(np.floor(phase), prepend=0) > 0), 1.0, 0.0) * (0.6 + 0.4 * RNG.random(N))
-    groan = np.zeros(N); f = 210 - 120 * np.clip(x / L, 0, 1)
-    blk = 600; zi = np.zeros(2)
-    for i in range(0, N, blk):
-        r = 0.995; w = 2 * np.pi * f[i] / SR
-        b, a = [1 - r], [1, -2 * r * np.cos(w), r * r]
-        groan[i:i + blk], zi = signal.lfilter(b, a, pulses[i:i + blk], zi=zi)
-    groan *= np.clip(x / 0.05, 0, 1) * np.clip((L - x) / 0.2, 0, 1) * m
-    # the song of the ice: a dispersive chirp falling from high to low
-    x2 = T - 2.05; m2 = x2 >= 0
-    pew = np.zeros(N)
-    pew[m2] = np.sin(2 * np.pi * (2400 * x2[m2] - 2600 * x2[m2] ** 2 / (1 + 4 * x2[m2]))) * np.exp(-x2[m2] / 0.3)
-    b, a = signal.butter(2, [150 / (SR / 2), 3000 / (SR / 2)], "band"); pew = signal.lfilter(b, a, pew)
-    out += np.stack([groan * 0.8, groan]) * 2.5 + np.stack([pew, pew * 0.7]) * 0.05
-    return out * 0.6
-
-
-def reverb(x, seconds=2.4, mix=0.32):
+def reverb(x, seconds=2.6, mix=0.3):
+    """circular: the tail of the end rings into the beginning, as the film loops"""
     n = int(SR * seconds); t = np.arange(n) / SR
     ir = RNG.standard_normal((2, n)) * np.exp(-t / (seconds / 6.9))[None]
-    b, a = signal.butter(1, 6000 / (SR / 2)); ir = signal.lfilter(b, a, ir)
+    b, a = signal.butter(1, 6500 / (SR / 2)); ir = signal.lfilter(b, a, ir)
     ir /= np.sqrt((ir ** 2).sum(1, keepdims=True))
-    wet = np.stack([signal.fftconvolve(x[c], ir[c])[:N] for c in range(2)])
+    wet = np.zeros_like(x)
+    for c in range(2):
+        pad_ir = np.zeros(N); pad_ir[:n] = ir[c]
+        wet[c] = np.real(np.fft.ifft(np.fft.fft(x[c]) * np.fft.fft(pad_ir)))
     return x * (1 - mix) + wet * mix * 2.0
 
 
 def k_weight(x):
-    """ITU-R BS.1770 K-weighting at 48 kHz (pre-filter shelf and RLB high-pass)"""
     b1, a1 = [1.53512485958697, -2.69169618940638, 1.19839281085285], [1.0, -1.69065929318241, 0.73248077421585]
     b2, a2 = [1.0, -2.0, 1.0], [1.0, -1.99004745483398, 0.99007225036621]
     return signal.lfilter(b2, a2, signal.lfilter(b1, a1, x, axis=-1), axis=-1)
@@ -161,45 +213,36 @@ def lufs(x):
     z = np.array([(y[:, i:i + blk] ** 2).mean(1).sum() for i in range(0, y.shape[1] - blk + 1, hop)])
     l = -0.691 + 10 * np.log10(np.maximum(z, 1e-12))
     g = z[l > -70]; lg = -0.691 + 10 * np.log10(g.mean())
-    g2 = z[(l > -70) & (l > lg - 10)]
-    return -0.691 + 10 * np.log10(g2.mean())
+    return -0.691 + 10 * np.log10(z[(l > -70) & (l > lg - 10)].mean())
 
 
 def true_peak(x):
     return 20 * np.log10(np.abs(signal.resample_poly(x, 4, 1, axis=-1)).max() + 1e-12)
 
 
-def limit(x, ceiling_db=-1.3):
-    """look-ahead peak limiter on the 4x oversampled signal's envelope"""
+def limit(x, ceiling_db=-2.0):
     c = 10 ** (ceiling_db / 20)
-    up = np.abs(signal.resample_poly(x, 4, 1, axis=-1)).max(0)
-    pk = up.reshape(-1, 4).max(1)[:x.shape[1]]
+    pk = np.abs(signal.resample_poly(x, 4, 1, axis=-1)).max(0).reshape(-1, 4).max(1)[:x.shape[1]]
     look = int(0.005 * SR)
-    pk = np.lib.stride_tricks.sliding_window_view(np.pad(pk, (0, look), mode="edge"), look + 1).max(1)   # look ahead
+    pk = np.lib.stride_tricks.sliding_window_view(np.pad(pk, (0, look), mode="wrap"), look + 1).max(1)   # look ahead
     gain = np.minimum(1.0, c / np.maximum(pk, 1e-9))
-    gain = np.minimum(gain, np.convolve(gain, np.ones(look) / look, "same"))
+    gain = np.minimum(gain, np.convolve(np.pad(gain, look, mode="wrap"), np.ones(look) / look, "same")[look:-look])
     return x * gain[None]
 
 
-def render():
-    mix = wind() + water() + pad() + chime() + ice()
-    mix = reverb(mix)
-    fade = np.clip(T / 0.06, 0, 1) * np.clip((DUR - T) / 0.25, 0, 1)
-    mix *= fade[None]
-    for _ in range(4):                                         # loudness to -14 LUFS, peaks held under -1 dBTP
-        mix *= 10 ** ((-14.0 - lufs(mix)) / 20)
-        if true_peak(mix) > -1.05: mix = limit(mix)
-    return mix
-
-
 def write(path):
-    x = render()
+    x = reverb(render())
+    for _ in range(4):
+        x *= 10 ** ((-14.0 - lufs(x)) / 20)
+        if true_peak(x) > -1.8: x = limit(x)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     pcm = (np.clip(x, -1, 1) * 8388607).astype(np.int32).T
     raw = np.zeros((pcm.shape[0], 2, 3), np.uint8)
     for k in range(3): raw[..., k] = (pcm >> (8 * k)) & 0xFF
     with wave.open(path, "wb") as w:
         w.setnchannels(2); w.setsampwidth(3); w.setframerate(SR); w.writeframes(raw.tobytes())
+    with open(os.path.join(os.path.dirname(path), "sync.json"), "w") as f:
+        json.dump(dict(fps=30, events=SYNC, waves=WAVES), f, indent=1)
     print("score: %s  %.2f LUFS  %.2f dBTP" % (path, lufs(x), true_peak(x)))
     return path
 

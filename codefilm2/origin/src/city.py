@@ -26,12 +26,24 @@ def active(t):
 
 
 @functools.lru_cache(maxsize=None)
+def night_continent():
+    """the centre of the largest land on the night side: the direction, within 40 degrees of midnight, whose 35-degree
+    cap holds the most land"""
+    from . import planet, ocean
+    g = np.random.default_rng(29); s = g.normal(size=(20000, 3)); s /= np.linalg.norm(s, axis=1, keepdims=True)
+    land = planet.height(s) > ocean.sea_level(40.0) + 0.04
+    c = g.normal(size=(600, 3)); c /= np.linalg.norm(c, axis=1, keepdims=True); c = c[c @ -LIGHT > np.cos(np.radians(40))]
+    score = ((c @ s[land].T) > np.cos(np.radians(35))).sum(1)
+    return c[np.argmax(score)]
+
+
+@functools.lru_cache(maxsize=None)
 def parts():
     """typeset the file over the night hemisphere (a gnomonic page centred on the point opposite the sun), keeping
     only the cells that fall on land"""
     from . import planet, ocean
     m = Wd.mat(); ids = CO.ids_of("city.py")
-    a = -LIGHT; e2 = np.array([0, 1.0, 0]) - a * a[1]; e2 /= np.linalg.norm(e2); e1 = np.cross(e2, a)
+    a = night_continent(); e2 = np.array([0, 1.0, 0]) - a * a[1]; e2 /= np.linalg.norm(e2); e1 = np.cross(e2, a)
     cw, lh = Wd.ADV * SC, Wd.LH * SC
     ys = np.arange(-0.95 * R, 0.95 * R, lh); xs = np.arange(-0.95 * R, 0.95 * R, cw)
     X, Y = np.meshgrid(xs, ys)                                               # rows of cells, top to bottom
@@ -41,7 +53,7 @@ def parts():
     cells = np.nonzero(land)[0][:len(ids)]
     used = ids[:len(cells)]; d = d[cells]
     east = e1 - d * (d @ e1)[:, None]; east /= np.linalg.norm(east, axis=1, keepdims=True)
-    south = np.cross(d, east); south *= np.where((south @ e2) >= 0, 1, -1)[:, None]
+    south = np.cross(d, east); south *= np.where((south @ e2) >= 0, 1, -1)[:, None]; east = np.cross(d, south)
     # typing: each run of consecutive land cells in a row is one stretch of text, typed left to right; the stretches
     # start in a wave that spreads from the first coast
     row = cells // len(xs); col = cells % len(xs)
@@ -49,9 +61,9 @@ def parts():
     run = np.cumsum(start) - 1; k_in = np.arange(len(cells)) - np.nonzero(start)[0][run]
     seed = d[np.argmin(d @ e1 + 0.4 * (d @ e2))]
     dist = np.arccos(np.clip(d @ seed, -1, 1)); dist /= dist.max()
-    t_on = T_WAKE + 3.2 * dist ** 0.8 + 0.009 * k_in
-    town = F.noise(d * 1000.0, 0, 120.0, 0, 81, 6) + 0.5 * F.noise(d * 1000.0, 0, 45.0, 0, 82, 5)
-    bright = 0.04 + 3.4 * F.ss(town, 0.15, 0.8) ** 2                        # cities, and dark country between
+    t_on = T_WAKE + 3.2 * dist ** 0.8 + 0.022 * k_in
+    town = F.noise(d * 1000.0, 0, 260.0, 0, 81, 6) + 0.45 * F.noise(d * 1000.0, 0, 90.0, 0, 82, 5)
+    bright = 2.2 * F.ss(town, 0.35, 0.95) ** 1.5                            # cities, and dark country between
     rest = ids[len(cells):]
     return dict(ids=used, pos=d * (R + 1.5), east=east, south=south, t_on=t_on, bright=bright, rest=rest,
                 syn=S.lin(m.syntax[used]))
@@ -72,10 +84,10 @@ def dress(t, fr):
     on = F.ss(t, P["t_on"], P["t_on"] + 0.05)
     d = P["pos"] / np.linalg.norm(P["pos"], axis=1, keepdims=True)
     night = 1 - F.ss(d @ LIGHT, -0.12, 0.02)
-    mu = Wd.facing(d, CO.P2G(np.zeros(3)), fr.camera)
+    mu = Wd.facing(d, CO.P2G(np.zeros(3)), fr.camera, R * CO.SIG_S * CO.SIG_P)
     flick = 0.9 + 0.1 * np.sin(37 * t + 50 * g)
-    col = (np.array([1.0, 0.60, 0.22]) * 0.8 + P["syn"] * 0.2) * (P["bright"] * on * night * flick)[:, None]
-    col += np.array([1.0, 0.95, 0.8]) * (6.0 * F.pulse(t, P["t_on"], 0.005, 0.06) * night)[:, None]   # the keystroke
+    col = (np.array([1.0, 0.52, 0.14]) * 0.85 + P["syn"] * 0.15) * (P["bright"] * on * night * flick)[:, None]
+    col += np.array([1.0, 0.80, 0.5]) * (1.4 * F.pulse(t, P["t_on"], 0.005, 0.05) * night * (P["bright"] > 0.05))[:, None]   # the keystroke
     col[mu < 0.0] = 0
     col = col * wl[:, None]
     Wd.set_light(fr, ids, col.astype(np.float32), win * F.ss(win, 0.5, 1.0), absorb=0.0, weight=0.75, front=True)

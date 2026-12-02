@@ -47,13 +47,14 @@ def sphere_layout(name, n_skip=0, n_take=None, aspect=1.0):
     east = np.stack([-np.sin(phi), np.zeros(n), np.cos(phi)], -1)
     south = np.cross(d, east); south /= np.linalg.norm(south, axis=1, keepdims=True)
     # y is down: make "south" (the glyph's down) point toward +y on the visible face, so text reads upright
-    south *= np.where(south[:, 1] >= 0, 1, -1)[:, None]; east = np.cross(south, d)
+    # (and baseline x down must point into the sphere for the text to read, not mirror: east = d x south)
+    south *= np.where(south[:, 1] >= 0, 1, -1)[:, None]; east = np.cross(d, south)
     return ids, d, east, south, s
 
 
-def facing(d, centre_G, cam):
-    """per surface glyph: the cosine between its outward normal and the direction to the camera"""
-    v = np.asarray(cam.pos, float)[None] - centre_G[None]; v /= np.linalg.norm(v, axis=1, keepdims=True)
+def facing(d, centre_G, cam, radius_G=0.0):
+    """per surface glyph: the cosine between its outward normal and the direction from it to the camera"""
+    v = np.asarray(cam.pos, float)[None] - (centre_G[None] + d * radius_G); v /= np.linalg.norm(v, axis=1, keepdims=True)
     return (d * v).sum(1)
 
 

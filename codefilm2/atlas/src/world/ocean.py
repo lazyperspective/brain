@@ -26,9 +26,9 @@ BIO2 = S.lin("#6af2ff")                              # its hottest, almost white
 SAND = S.lin("#b8b4a8")
 SKY_TOP, SKY_BOT = S.lin("#01030c"), S.lin("#04102a")
 FILL = S.lin("#4d6dff") / S.lin("#4d6dff").mean()
-LOOK = dict(exposure=1.7, halation=0.08, streaks=0.04)
+LOOK = dict(exposure=2.1, halation=0.08, streaks=0.04)
 DENS = (0.0015, 5.0, 0.00004, 400.0)
-SPEED, GAP, NWAVES = 3.6, 15.0, 7
+SPEED, GAP, NWAVES = 3.6, 9.5, 10
 EM = 0.085
 
 
@@ -44,7 +44,7 @@ def camera(u):
     y = 0.45 + 0.06 * np.sin(u * 1.3) + 0.9 * into
     pitch = -9.0 * (1 - N.sss(u, 0.0, 1.2)) - 2.5 + 6.0 * into
     yaw = -16.0 + 4.0 * N.sss(u, 1.0, 6.0) + 12.0 * into
-    return Camera(np.array([x, float(y), float(z)]), float(yaw), float(pitch), 0.0, 760.0)
+    return Camera(np.array([x, float(y), float(z)]), float(yaw), float(pitch), 0.0, 1250.0)
 
 
 def cams(u):
@@ -89,7 +89,7 @@ def wave_glyphs(u, cam, A):
         db = breaks_at(xs)
         brk = N.ss(db - d0, 0.0, 2.5)                                     # 0 before the bar, 1 once broken
         spent = N.ss(-d0, -2.5, 1.5)                                       # running up the sand
-        A_ = (0.40 + 1.75 * N.ss(d0, 34.0, 7.0)) * (1 - 0.75 * brk) * (1 - 0.85 * spent)
+        A_ = (0.45 + 2.3 * N.ss(d0, 34.0, 7.0)) * (1 - 0.72 * brk) * (1 - 0.85 * spent)
         # rows along the profile, from the back of the wave (q > 0) over the crest to its face (q < 0)
         qs = np.arange(-2.2, 6.0, S.LINE * EM)
         Q, X = np.meshgrid(qs, xs, indexing="ij"); Q, X = Q.ravel(), X.ravel()
@@ -108,9 +108,9 @@ def wave_glyphs(u, cam, A):
         turb = np.clip(0.5 + 1.4 * N.vnoise3(X / 0.9, Q / 0.5 + j * 7.0, np.full(len(X), u * 2.2), 1601 + j), 0, 1) ** 2
         face = N.ss(-Q, -0.3, 0.6) * N.ss(y, 0.02, 0.15)
         since = np.clip(np.tile(db, len(qs)) - d0, 0, None)                 # metres travelled since breaking
-        glow = Br * (2.6 * crest * np.exp(-since / 6.0) + 1.3 * turb * (face + 0.6 * crest) * np.exp(-since / 9.0))
+        glow = Br * (3.6 * crest * np.exp(-since / 8.0) + 2.0 * turb * (face + 0.6 * crest) * np.exp(-since / 18.0))
         glow = glow + Sp * turb * 0.35 * N.ss(Q, -2.0, 0.5) * (1 - N.ss(-d0, 2.0, 5.0))
-        glow = glow + 0.05 * turb * crest                                     # the dark sea's faint sparkle before it breaks
+        glow = glow + 0.22 * turb * crest * N.ss(d0, 40.0, 12.0)                # the sea's sparkle as each wave steepens
         glow = glow * N.ss(np.hypot(X - c[0], z - c[2]), 1.5, 4.0)          # the surf never quite reaches the lens
         keep = (glow > 0.004) | (y > 0.03)
         k = np.nonzero(keep)[0]

@@ -33,16 +33,17 @@ def atl():
 
 
 def altitude(u):
-    return float(300.0 * np.exp(np.log(38000.0 / 300.0) * N.sss(u, 0.2, 3.4)))
+    return float(245.0 * np.exp(np.log(38000.0 / 245.0) * N.sss(u, 0.0, 3.3)))
 
 
 def camera(u):
+    """up through the deck to forty kilometres, levelling off toward the northern horizon, then the fall forward
+    into the aurora: a rush of three hundred kilometres in a second and a half, the planet's lights streaking"""
     h = altitude(u)
-    dive = N.sss(u, 3.4, 4.7)
-    pitch = 38.0 * (1 - N.sss(u, 0.2, 2.2)) - 9.0 * N.sss(u, 0.2, 2.2) - 4.0 * dive
-    f = float(np.exp(np.log(820.0) * (1 - dive) + np.log(9000.0) * dive))           # falling into the aurora
-    z = 4000.0 * dive
-    return Camera(np.array([0.0, h, z]), -4.0 + 4.0 * dive, float(pitch), 0.0, f)
+    dive = N.ss(u, 3.3, 4.8) ** 2.2
+    pitch = 40.0 * (1 - N.sss(u, 0.2, 2.2)) - 6.0 * N.sss(u, 0.2, 2.2) + 14.0 * N.sss(u, 3.4, 4.7)
+    z = 300000.0 * dive
+    return Camera(np.array([0.0, h, z]), -3.0 + 3.0 * N.sss(u, 3.4, 4.7), float(pitch), 0.0, 820.0)
 
 
 def cams(u):
@@ -66,17 +67,18 @@ def surface_slots():
     for k, r in enumerate(rs):
         n = int(2 * np.pi * r / (0.016 * r))
         a = 2 * np.pi * (np.arange(n) + 0.5 * (k % 2)) / n
-        R_.append(np.full(n, r)); A_.append(a); E_.append(np.full(n, 0.016 * r / 0.6))
+        R_.append(np.full(n, r)); A_.append(a); E_.append(np.full(n, 0.020 * r))
     return np.concatenate(R_), np.concatenate(A_), np.concatenate(E_)
 
 
 def city_mask(x, z):
     """where people live: clusters, and the roads between them"""
-    big = N.ss(N.vfbm2(x / 90000.0, z / 90000.0, 4, 1801), 0.12, 0.35)
-    towns = N.ss(N.vfbm2(x / 9000.0, z / 9000.0, 3, 1802), 0.18, 0.40)
+    big = N.ss(N.vfbm2(x / 150000.0, z / 150000.0, 4, 1801), -0.10, 0.22)
+    towns = N.ss(N.vfbm2(x / 12000.0, z / 12000.0, 3, 1802), -0.05, 0.25)
     roads = N.ss(1 - np.abs(N.vnoise2(x / 30000.0, z / 30000.0, 1803)) * 18, 0.4, 1.0)
-    near = N.ss(np.hypot(x, z - 3000.0), 9000.0, 1500.0)                  # the city we just left, under the clouds
-    return np.clip(big * (0.4 + towns) + 0.3 * roads * big + near * (0.6 + 0.4 * towns), 0, 1.5)
+    near = N.ss(np.hypot(x, z - 3000.0), 7000.0, 1500.0)                  # the city we just left, under the clouds
+    m = big * towns + 0.5 * roads * big + near * (0.5 + 0.5 * towns)
+    return np.clip(N.ss(m, 0.06, 0.6), 0, 1)
 
 
 def earth_glyphs(u, A):
@@ -85,28 +87,40 @@ def earth_glyphs(u, A):
     x, z = r * np.sin(a), r * np.cos(a)
     cm = city_mask(x, z)
     spark = N.rand(len(r), 1804)
-    lit = (spark < 0.7 * cm)
-    col = np.where(lit[:, None], CITY[None] * (1.6 + 2.4 * spark[:, None]), S.lin("#05070c")[None] * 0.3)
+    lit = (spark < 0.55 * cm)
+    col = np.where(lit[:, None], CITY[None] * (8.0 + 14.0 * spark[:, None]), S.lin("#05070c")[None] * 0.3)
     col = np.where((spark > 0.985)[:, None] & lit[:, None], CITY2[None] * 3.0, col)
     ch, _ = material.stream("world/above.py", A)
+    em = np.where(lit, em * 0.35, em)                                    # a city is a point of light; land is dark ink
     return R.Glyphs(P, em, col.astype(np.float32), np.ones(len(P), np.float32), np.where(lit, 0.8, 0.3), ch[np.arange(len(P)) % len(ch)])
+
+
+@functools.lru_cache(maxsize=1)
+def cloud_slots():
+    rs, r = [], 6.0
+    while r < 2.5e5:
+        rs.append(r); r *= 1.05
+    R_, A_ = [], []
+    for k, r in enumerate(rs):
+        n = 126; a = 2 * np.pi * (np.arange(n) + 0.5 * (k % 2)) / n
+        R_.append(np.full(n, r)); A_.append(a)
+    R_ = np.concatenate(R_); return R_, np.concatenate(A_), np.maximum(0.05 * R_ * 1.25 / 0.6, 2.0)
 
 
 def cloud_glyphs(u, A):
     """the deck: four thin layers of broken cloud, a few hundred metres up, near us and out to the horizon"""
-    r, a, em = surface_slots()
+    r, a, em = cloud_slots()
     out_P, out_c, out_e, out_a = [], [], [], []
     for j, hgt in enumerate((262.0, 284.0, 306.0, 328.0)):
-        keep = r < 2.5e5
-        rr, aa, ee = r[keep], a[keep] + j * 0.013, em[keep] * 1.3
+        rr, aa, ee = r, a + j * 0.013, em
         P = on_sphere(rr, aa, hgt)
         x, z = rr * np.sin(aa), rr * np.cos(aa)
         d = N.vfbm2(x / 1800.0 + j * 0.3, z / 1800.0, 4, 1811)
         dens = N.ss(d, -0.05, 0.35) * (0.6 + 0.4 * N.ss(N.vfbm2(x / 15000.0, z / 15000.0, 2, 1812), -0.2, 0.3))
         cm = city_mask(x, z)
-        under = (0.25 + 1.6 * cm)[:, None] * (CITY * 0.8 + CITY2 * 0.2)[None] * (1 - j / 4)          # lit from beneath
-        top = S.lin("#9fb2ff")[None] * 0.12 * (j / 3)                                               # starlight on the tops
-        col = (under * 0.5 + top) * dens[:, None]
+        under = (0.15 + 1.0 * cm)[:, None] * (CITY * 0.7 + CITY2 * 0.3)[None] * (1 - j / 4)          # lit from beneath
+        top = S.lin("#9fb2ff")[None] * 0.08 * (j / 3)                                               # starlight on the tops
+        col = (under * 0.35 + top) * dens[:, None]
         k = dens > 0.03
         out_P.append(P[k]); out_c.append(col[k]); out_e.append(ee[k]); out_a.append(dens[k])
     P = np.concatenate(out_P)
@@ -118,6 +132,7 @@ def cloud_glyphs(u, A):
 def limb_glyphs(u, cam, A):
     """the air on the edge of the world: rows of glyphs standing on the horizon circle"""
     h = max(cam.pos[1], 50.0)
+    vis = float(N.ss(h, 4000.0, 16000.0))                               # the shell of air only shows from high up
     th = np.arccos(RE / (RE + h))
     rh = th * RE
     na = 2400
@@ -129,24 +144,24 @@ def limb_glyphs(u, cam, A):
     col = (AIR[None] * np.exp(-k * 3.5)[:, None] * 0.9 + AIR2[None] * (np.exp(-((k - 0.45) / 0.25) ** 2) * 0.25)[:, None])
     dist = np.linalg.norm(P - np.asarray(cam.pos), axis=1)
     ch, _ = material.stream("world/above.py", A)
-    return R.Glyphs(P, dist * 6.0 / cam.focal, (col * 0.8).astype(np.float32), np.ones(len(P), np.float32), np.full(len(P), 0.4),
+    return R.Glyphs(P, dist * 6.0 / cam.focal, (col * 0.8 * vis).astype(np.float32), np.ones(len(P), np.float32), np.full(len(P), 0.4),
                     ch[(np.arange(len(P)) * 7) % len(ch)])
 
 
 def aurora_glyphs(u, A):
     """curtains on the northern limb: rays of code on the curve of the planet"""
-    nr, ns = 1600, 70
+    nr, ns = 1700, 56
     s = (np.arange(nr) + 0.5) / nr
-    az = (s - 0.5) * np.radians(110.0)
-    r = 1.05e6 + 1.4e5 * np.sin(s * 9.0 + 0.3 * u) + 6e4 * N.vnoise2(s * 30.0 - 0.2 * u, np.full(nr, 0.5), 1821)
+    az = (s - 0.5) * np.radians(120.0)
+    r = 3.6e5 + 6e4 * np.sin(s * 9.0 + 0.3 * u) + 3e4 * N.vnoise2(s * 30.0 - 0.2 * u, np.full(nr, 0.5), 1821)
     base = on_sphere(r, az, 100e3)
     up = (base - CENTRE) / np.linalg.norm(base - CENTRE, axis=1, keepdims=True)
     k = np.arange(ns)
-    em = 3200.0
+    em = 2600.0
     a = np.broadcast_to(np.mod(k[None, :] * 0.6 * em + aurora.STREAM * u, ns * 0.6 * em), (nr, ns))
     P = base[:, None, :] + up[:, None, :] * a[:, :, None]
     bright = (0.4 + 0.9 * np.clip(N.vnoise2(s * 40.0 - u * 1.2, np.full(nr, 2.0), 1822), -0.3, 0.8)) ** 2
-    col = aurora.colour(a.ravel(), 0.4) * (np.repeat(bright, ns) * aurora.GAIN * 0.9)[:, None]
+    col = aurora.colour(a.ravel(), 0.4) * (np.repeat(bright, ns) * aurora.GAIN * 0.28)[:, None]
     tp, _ = material.tape("world/above.py", A)
     cid = tp[(np.repeat(np.arange(nr) * 97, ns) + np.tile(k, nr)) % len(tp)]
     keep = cid >= 0
@@ -176,13 +191,17 @@ def hdr(u):
     R.draw(buf, R.project(limb_glyphs(u, cam, A), cam, cam0, cam1, A), A)
     limb = buf[..., :3].copy()
     img = img + limb + 0.8 * cv2.GaussianBlur(limb, (0, 0), 4.0)
+    eg = earth_glyphs(u, A); lit = eg.color.mean(1) > 0.5
     buf[:] = 0
-    R.draw(buf, R.project(earth_glyphs(u, A), cam, cam0, cam1, A), A)
+    R.draw(buf, R.project(eg.take(~lit), cam, cam0, cam1, A), A)          # the dark land and sea
     img = C.solid(img, buf, 1.0, 3.0)
+    buf[:] = 0
+    R.draw(buf, R.project(eg.take(lit), cam, cam0, cam1, A), A)           # its cities, as light
     earth = buf[..., :3]
-    img = img + 0.6 * C.glow(earth, 1.0, 0.05)
+    img = img + earth + 0.8 * C.glow(earth, 1.0, 0.05)
     buf = R.new_buffer()
-    R.draw(buf, R.project(cloud_glyphs(u, A), cam, cam0, cam1, A, near=2.0), A)
+    cg = cloud_glyphs(u, A); cg.alpha = cg.alpha * float(1 - N.ss(cam.pos[1], 1500.0, 6000.0))
+    R.draw(buf, R.project(cg, cam, cam0, cam1, A, near=2.0), A)
     cl = buf[..., :3]
     img = img * (1 - np.clip(cv2.GaussianBlur(buf[..., 4], (0, 0), 3.0) * 0.6, 0, 0.85))[..., None] + 0.3 * cl + 0.9 * cv2.GaussianBlur(cl, (0, 0), 5.0)
     return img
