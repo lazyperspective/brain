@@ -8,7 +8,7 @@ GS.define({
   slug: 'coral-reef',
   name: 'Coral Reef',
   desc: 'A wind-up reef in lithographed tin: four plates, never quite aligned.',
-  family: 'Print and toy · tin-litho halftone',
+  family: 'Tin-litho halftone',
   moment: '16°45′S · 10:30 · DEPTH 4 m',
   theme: { paper: '#F4EFE4', ink: '#2A1E22' },
   stops: [
@@ -23,20 +23,20 @@ GS.define({
   model: {
     kind: 'conic', from: 158, cx: 50, cy: 55,
     label: 'CONIC · FROM 158° · OKLAB',
-    geometry: 'centre 50% 55% (300, 1320 px) · clockwise, wraps 0 = 100%',
+    geometry: 'centre 50% 55% (300, 1155 px) · clockwise · 0% = 100%',
   },
   texture: {
-    technique: 'CMYK AM halftone, 4 screen angles, plate mis-registration, tin sheen',
+    technique: 'Tin-toy lithograph: CMYK AM halftone, four screen angles, mis-registration, tin sheen',
     scale: 'cell 8 px · C15° M75° Y0° K45° · offsets ≤ 2.6 px',
-    strength: 'GCR 0.6 · ink grain 0.22 · sheen 0.10 · wear 0.6%',
-    blend: 'multiply (subtractive inks over tin enamel)',
+    strength: 'GCR 0.6 · grain 0.22 · sheen 0.10 · wear 0.6%',
+    blend: 'multiply (inks over tin enamel)',
     seed: 0x0c0a1215,
   },
   render(F, R, GS) {
     const { w, h, d } = F;
     const N = GS.noise(this.texture.seed);
     const rnd = GS.rng(this.texture.seed);
-    const T = GS.models.conic(300, 1320, 158);
+    const T = GS.models.conic(300, 1155, 158);
     // 1. contone art (sRGB 0..1): conic ramp + printed toy fish
     const art = new Float32Array(w * h * 3);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -56,7 +56,7 @@ GS.define({
       ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(-25, -5, 2.6, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     };
-    const spots = [[150, 330, 1.3, 1], [430, 620, 0.9, -1], [210, 960, 1.6, -1], [470, 1820, 1.2, 1], [120, 2080, 0.8, 1], [380, 2250, 1.0, -1]];
+    const spots = [[150, 289, 1.3, 1], [430, 542, 0.9, -1], [210, 840, 1.6, -1], [470, 1592, 1.2, 1], [120, 1820, 0.8, 1], [380, 1969, 1.0, -1]];
     for (const [fx, fy, s, dir] of spots) {
       const t = T(fx, fy);
       fish(fx, fy, s, dir, R.css((t + 0.5) % 1), R.css((t + 0.33) % 1));

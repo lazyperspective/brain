@@ -5,11 +5,12 @@
    broadband lightning cracks and a harmonic wind howl. */
 GS.define({
   index: 13,
-  slug: 'thunderstorm',
-  name: 'Thunderstorm',
+  slug: 'summer-thunderstorm',
+  crisp: true, // hard pixel grid: enlarge nearest-neighbour at 2x
+  name: 'Summer Thunderstorm',
   desc: 'Seven strikes heard as frequencies: crack white, then rumble violet.',
-  family: 'Experimental · spectrogram',
-  moment: '51°30′N · 16:05 · 4 MIN 48 S',
+  family: 'Spectrogram',
+  moment: '51°30′N · 16:05 · 4 MIN 12 S',
   theme: { paper: '#0D0C17', ink: '#E6E8F7' },
   stops: [
     { hex: '#1B1433', pos: 0 },
@@ -22,13 +23,13 @@ GS.define({
   model: {
     kind: 'linear', angle: 90,
     label: 'LINEAR · 90° · OKLAB · FREQUENCY AXIS',
-    geometry: 'x = log₂ frequency 20 Hz–20 kHz · y = time 0–288 s',
+    geometry: 'x = log₂ frequency 20 Hz–20 kHz · y = time 0–252 s',
   },
   texture: {
-    technique: 'Synthetic STFT: rain hiss + clicks, rolling rumble, 7 strikes, wind harmonics',
-    scale: 'bin 3 px (200 bins) × frame 2 px (1200 frames) · range 50 dB',
-    strength: 'lum = ((dB + 50) / 50)^1.25 · bin gutter 0.20 · bloom 0.18',
-    blend: 'multiply (energy → luminance) · screen (bloom)',
+    technique: 'Synthetic spectrogram: rain hiss and clicks, rolling rumble, seven strikes, wind harmonics',
+    scale: 'bin 3 × 2 px · 200 bins × 1050 frames · 50 dB range',
+    strength: 'lum = ((dB + 50) / 50)^1.25 · gutter 0.20',
+    blend: 'multiply (energy) · screen (bloom 0.18)',
     seed: 0x7d0e5713,
   },
   render(F, R, GS) {
@@ -37,8 +38,8 @@ GS.define({
     const N = GS.noise(this.texture.seed);
     const BW = 3, FH = 2, NB = w / BW, NF = h / FH;
     const strikes = [];
-    let tf = 70;
-    for (let k = 0; k < 7; k++) { strikes.push({ t: tf, a: 0.05 + rnd() * 0.12, D: 50 + rnd() * 110, ret: 1 + (rnd() * 3 | 0) }); tf += 90 + rnd() * 120; }
+    let tf = 61;
+    for (let k = 0; k < 7; k++) { strikes.push({ t: tf, a: 0.05 + rnd() * 0.12, D: 50 + rnd() * 110, ret: 1 + (rnd() * 3 | 0) }); tf += 79 + rnd() * 105; }
     const E = new Float32Array(NB * NF);
     for (let f = 0; f < NF; f++) {
       const f0 = 0.16 + 0.05 * Math.sin(f * 0.006) + 0.04 * N.fbm(f * 0.004, 3.3, 3); // wind fundamental

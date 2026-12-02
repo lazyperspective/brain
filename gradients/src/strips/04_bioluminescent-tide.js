@@ -22,14 +22,14 @@ GS.define({
   model: {
     kind: 'interference', angle: 180,
     label: 'INTERFERENCE · 180° AXIS · OKLAB',
-    geometry: 't = y/H + 0.045·Σ₃ sin(kᵢ·p + φᵢ) · λ 221/302/476 px',
+    geometry: 't = y/H + 0.045·Σ₃ sin(kᵢ·p + φᵢ) · λ 221 / 302 / 476 px',
     css: (st) => `linear-gradient(in oklab 180deg, ${st})`,
   },
   texture: {
-    technique: 'Perspective breaker crests + Worley F2−F1 caustic net, domain-warped',
-    scale: 'caustic cell 46 px · crests 6.2\u00B7ln z · sparks 1–3 px',
-    strength: 'crest ≤1.75 · caustic 0.9 · bloom 0.45/0.28 · ambient 0.28',
-    blend: 'multiply (ambient) + screen (crest, caustic, sparks)',
+    technique: 'Perspective breaker crests and a domain-warped Worley F2−F1 caustic net on wet sand',
+    scale: 'caustic cell 46 px · crests 6.2·ln z · sparks 1–3 px',
+    strength: 'crest ≤1.75 · caustic 0.9 · ambient 0.28',
+    blend: 'multiply (ambient) + screen (light)',
     seed: 0xb10e7a1d,
   },
   render(F, R, GS) {
@@ -39,7 +39,7 @@ GS.define({
     const waves = [
       { kx: 0.0045, ky: 0.028, ph: 0.3 }, { kx: -0.012, ky: 0.017, ph: 2.1 }, { kx: 0.008, ky: 0.0105, ph: 4.0 },
     ];
-    const HOR = 300;
+    const HOR = 262;
     const light = new Float32Array(w * h * 3);
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
@@ -53,15 +53,15 @@ GS.define({
         else {
           const dz = y - HOR + 18;
           const X = (x - 300) * 260 / dz;              // world lateral (perspective)
-          const shore = 1720 + 60 * N.fbm(x * 0.004, 2.2, 3);
+          const shore = 1505 + 60 * N.fbm(x * 0.004, 2.2, 3);
           const ph = 6.2 * Math.log(dz) + 0.25 * N.fbm(X * 0.01, dz * 0.002, 3);
           const k0 = Math.floor(ph), f = ph - k0;
-          const sharp = 0.0005 + 0.0025 * GS.smooth(0, 1400, dz);
+          const sharp = 0.0005 + 0.0025 * GS.smooth(0, 1225, dz);
           const crest = Math.exp(-((f - 0.15) ** 2) / sharp) * 1.3 + 0.35 * Math.exp(-((f - 0.2) ** 2) / (sharp * 0.5));
           const spray = f > 0.15 ? Math.exp(-(f - 0.15) / 0.09) * 0.35 : 0;
           const breaking = GS.smooth(-0.3, 0.2, N2.fbm(X * 0.004 + k0 * 3.1, k0 * 1.7, 3)) * (0.6 + 0.4 * N.n2(X * 0.03, k0));
           const foam = 0.5 + 0.5 * N.n2(X * 0.02, ph * 3);
-          glow = (crest + spray * foam) * breaking * (0.25 + 1.5 * GS.smooth(HOR, 1700, y));
+          glow = (crest + spray * foam) * breaking * (0.25 + 1.5 * GS.smooth(HOR, 1490, y));
           if (y > shore - 8) glow = 0;
           const swash = Math.exp(-Math.abs(y - shore) / 5) * (0.6 + 0.4 * N.n2(x * 0.05, 1));
           glow += swash * 1.4;

@@ -8,7 +8,7 @@ GS.define({
   slug: 'redwood-cathedral',
   name: 'Redwood Cathedral',
   desc: 'Sun pours through the fog in shafts; the trunks hold up the morning.',
-  family: 'Cinematic light · god rays',
+  family: 'Cinematic · god rays',
   moment: '41°12′N · 07:48 · FOG 92%',
   theme: { paper: '#F1EFE6', ink: '#1A2016' },
   stops: [
@@ -21,22 +21,22 @@ GS.define({
     { hex: '#10140D', pos: 100 },
   ],
   model: {
-    kind: 'radial', cx: 102, cy: -5, cssShape: 'circle 2600px',
+    kind: 'radial', cx: 102, cy: -5, cssShape: 'circle 2275px',
     label: 'RADIAL · CIRCLE · OKLAB',
-    geometry: 'centre 102% −5% (612, −120 px) · r 2600 px',
+    geometry: 'centre 102% −5% (612, −105 px) · r 2275 px',
   },
   texture: {
-    technique: 'God rays: angular canopy-gap noise × haze; 5 trunk planes; grain',
-    scale: 'shaft 1–5° · trunks 10–140 px · haze 700 px · grain 1.2 px',
-    strength: 'shafts 0.50 × 5 planes · fog 0.84→0.04 · grain 0.045',
-    blend: 'normal (planes) + screen (shafts, motes) → ACES filmic',
+    technique: 'God rays: angular canopy-gap noise through haze; five trunk planes; dust motes; grain',
+    scale: 'shafts 1–5° · trunks 8–150 px · haze 700 px · grain 1.2 px',
+    strength: 'shafts 0.5×5 · fog 0.84→0.04 · grain 0.045',
+    blend: 'normal + screen (shafts) → ACES filmic',
     seed: 0x7ed00d07,
   },
   render(F, R, GS) {
     const { w, h, d } = F;
     const N = GS.noise(this.texture.seed), N2 = GS.noise(this.texture.seed + 9);
     const rnd = GS.rng(this.texture.seed);
-    const SX = 612, SY = -120, RAD = 2600;
+    const SX = 612, SY = -105, RAD = 2275;
     const tAt = (x, y) => Math.hypot(x + 0.5 - SX, y + 0.5 - SY) / RAD;
     const shaftAt = (x, y) => {
       const a = Math.atan2(x + 0.5 - SX, y + 0.5 - SY); // radians from straight down
@@ -44,7 +44,7 @@ GS.define({
       const gap = Math.pow(GS.smooth(0.0, 0.45, g), 1.6);
       const fine = 0.85 + 0.15 * N2.n2(a * 70, 1.1);
       const dist = Math.hypot(x - SX, y - SY);
-      return gap * fine * Math.exp(-dist / 3200);
+      return gap * fine * Math.exp(-dist / 2800);
     };
     const haze = (x, y) => 0.55 + 0.45 * GS.smooth(-0.4, 0.5, N.fbm(x * 0.0014, y * 0.0011, 4));
     // background: sky + fog
@@ -70,9 +70,9 @@ GS.define({
         const tw = L.w0 + rnd() * (L.w1 - L.w0);
         const lean = (rnd() - 0.5) * 0.02;
         for (let y = 0; y < h; y++) {
-          const flare = 1 + 0.55 * Math.pow(GS.smooth(1700, 2400, y), 2);
+          const flare = 1 + 0.55 * Math.pow(GS.smooth(1488, 2100, y), 2);
           const half = (tw / 2) * flare * (0.96 + 0.08 * N.n2(y * 0.01, k + li * 10));
-          const xc = cx + lean * (y - 1200) + 3 * N.n2(y * 0.004, k * 3 + li);
+          const xc = cx + lean * (y - 1050) + 3 * N.n2(y * 0.004, k * 3 + li);
           const x0 = Math.max(0, Math.floor(xc - half - 1)), x1 = Math.min(w - 1, Math.ceil(xc + half + 1));
           for (let x = x0; x <= x1; x++) {
             const u = (x + 0.5 - xc) / half;            // -1..1 across trunk
@@ -97,7 +97,7 @@ GS.define({
     const { c: fc, ctx: f } = GS.canvas(w, h);
     f.strokeStyle = '#fff'; f.lineCap = 'round';
     for (let k = 0; k < 26; k++) {
-      const bx = rnd() * w, by = 2400 + 10, len = 120 + rnd() * 220, ang = -Math.PI / 2 + (rnd() - 0.5) * 1.6;
+      const bx = rnd() * w, by = h + 10, len = 120 + rnd() * 220, ang = -Math.PI / 2 + (rnd() - 0.5) * 1.6;
       const bend = (rnd() - 0.5) * 0.9;
       let px = bx, py = by, a = ang;
       for (let s = 0; s < 40; s++) {
@@ -122,7 +122,7 @@ GS.define({
     }
     // dust motes inside the shafts
     for (let n = 0; n < 1600; n++) {
-      const x = rnd() * w, y = rnd() * 2200, s = shaftAt(x, y);
+      const x = rnd() * w, y = rnd() * 1925, s = shaftAt(x, y);
       if (s < 0.08) continue;
       const b = s * (0.3 + Math.pow(rnd(), 3) * 1.6), i = ((y | 0) * w + (x | 0)) * 3;
       d[i] += b; d[i + 1] += b * 0.95; d[i + 2] += b * 0.8;

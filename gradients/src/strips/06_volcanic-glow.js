@@ -7,7 +7,7 @@ GS.define({
   slug: 'volcanic-glow',
   name: 'Volcanic Glow',
   desc: 'A crust of basalt cracks open; the night above is lit from below.',
-  family: 'Cinematic light · halation',
+  family: 'Cinematic · halation',
   moment: '19°24′N · 03:30 · 1150°C',
   theme: { paper: '#0C0706', ink: '#F6E4D6' },
   stops: [
@@ -21,14 +21,14 @@ GS.define({
   model: {
     kind: 'multi-light', angle: null,
     label: 'MULTI-LIGHT · 4 EMITTERS · OKLAB',
-    geometry: 't = 1 − exp(−Σ w·r²/(r²+d²)) · r 140–260 px',
+    geometry: 't = 1 − exp(−Σ w·r²/(r² + d²)) · r 140–260 px',
     css: (st) => `radial-gradient(in oklab circle 1400px at 40% 82%, ${st.split(', ').reverse().map((s) => { const [c, p] = s.split(' '); return `${c} ${100 - parseFloat(p)}%`; }).join(', ')})`,
   },
   texture: {
-    technique: 'Warped Worley crust (F2−F1 cracks), ash plume fbm, embers; halation',
-    scale: 'plate 58×48 px · crack 3 px · halation σ 14 px · grain 1 px',
-    strength: 'crack ×2.4 · crust 0.035 · halation 0.55 · grain 0.035',
-    blend: 'multiply (crust) + add (cracks, embers) → ACES filmic',
+    technique: 'Warped Worley basalt crust with incandescent cracks, ash plume, embers; halation',
+    scale: 'plate 58 × 48 px · crack 3 px · halation σ 14 px',
+    strength: 'crack ×2.4 · crust 0.035 · halation 0.55',
+    blend: 'multiply + add → ACES filmic · grain 0.035',
     seed: 0x1a7a0b5a,
   },
   render(F, R, GS) {
@@ -36,8 +36,8 @@ GS.define({
     const N = GS.noise(this.texture.seed), N2 = GS.noise(this.texture.seed ^ 0x77);
     const rnd = GS.rng(this.texture.seed);
     const E = [
-      { x: 190, y: 1900, r: 260, w: 1.25 }, { x: 440, y: 2180, r: 220, w: 1.1 },
-      { x: 330, y: 1560, r: 140, w: 0.7 }, { x: 70, y: 2330, r: 180, w: 0.8 },
+      { x: 190, y: 1662, r: 260, w: 1.25 }, { x: 440, y: 1908, r: 220, w: 1.1 },
+      { x: 330, y: 1365, r: 140, w: 0.7 }, { x: 70, y: 2039, r: 180, w: 0.8 },
     ];
     const tAt = (x, y) => {
       let s = 0;
@@ -46,7 +46,7 @@ GS.define({
     };
     const lin = new Float32Array(w * h * 3);
     for (let y = 0; y < h; y++) {
-      const flowTop = 1380;
+      const flowTop = 1208;
       for (let x = 0; x < w; x++) {
         const t = tAt(x + 0.5, y + 0.5), c = R.get(t), i = (y * w + x) * 3;
         const edge = flowTop + 120 * N.fbm(x * 0.006, 1.3, 4) + 40 * N.n2(x * 0.03, 8);
@@ -68,7 +68,7 @@ GS.define({
         } else {
           // ash plume billows, lit from below
           const p = N.fbm(x * 0.004 + 0.3 * N2.fbm(x * 0.003, y * 0.002, 3), y * 0.0028, 6);
-          const dens = GS.smooth(-0.25, 0.55, p) * (0.4 + 0.6 * GS.smooth(0, 1300, y));
+          const dens = GS.smooth(-0.25, 0.55, p) * (0.4 + 0.6 * GS.smooth(0, 1138, y));
           m = 0.08 + 1.6 * dens * Math.pow(t, 0.6);
           add = 0;
         }
@@ -78,7 +78,7 @@ GS.define({
     }
     // embers: short streaks rising with slight drift
     for (let n = 0; n < 700; n++) {
-      let x = rnd() * w, y = 300 + rnd() * 1300;
+      let x = rnd() * w, y = 262 + rnd() * 1138;
       const len = 6 + rnd() * 26, b = 0.4 + Math.pow(rnd(), 3) * 3.5, dx = (rnd() - 0.5) * 0.4;
       const c = R.get(0.86 + rnd() * 0.14);
       for (let s = 0; s < len; s++) {

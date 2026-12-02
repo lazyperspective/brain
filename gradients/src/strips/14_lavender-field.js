@@ -7,7 +7,7 @@ GS.define({
   slug: 'lavender-field',
   name: 'Lavender Field',
   desc: 'Rows of felted lavender run to a peach horizon; the air smells of July.',
-  family: 'Paper and craft · needle felt',
+  family: 'Needle felt',
   moment: '43°50′N · 19:40 · JULY',
   theme: { paper: '#F3EDF2', ink: '#2A2248' },
   stops: [
@@ -21,13 +21,13 @@ GS.define({
   model: {
     kind: 'linear', angle: 20,
     label: 'LINEAR · 20° · OKLAB',
-    geometry: 'axis through centre, bottom-left → top-right · length 2460 px',
+    geometry: 'axis through centre, bottom-left → top-right · length 2179 px',
   },
   texture: {
-    technique: 'Needle felt: 150k wool fibres, wool tufts, perspective rows, floret nubs, dimples',
-    scale: 'fibre 0.8 × 8–30 px · tuft 20 px · rows Δu 0.21 · dimple cell 9 px',
-    strength: 'fibre α 0.42, lum 0.5–0.7 / 1.25–1.6 · furrow 0.55 · dimple 0.10',
-    blend: 'normal (fibres) · multiply (furrows, dimples)',
+    technique: 'Needle felt: 150k wool fibres, tufts, perspective rows, floret nubs, needle dimples',
+    scale: 'fibre 0.8 × 8–30 px · tuft 20 px · dimple cell 9 px',
+    strength: 'fibre α 0.42 · furrow 0.55 · dimple 0.10',
+    blend: 'normal (fibres) · multiply (furrows)',
     seed: 0x1a7e0de4,
   },
   render(F, R, GS) {
@@ -35,7 +35,7 @@ GS.define({
     const N = GS.noise(this.texture.seed), N2 = GS.noise(this.texture.seed + 2);
     const rnd = GS.rng(this.texture.seed);
     const T = GS.models.linear(20, w, h);
-    const VX = 360, VY = 760; // vanishing point on the horizon
+    const VX = 360, VY = 665; // vanishing point on the horizon
     // modulated base layer: rows below the horizon, felted clouds above
     const base = new Float32Array(w * h * 3);
     const rowOf = (x, y) => (x - VX) / (y - VY + 1e-3);

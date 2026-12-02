@@ -6,9 +6,10 @@
 GS.define({
   index: 3,
   slug: 'desert-noon-shimmer',
+  crisp: true, // hard pixel grid: enlarge nearest-neighbour at 2x
   name: 'Desert Noon Shimmer',
   desc: 'Zenith sun over the erg; the horizon wobbles and pools into sky.',
-  family: 'Retro digital · isometric pixel art',
+  family: 'Isometric pixel art',
   moment: '23°24′N · 12:03 · +46°C',
   theme: { paper: '#F3ECE0', ink: '#2B1C14' },
   stops: [
@@ -23,21 +24,21 @@ GS.define({
   model: {
     kind: 'linear', angle: 180,
     label: 'LINEAR · 180° · OKLAB · SCREEN-SPACE',
-    geometry: 'axis top→bottom · sampled per 3 px pixel · 200×800 grid',
+    geometry: 'axis top → bottom · sampled per 3 px pixel · 200 × 700 grid',
   },
   texture: {
-    technique: 'Isometric 2:1 voxel dunes, terraced 1 px; ordered dither 8×8 Bayer',
-    scale: 'pixel 3 px · tile 4×2 px · dune λ 30 tiles · shimmer 2 px',
-    strength: '24 ramp levels · light step 0.08 · shadow ramp shift +0.30',
-    blend: 'quantise (ramp index) × face light · mirage replace',
+    technique: 'Isometric 2:1 voxel dunes, terraced in 1 px steps; 8×8 Bayer ordered dither',
+    scale: 'pixel 3 px · tile 4 × 2 px · dune λ 30 tiles · shimmer 2 px',
+    strength: '24 levels · light step 0.08 · shadow +0.30 t',
+    blend: 'quantise × face light · mirage replace',
     seed: 0x0de5e127,
   },
   render(F, R, GS) {
     const { w, h, d } = F;
-    const P = 3, LW = w / P, LH = h / P;   // 200 x 800 logical pixels
+    const P = 3, LW = w / P, LH = h / P;   // 200 x 700 logical pixels
     const N = GS.noise(this.texture.seed);
     const rnd = GS.rng(this.texture.seed);
-    const HOR = 300;
+    const HOR = 262;
     const BAYER = [0, 32, 8, 40, 2, 34, 10, 42, 48, 16, 56, 24, 50, 18, 58, 26, 12, 44, 4, 36, 14, 46, 6, 38,
       60, 28, 52, 20, 62, 30, 54, 22, 3, 35, 11, 43, 1, 33, 9, 41, 51, 19, 59, 27, 49, 17, 57, 25,
       15, 47, 7, 39, 13, 45, 5, 37, 63, 31, 55, 23, 61, 29, 53, 21].map((v) => (v + 0.5) / 64);

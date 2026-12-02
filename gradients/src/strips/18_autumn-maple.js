@@ -8,8 +8,8 @@ GS.define({
   slug: 'autumn-maple',
   name: 'Autumn Maple',
   desc: 'Squares turn slowly into leaves, the way October turns the hills.',
-  family: 'Experimental · tessellation morph',
-  moment: '35°01′N · 15:10 · KOYO',
+  family: 'Tessellation morph',
+  moment: '35°01′N · 15:10 · KŌYŌ',
   theme: { paper: '#F5ECDD', ink: '#2B1A16' },
   stops: [
     { hex: '#F6E3B4', pos: 0 },
@@ -22,13 +22,13 @@ GS.define({
   model: {
     kind: 'linear', angle: 225,
     label: 'LINEAR · 225° · OKLAB',
-    geometry: 'axis through centre, top-right → bottom-left · sampled per tile',
+    geometry: 'axis top-right → bottom-left · sampled per tile',
   },
   texture: {
-    technique: 'Escher metamorphosis: square tiling, edge curves grow 0 → 0.34 L',
-    scale: 'tile L 64 px · harmonics 1, 2, 3 · outline 1.4 px · inset 6 px',
-    strength: 'figure/ground ±0.07 t · outline 0.55 · fibre 0.05',
-    blend: 'normal (tiles) · multiply (outline, inset, washi)',
+    technique: 'Escher metamorphosis: square tiles whose edge curves grow from 0 to 0.34 L',
+    scale: 'tile L 64 px · harmonics 1–3 · outline 1.4 px · inset 6 px',
+    strength: 'figure/ground ±0.07 t · outline 0.55',
+    blend: 'normal · multiply (outline, inset, washi)',
     seed: 0x0a7e1018,
   },
   render(F, R, GS) {
@@ -36,7 +36,7 @@ GS.define({
     const N = GS.noise(this.texture.seed);
     const T = GS.models.linear(225, w, h);
     const L = 64, TAU = Math.PI * 2;
-    const amp = (y) => 0.34 * L * Math.pow(GS.smooth(120, 2200, y), 1.15);
+    const amp = (y) => 0.34 * L * Math.pow(GS.smooth(105, 1925, y), 1.15);
     // edge profiles (periodic in L, odd-symmetric -> tiles interlock by translation)
     const fx = (y) => Math.sin(TAU * y / L) + 0.45 * Math.sin(2 * TAU * y / L + 0.8) + 0.22 * Math.sin(3 * TAU * y / L);
     const fy = (x) => Math.sin(TAU * x / L + 0.5) - 0.4 * Math.sin(2 * TAU * x / L) + 0.25 * Math.sin(3 * TAU * x / L + 1.1);

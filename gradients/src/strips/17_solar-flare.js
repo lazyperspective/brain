@@ -8,7 +8,7 @@ GS.define({
   slug: 'solar-flare',
   name: 'Solar Flare',
   desc: 'A spiral of plasma, scanned through a slit while it erupts.',
-  family: 'Experimental · slit-scan',
+  family: 'Slit-scan',
   moment: 'AR 13664 · X8.7 · 171 Å',
   theme: { paper: '#140700', ink: '#FCEFD6' },
   stops: [
@@ -23,20 +23,20 @@ GS.define({
   model: {
     kind: 'spiral', angle: null,
     label: 'SPIRAL · LOG + RADIAL · OKLAB',
-    geometry: 't = 0.65·r/1900 + 0.35·tri(θ/2π + 2.2 ln r) · c (300, 520)',
-    css: (st) => `radial-gradient(in oklab circle 1900px at 50% 21.67%, ${st})`,
+    geometry: 't = 0.65·r/1662 + 0.35·tri(θ/2π + 2.2 ln r) · centre (300, 455)',
+    css: (st) => `radial-gradient(in oklab circle 1662px at 50% 21.67%, ${st})`,
   },
   texture: {
-    technique: 'Slit-scan: row = frame; 10-frame integration of rotating fbm plasma',
-    scale: 'frame 1 px row · spin 0.0009 rad/frame · drift ±60 px · plasma 160 px',
-    strength: 'plasma lum 0.55–1.45 · filament gain 0.6 · bloom 0.4',
-    blend: 'multiply (plasma) + screen (filaments, bloom)',
+    technique: 'Slit-scan time smear: each row is a later frame of rotating plasma, 10 frames per pixel',
+    scale: 'spin 0.0009 rad/frame · drift ±60 px · plasma 160 px',
+    strength: 'plasma 0.55–1.45 · filaments 0.6 · bloom 0.4',
+    blend: 'multiply (plasma) + screen (filaments)',
     seed: 0x5f1a7e17,
   },
   render(F, R, GS) {
     const { w, h, d } = F;
     const N = GS.noise(this.texture.seed), N2 = GS.noise(this.texture.seed + 4);
-    const CX = 300, CY = 520, RR = 1900;
+    const CX = 300, CY = 455, RR = 1662;
     const tri = (s) => Math.abs(2 * (s - Math.floor(s)) - 1);
     const tAt = (x, y) => {
       const dx = x - CX, dy = y - CY, r = Math.max(1, Math.hypot(dx, dy));

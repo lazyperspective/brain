@@ -1,15 +1,15 @@
 # Gradient Study
 
-Twenty textured gradient strips, each 600 × 3000 px (1:5). Every strip is drawn per pixel with JavaScript and Canvas in headless Chromium, and every one is deterministic from a fixed seed.
+Twenty textured gradient strips, each 600 × 3000 px (1:5), plus a 2× export at 1200 × 6000. Every strip is drawn per pixel with JavaScript and Canvas in headless Chromium, and every one is deterministic from a fixed seed.
 
 ![overview](out/overview.png)
 
 ## The system
 
-- **Format.** The gradient field is the top 600 × 2400 px (80 %). The spec block is the bottom 600 px.
-- **Grid.** 40 px margins, 12 columns of 36 px with 8 px gutters, and an 8 px baseline. The spec block uses a hanging indent: labels and the index sit in columns 1–2, content starts at column 3. Every rule, row and size is fixed in `src/system.js` (`GS.LAYOUT`, `GS.TS`), so the 20 strips line up exactly.
-- **Type.** Fonts are loaded from the system files with `FontFace`. Inter Display SemiBold 40 px (−0.028 em) sets the name and Inter Display Light the index. Labels are Inter SemiBold 8 px caps with +0.16 em tracking. JetBrains Mono sets all data (HEX, RGB, %, °, px), so the figures are tabular. Text is aligned to the edge of the glyph ink, not the glyph box. Width guards throw an error if any line would overrun the margin.
-- **Spec block.** It shows the index, name, a one-line mood and a location/time stamp, then the stop table: swatch, HEX, RGB, position, a tick on a position line, and a flat bar of the untextured base ramp. Below that are type, geometry, texture technique, scale, strength, blend and seed, and the series mark `GRADIENT STUDY — NN/20`. The paper or ink colour of the block and the text colour are chosen per strip; the layout is the same on all of them.
+- **Format.** The gradient field is the top 600 × 2100 px (70 %). The spec block is the bottom 900 px.
+- **Grid.** 40 px margins and 12 columns of 36 px with 8 px gutters. The baseline unit is 12 px: the original 8 px unit scaled ×1.5, like the type, and every baseline and rule in the block is a multiple of it. The spec block uses a hanging indent: labels and the index sit in columns 1–2, content starts at column 3. Every rule, row and size is fixed in `src/system.js` (`GS.LAYOUT`, `GS.TS`). Every value has a fixed number of line slots (TYPE 1, MODEL 2, TEXTURE 2, SCALE 2, STRENGTH 1, BLEND 1, SEED 1), so the 20 blocks line up exactly.
+- **Type.** Fonts are loaded from the system files with `FontFace`. The name is Inter Display SemiBold 56 px (−0.026 em) on two balanced lines, and the index is Inter Display Light 56 px. The mood line is Inter 20 px and the technique Inter Medium 16 px. Labels are Inter SemiBold 13 px caps with +0.06 em tracking. JetBrains Mono 16 px sets all data (HEX, RGB, %, °, px), so the figures are tabular. Text is aligned to the edge of the glyph ink, not the glyph box. Long values wrap at the ` · ` separators within their slots. Guards throw an error on any overflow or collision rather than shrinking the type; `node render.js --check` runs them without rendering.
+- **Spec block.** It shows the family and a location/time stamp, the index, the name and the mood line. Next comes the untextured base ramp, drawn as a bar with a tick at each stop, and then the stop table: swatch, HEX, RGB and position. Below that are type, model, texture technique, scale, strength, blend and seed, and the series mark `GRADIENT STUDY — NN/20`. The paper or ink colour of the block and the text colour are chosen per strip; the layout is the same on all of them.
 - **Honesty.** The printed stops are exactly the stops the base gradient is drawn with. They are interpolated in **OKLab** through a 4096-entry linear-light LUT (`GS.Ramp`). Textures only modulate that base (luminance masks, quantisation, ink separation, displacement), which is why the block says “BASE STOPS EXACT · TEXTURE MODULATES”. Angles follow CSS conventions (0° = to top, clockwise; the line length is |w sin a| + |h cos a|).
 - **No banding.** All work is done in float linear light. The result goes to 8-bit sRGB with a ±1 LSB triangular (TPDF) dither. The only stepped bands are the deliberate quantisations in 03 and 12.
 - **Toolkit (`src/system.js`).** Seeded mulberry32 RNG and integer hashes, gradient noise, fbm, ridged fbm, Worley F1/F2, separable Gaussian and exact sub-pixel blur, ACES filmic, OKLab conversion, CSS-exact linear/radial/conic models, the spec-block renderer and metadata/CSS export.
@@ -30,7 +30,7 @@ Twenty textured gradient strips, each 600 × 3000 px (1:5). Every strip is drawn
 | 10 | Rainforest Canopy | Banded: 8 depth planes, plane k = ramp(k/7) | Cut cardstock pop-up: fronds, monstera with fenestrations, palm leaves, soft drop shadows, cut-edge light, paper fibre |
 | 11 | Arctic Ice | Bilinear mesh, 2×3 nodes | Crisp low-poly: jittered triangulation of a ridged ice heightfield, flat Lambert facets, rare glints, 4-sample edge coverage |
 | 12 | Cherry-Blossom Morning | Linear 135°, quantised to 12 floss colours | Cross-stitch on aida: 10 px cells, two-ply twisted X strands, checker twist, weave lines, corner holes, stitched sprigs, grain, 0.45 px blur |
-| 13 | Thunderstorm | Linear 90° along a log-frequency axis | Synthetic spectrogram: rain hiss and clicks, rolling rumble, seven broadband strikes, wind harmonics, 3×2 px bins |
+| 13 | Summer Thunderstorm | Linear 90° along a log-frequency axis | Synthetic spectrogram: rain hiss and clicks, rolling rumble, seven broadband strikes, wind harmonics, 3×2 px bins |
 | 14 | Lavender Field | Linear 20° | Needle felt: 150k wool fibres, wool tufts, perspective rows to a vanishing point, floret nubs, felting-needle dimples |
 | 15 | Coral Reef | Conic from 158° | Tin-toy lithograph: CMYK separation with GCR, AM halftone at 15/75/0/45°, plate mis-registration, ink grain, tin sheen, wear chips, toy fish |
 | 16 | Moonlit Snow | Radial on the moon | Snow-globe bokeh: 7-blade aperture discs with bubble rims, onion rings and chromatic fringing, sharp flakes, moonlit drifts, globe vignette |
@@ -44,8 +44,9 @@ Twenty textured gradient strips, each 600 × 3000 px (1:5). Every strip is drawn
 ```
 src/system.js          shared design-system module (grid, type, noise, colour, models, spec block)
 src/strips/NN_slug.js  one file per strip: metadata, stops, model, texture spec, render()
-render.js              Playwright runner; writes PNGs from canvas.toDataURL at deviceScaleFactor 1
-out/NN_slug.png        the 20 strips, 600 × 3000
+render.js              Playwright runner; writes PNGs from canvas.toDataURL
+out/NN_slug.png        the 20 strips, 600 × 3000 (deviceScaleFactor-1 page)
+out/2x/NN_slug.png     2× exports, 1200 × 6000 (deviceScaleFactor-2 page)
 out/overview.png       all 20 side by side, scaled down, with a title
 out/palettes.json      name, stops (HEX, RGB, %), model/angle, geometry, texture spec, seed
 out/palettes.css       CSS approximations of each base gradient (custom properties + classes)
@@ -57,7 +58,10 @@ out/palettes.css       CSS approximations of each base gradient (custom properti
 nice -n 19 node render.js          # all strips + overview, JSON and CSS
 nice -n 19 node render.js 3 12     # selected strips (then reassemble)
 nice -n 19 node render.js --assemble
+nice -n 19 node render.js --check  # lay out every spec block, report overflow/collisions
 ```
+
+**About the 2× export.** The spec block is drawn natively at devicePixelRatio 2 as vector type, rules, swatches and a ramp bar at device resolution, so it is sharp at any zoom. The procedural field is computed once on its native 600 × 2100 grid, because every texture scale in the specs (halftone cell 8 px, aida cell 10 px, pixel 3 px, …) is defined on that grid. At 2× the field is enlarged: nearest-neighbour for the hard-pixel strips (03, 12, 13) and high-quality smoothing for the others.
 
 `render.js` requires `playwright`. If it is not installed locally, it falls back to the global install.
 

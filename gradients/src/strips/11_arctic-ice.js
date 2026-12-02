@@ -20,14 +20,14 @@ GS.define({
   ],
   model: {
     kind: 'mesh', angle: null,
-    label: 'BILINEAR MESH · 2×3 NODES · OKLAB',
-    geometry: 'nodes at x 0/100%, y 0/50/100% · bar shows y →, x ↓',
+    label: 'BILINEAR MESH · 2 × 3 NODES · OKLAB',
+    geometry: 'nodes x 0/100%, y 0/50/100% · ramp bar: y →, x ↓',
     css: () => 'linear-gradient(in oklab 180deg, color-mix(in oklab, #F2FBFF, #BFE9F7) 0%, color-mix(in oklab, #7CCBE6, #3FA4CF) 50%, color-mix(in oklab, #0B3C6B, #1E7FA6) 100%)', // centre column of the mesh
   },
   texture: {
-    technique: 'Low-poly: jittered triangulation of ridged-noise ice, flat Lambert shading',
-    scale: 'facet 34–68 px (grows downward) · jitter 38% · AA 4 samples',
-    strength: 'shade 0.72–1.18 · glint +0.30 on 1.5% of faces',
+    technique: 'Low-poly: jittered triangulation of a ridged ice heightfield, flat Lambert facets',
+    scale: 'facet 34–68 px · jitter 38% · edge AA 4 samples',
+    strength: 'shade 0.72–1.18 · glint +0.30 on 1.5%',
     blend: 'multiply (face light) · add (glints)',
     seed: 0x1ce0b10c,
   },

@@ -8,7 +8,7 @@ GS.define({
   slug: 'golden-hour-wheat',
   name: 'Golden Hour Wheat',
   desc: 'Late sun combs the wheat; every stalk is a dry stroke of gold.',
-  family: 'Paper and craft · gouache',
+  family: 'Paper · gouache',
   moment: '48°51′N · 20:17 · WIND SW 3',
   theme: { paper: '#F4EADB', ink: '#2E2014' },
   stops: [
@@ -22,13 +22,13 @@ GS.define({
   model: {
     kind: 'linear', angle: 160,
     label: 'LINEAR · 160° · OKLAB',
-    geometry: 'axis through centre · length 2460 px (CSS convention)',
+    geometry: 'axis through centre · length 2179 px (CSS convention)',
   },
   texture: {
-    technique: 'Gouache: 17k dry-brush strokes on a flow field; cold-press paper grain',
-    scale: 'stroke 4–18 × 14–120 px · bristles 0.7 px · paper tooth 3 px',
-    strength: 'stroke alpha 0.55–0.9 · ramp jitter ±0.12 t · grain 0.10',
-    blend: 'normal (opaque pigment) · multiply (paper grain, granulation)',
+    technique: 'Chalky gouache: 17k dry-brush strokes on a flow field, impasto sun, cold-press paper',
+    scale: 'stroke 4–18 × 14–120 px · bristle 0.7 px · tooth 3 px',
+    strength: 'alpha 0.55–0.9 · jitter ±0.12 t · grain 0.10',
+    blend: 'normal (pigment) · multiply (paper grain)',
     seed: 0x60e1d0a8,
   },
   render(F, R, GS) {
@@ -36,7 +36,7 @@ GS.define({
     const N = GS.noise(this.texture.seed), N2 = GS.noise(this.texture.seed + 3);
     const rnd = GS.rng(this.texture.seed);
     const T = GS.models.linear(160, w, h);
-    const HZ = 860; // horizon
+    const HZ = 752; // horizon
     const { c, ctx } = GS.canvas(w, h);
     // underpainting: the exact base ramp
     const img = ctx.createImageData(w, h);
@@ -74,7 +74,7 @@ GS.define({
     // glow behind the sun: pale horizontal strokes
     for (let n = 0; n < 500; n++) {
       const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * 190;
-      const x = 410 + Math.cos(a) * r * 1.4, y = 760 + Math.sin(a) * r * 0.6;
+      const x = 410 + Math.cos(a) * r * 1.4, y = 665 + Math.sin(a) * r * 0.6;
       stroke(x - 30, y, (rnd() - 0.5) * 0.1, 40 + rnd() * 40, 6 + rnd() * 6, T(x, y) - 0.2 * (1 - r / 190), 0.35, 0);
     }
     // distant hedgerow on the horizon
@@ -83,7 +83,7 @@ GS.define({
       stroke(x, y, -Math.PI / 2 + (rnd() - 0.5) * 0.8, 6 + rnd() * 16, 5, T(x, y) + 0.32 + rnd() * 0.1, 0.8, 0.2);
     }
     // sun: thick impasto dabs
-    const SXp = 410, SYp = 760;
+    const SXp = 410, SYp = 665;
     for (let n = 0; n < 340; n++) {
       const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * 44;
       stroke(SXp + Math.cos(a) * r - 6, SYp + Math.sin(a) * r, rnd() * Math.PI, 8 + rnd() * 10, 6, -0.04 + rnd() * 0.03, 0.85, 0.2);

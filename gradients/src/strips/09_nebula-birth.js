@@ -7,7 +7,7 @@ GS.define({
   slug: 'nebula-birth',
   name: 'Nebula Birth',
   desc: 'Pillars of cold dust split open; a cluster of new suns looks out.',
-  family: 'Cinematic light · volumetric dust',
+  family: 'Cinematic · dust',
   moment: 'RA 10h45m · −59°52′ · 7,500 ly',
   theme: { paper: '#05070D', ink: '#E7EEF6' },
   stops: [
@@ -22,22 +22,22 @@ GS.define({
   model: {
     kind: 'domain-warp', angle: null,
     label: 'DOMAIN-WARPED FBM · OKLAB',
-    geometry: 't = 0.62·fbm(p + 1.2q) + 0.38·(1 − d/1100) · core (330, 900)',
+    geometry: 't = 0.62·fbm(p + 1.2q) + 0.38·(1 − d/1100) · core (330, 788)',
     css: (st) => `radial-gradient(in oklab circle 1100px at 55% 37.5%, ${st.split(', ').reverse().map((s) => { const [c, p] = s.split(' '); return `${c} ${100 - parseFloat(p)}%`; }).join(', ')})`,
   },
   texture: {
-    technique: 'Dust pillars + ridged lanes (τ reddening), emission bloom, anamorphic flares',
-    scale: 'warp 700 px · dust 140 px · streak 9 flares, L 70–200 px · 2,420 stars',
-    strength: 'τ lanes 1.6, pillars 2.3 · bloom 0.5 · flare 0.6 · grain 0.03',
-    blend: 'multiply (absorption) + screen (stars, flares) → ACES filmic',
+    technique: 'Dust pillars and ridged lanes with τ reddening, emission bloom, anamorphic flares',
+    scale: 'warp 700 px · dust 140 px · 9 flares, L 70–200 px · 2,420 stars',
+    strength: 'τ 1.6 / 2.3 · bloom 0.5 · grain 0.03',
+    blend: 'multiply (τ) + screen → ACES filmic',
     seed: 0x0eb01a09,
   },
   render(F, R, GS) {
     const { w, h, d } = F;
     const N = GS.noise(this.texture.seed), N2 = GS.noise(this.texture.seed + 5), N3 = GS.noise(this.texture.seed + 11);
     const rnd = GS.rng(this.texture.seed);
-    const CX = 330, CY = 900;
-    const PILLARS = [{ x: 150, w: 70, tip: 1380, lean: 0.04 }, { x: 330, w: 95, tip: 1220, lean: 0.0 }, { x: 500, w: 55, tip: 1560, lean: -0.05 }];
+    const CX = 330, CY = 788;
+    const PILLARS = [{ x: 150, w: 70, tip: 1208, lean: 0.04 }, { x: 330, w: 95, tip: 1068, lean: 0.0 }, { x: 500, w: 55, tip: 1365, lean: -0.05 }];
     const tAt = (x, y) => {
       const px = x / 700, py = y / 700;
       const rx = N3.fbm(px + 5.2, py + 1.3, 3), ry = N3.fbm(px + 8.3, py + 2.8, 3);
@@ -73,7 +73,7 @@ GS.define({
       // pillar bodies: dim, warm, self-shadowed volume lit from the cluster above
       if (pil > 0) {
         const vol = 0.5 + 0.5 * N.fbm(x * 0.02, y * 0.02, 4);
-        const lit = pil * vol * 0.16 * GS.smooth(2300, 1200, y);
+        const lit = pil * vol * 0.16 * GS.smooth(2012, 1050, y);
         lin[i] += lit * 1.0; lin[i + 1] += lit * 0.62; lin[i + 2] += lit * 0.4;
       }
       // rim light on dust edges facing the core

@@ -8,7 +8,7 @@ GS.define({
   slug: 'rainforest-canopy',
   name: 'Rainforest Canopy',
   desc: 'Looking up through eight layers of leaf to a coin of noon light.',
-  family: 'Paper and craft · pop-up cardstock',
+  family: 'Pop-up cardstock',
   moment: '3°08′S · 12:20 · RH 98%',
   theme: { paper: '#EEF1E2', ink: '#10261C' },
   stops: [
@@ -27,10 +27,10 @@ GS.define({
     css: (st) => `radial-gradient(in oklab ellipse 70% 45% at 50% 42%, ${st})`,
   },
   texture: {
-    technique: 'Cut cardstock: fronds, monstera, palm; soft drop shadows; cut-edge light',
-    scale: 'leaf 40–360 px · shadow offset (5, 9) px, σ 4→14 px · fibre 2 px',
-    strength: 'shadow 0.46 · edge light 0.35 · fibre 0.04',
-    blend: 'normal (planes) · multiply (shadow, fibre) · screen (edge)',
+    technique: 'Cut cardstock: fronds, monstera and palm leaves; soft drop shadows; lit cut edges',
+    scale: 'leaf 40–360 px · shadow (5, 9) px, σ 4→14 px · fibre 2 px',
+    strength: 'shadow 0.46 · edge 0.35 · fibre 0.04',
+    blend: 'normal · multiply (shadow) · screen (edge)',
     seed: 0x0ca9097a,
   },
   render(F, R, GS) {
@@ -39,7 +39,7 @@ GS.define({
     const N = GS.noise(this.texture.seed);
     const PL = 8;
     // plane 0 = light: base + a soft sun coin, then papered
-    const sun = { x: 300, y: 1010 };
+    const sun = { x: 300, y: 884 };
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const c = R.get(0), i = (y * w + x) * 3;
       const r = Math.hypot(x - sun.x, (y - sun.y) * 0.8);

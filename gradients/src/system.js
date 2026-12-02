@@ -11,7 +11,7 @@
   /* ---------- 1. Format + grid ------------------------------------------ */
   GS.W = 600;            // strip width
   GS.H = 3000;           // strip height (1:5)
-  GS.FH = 2400;          // gradient field height = 80 %
+  GS.FH = 2100;          // gradient field height = 70 % (spec block 900 px)
   GS.M = 40;             // outer margin
   GS.COLW = 36;          // 12 columns x 36 px
   GS.GUT = 8;            // 11 gutters x 8 px  -> 12*36 + 11*8 = 520 = 600 - 2*40
@@ -403,143 +403,184 @@
   };
   GS.rgba = rgba;
 
-  /* Type scale (px) — identical on every strip */
+  /* Type scale (px) — identical on every strip. Scaled ~1.5x from the first
+     edition so data reads at 100 %: mono data 16, labels 13, mood 20, name 56. */
   const TS = {
-    name: { fam: GS.FONT.display, w: 600, size: 40, track: -0.028 },
-    index: { fam: GS.FONT.display, w: 300, size: 40, track: -0.02 },
-    desc: { fam: GS.FONT.sans, w: 400, size: 12.5, track: -0.004 },
-    label: { fam: GS.FONT.sans, w: 600, size: 8, track: 0.16 },
-    data: { fam: GS.FONT.mono, w: 400, size: 10, track: 0 },
-    dataStrong: { fam: GS.FONT.mono, w: 600, size: 10, track: 0 },
-    body: { fam: GS.FONT.sans, w: 500, size: 10.5, track: 0 },
+    name: { fam: GS.FONT.display, w: 600, size: 56, track: -0.026 },
+    index: { fam: GS.FONT.display, w: 300, size: 56, track: -0.02 },
+    desc: { fam: GS.FONT.sans, w: 400, size: 20, track: -0.006 },
+    label: { fam: GS.FONT.sans, w: 600, size: 13, track: 0.06 },
+    data: { fam: GS.FONT.mono, w: 400, size: 16, track: 0 },
+    dataStrong: { fam: GS.FONT.mono, w: 600, size: 16, track: 0 },
+    body: { fam: GS.FONT.sans, w: 500, size: 16, track: -0.004 },
   };
   GS.TS = TS;
 
+  /* Wrap text into at most `max` lines of width `maxW`. Breaks preferentially at
+     " · " separators (a line never starts with "·"), then at spaces. Throws if the
+     text cannot fit — the layout never clips or shrinks type. */
+  GS.wrap = function (ctx, text, st, maxW, max, what) {
+    const segs = text.split(' · ');
+    const lines = [];
+    let cur = '';
+    const fits = (t) => GS.measure(ctx, t, st) <= maxW;
+    for (const seg of segs) {
+      const cand = cur ? cur + ' · ' + seg : seg;
+      if (fits(cand)) { cur = cand; continue; }
+      if (cur) { lines.push(cur); cur = ''; }
+      if (fits(seg)) { cur = seg; continue; }
+      for (const word of seg.split(' ')) {
+        const c2 = cur ? cur + ' ' + word : word;
+        if (fits(c2)) cur = c2; else { if (cur) lines.push(cur); cur = word; }
+      }
+    }
+    if (cur) lines.push(cur);
+    if (lines.length > max) throw new Error(`${what}: needs ${lines.length} lines (max ${max}): ${text}`);
+    return lines;
+  };
+  // balanced two-line break for the display name
+  GS.splitName = function (ctx, name) {
+    const words = name.split(' ');
+    if (words.length < 2) return [name];
+    let best = null;
+    for (let i = 1; i < words.length; i++) {
+      const a = words.slice(0, i).join(' '), b = words.slice(i).join(' ');
+      const m = Math.max(GS.measure(ctx, a, TS.name), GS.measure(ctx, b, TS.name));
+      if (!best || m < best.m) best = { m, l: [a, b] };
+    }
+    return best.l;
+  };
+
   /* ---------- 9. Spec block ---------------------------------------------- */
-  /* Vertical rhythm, in px from the top of the block (y0 = 2400). All values are
-     multiples of the 8 px baseline unit. */
+  /* Block = 600 x 900 px under a 600 x 2100 field. Baseline unit 12 px (the
+     original 8 px unit x1.5, matching the type scale); every baseline and rule
+     below is a multiple of 12 px from the top of the block. */
   const Y = {
-    topRule: 40,
-    meta: 64,
-    name: 112,
-    desc: 136,
-    rule1: 160,
-    head: 184,
-    row0: 208, rowStep: 16, rows: 7,
-    rule2: 328,
-    spec0: 352, specStep: 16,
-    rule3: 512,
-    foot: 536,
+    topRule: 36,
+    meta: 72,
+    name: [144, 204],
+    desc: [240, 264],
+    rule1: 288,
+    ramp: 324,
+    head: 360,
+    row0: 384, rowStep: 24, rows: 7,
+    rule2: 552,
+    spec: {
+      TYPE: [576], MODEL: [600, 624], TEXTURE: [648, 672], SCALE: [696, 720],
+      STRENGTH: [744], BLEND: [768], SEED: [792],
+    },
+    rule3: 816,
+    foot: 852,
   };
   GS.LAYOUT = Y;
   const pad3 = (n) => String(n).padStart(3, ' ');
 
   GS.drawSpec = function (ctx, S, R) {
     const y0 = GS.FH, th = S.theme, ink = th.ink;
-    const C1 = GS.col(1), C2 = GS.col(2), C3 = GS.col(3), C5 = GS.col(5), C9 = GS.col(9);
+    const C1 = GS.col(1), C2 = GS.col(2), C3 = GS.col(3), C5 = GS.col(6);
     const RIGHT = GS.W - GS.M;
-    const mute = rgba(ink, th.mute || 0.56), full = rgba(ink, 1), soft = rgba(ink, 0.8);
-    const hair = rgba(ink, th.hair || 0.24);
+    const mute = rgba(ink, th.mute || 0.58), full = rgba(ink, 1), soft = rgba(ink, 0.82);
+    const hair = rgba(ink, th.hair || 0.26);
+    const fail = (m) => { throw new Error(`[${S.name}] ${m}`); };
     ctx.fillStyle = th.paper;
     ctx.fillRect(0, y0, GS.W, GS.H - y0);
-
     const rule = (yy, wgt, col) => { ctx.fillStyle = col; ctx.fillRect(GS.M, y0 + yy, GS.W - 2 * GS.M, wgt); };
     rule(Y.topRule, 2, full);
 
-    // meta row: family (left) — moment (right)
+    // meta row: family (left) — moment (right); must not meet
+    const famW = GS.measure(ctx, S.family.toUpperCase(), TS.label);
+    const momW = GS.measure(ctx, S.moment, TS.data);
+    if (C1 + famW + 24 > RIGHT - momW) fail(`meta row collides (${famW} + ${momW})`);
     GS.text(ctx, S.family.toUpperCase(), C1, y0 + Y.meta, { ...TS.label, color: mute });
-    GS.text(ctx, S.moment, RIGHT, y0 + Y.meta, { ...TS.data, size: 9, color: mute, align: 'right' });
+    GS.text(ctx, S.moment, RIGHT, y0 + Y.meta, { ...TS.data, color: mute, align: 'right' });
 
-    // index + name (hanging indent on column 3)
+    // index + name (hanging indent on column 3), name set on two balanced lines
     const idx = String(S.index).padStart(2, '0');
-    GS.text(ctx, idx, C1, y0 + Y.name, { ...TS.index, color: mute });
-    const nameW = GS.measure(ctx, S.name, TS.name);
-    if (nameW > RIGHT - C3) throw new Error(`name too wide: ${S.name} ${nameW}`);
-    GS.text(ctx, S.name, C3, y0 + Y.name, { ...TS.name, color: full });
-    const dW = GS.measure(ctx, S.desc, TS.desc);
-    if (dW > RIGHT - C3) throw new Error(`desc too wide: ${S.desc} ${dW}`);
-    GS.text(ctx, S.desc, C3, y0 + Y.desc, { ...TS.desc, color: soft });
+    GS.text(ctx, idx, C1, y0 + Y.name[0], { ...TS.index, color: mute });
+    const nl = GS.splitName(ctx, S.name);
+    nl.forEach((ln, i) => {
+      if (GS.measure(ctx, ln, TS.name) > RIGHT - C3) fail(`name line too wide: ${ln}`);
+      GS.text(ctx, ln, C3, y0 + Y.name[i], { ...TS.name, color: full });
+    });
+    GS.wrap(ctx, S.desc, TS.desc, RIGHT - C3, 2, 'desc').forEach((ln, i) =>
+      GS.text(ctx, ln, C3, y0 + Y.desc[i], { ...TS.desc, color: soft }));
 
     rule(Y.rule1, 1, hair);
 
-    // stop table header
-    const hy = y0 + Y.head;
-    GS.text(ctx, 'STOP', C1, hy, { ...TS.label, color: mute });
-    GS.text(ctx, 'HEX', C3, hy, { ...TS.label, color: mute });
-    GS.text(ctx, 'RGB', C5, hy, { ...TS.label, color: mute });
-    GS.text(ctx, 'POS', GS.colEnd(8), hy, { ...TS.label, color: mute, align: 'right' });
-    // base ramp bar (exact, untextured) in columns 9-12
-    const barX = C9, barW = RIGHT - C9, barY = hy - 6, barH = 6;
-    for (let i = 0; i < barW; i++) {
+    // base ramp: exact, untextured, with stop ticks
+    const ry = y0 + Y.ramp;
+    GS.text(ctx, 'BASE', C1, ry, { ...TS.label, color: mute });
+    const barX = C3, barW = RIGHT - C3, barH = 12, barY = ry - barH;
+    const dpr = ctx.getTransform().a;
+    const cols = Math.round(barW * dpr), rows2 = Math.round(barH * dpr);
+    for (let i = 0; i < cols; i++) {
+      const u = i / (cols - 1);
       if (S.rampBar2D) {
-        for (let j = 0; j < barH; j++) {
-          ctx.fillStyle = S.rampBar2D(GS, i / (barW - 1), j / (barH - 1));
-          ctx.fillRect(barX + i, barY + j, 1, 1);
+        for (let j = 0; j < rows2; j++) {
+          ctx.fillStyle = S.rampBar2D(GS, u, j / (rows2 - 1));
+          ctx.fillRect(barX + i / dpr, barY + j / dpr, 1 / dpr, 1 / dpr);
         }
       } else {
-        ctx.fillStyle = R.css(i / (barW - 1));
-        ctx.fillRect(barX + i, barY, 1, barH);
+        ctx.fillStyle = R.css(u);
+        ctx.fillRect(barX + i / dpr, barY, 1 / dpr, barH);
       }
     }
     ctx.strokeStyle = hair; ctx.lineWidth = 1;
     ctx.strokeRect(barX + 0.5, barY - 0.5, barW - 1, barH + 1);
+    ctx.fillStyle = full;
+    for (const st of S.stops) {
+      const p = st.tick !== undefined ? st.tick : st.pos / 100;
+      const mx = barX + 0.5 + p * (barW - 2);
+      ctx.fillRect(Math.round(mx - 0.5), barY + barH + 2, 1, 6);
+    }
 
+    // stop table
+    const hy = y0 + Y.head;
+    GS.text(ctx, 'STOP', C1, hy, { ...TS.label, color: mute });
+    GS.text(ctx, 'HEX', C3, hy, { ...TS.label, color: mute });
+    GS.text(ctx, 'RGB', C5, hy, { ...TS.label, color: mute });
+    GS.text(ctx, 'POS', RIGHT, hy, { ...TS.label, color: mute, align: 'right' });
+    if (S.stops.length > Y.rows) fail('too many stops');
     S.stops.forEach((st, k) => {
       const by = y0 + Y.row0 + k * Y.rowStep;
       const [r, g, b] = GS.hexToRgb(st.hex);
-      // swatch: 36 x 10, centred on the figure height
       ctx.fillStyle = st.hex;
-      ctx.fillRect(C1, by - 9, GS.COLW, 10);
+      ctx.fillRect(C1, by - 13, GS.COLW, 14);
       ctx.strokeStyle = hair; ctx.lineWidth = 1;
-      ctx.strokeRect(C1 + 0.5, by - 8.5, GS.COLW - 1, 9);
+      ctx.strokeRect(C1 + 0.5, by - 12.5, GS.COLW - 1, 13);
       GS.text(ctx, String(k + 1).padStart(2, '0'), C2, by, { ...TS.data, color: mute });
       GS.text(ctx, st.hex.toUpperCase(), C3, by, { ...TS.dataStrong, color: full });
-      GS.text(ctx, `${pad3(r)} ${pad3(g)} ${pad3(b)}`, C5, by, { ...TS.data, color: soft });
+      const rgbTxt = `${pad3(r)} ${pad3(g)} ${pad3(b)}`;
+      GS.text(ctx, rgbTxt, C5, by, { ...TS.data, color: soft });
       const posTxt = st.posLabel || `${st.pos.toFixed(1)}%`;
-      GS.text(ctx, posTxt, GS.colEnd(8), by, { ...TS.data, color: soft, align: 'right' });
-      // position tick line
-      const ly = by - 4;
-      ctx.fillStyle = hair;
-      ctx.fillRect(barX, ly, barW, 1);
-      const p = st.tick !== undefined ? st.tick : st.pos / 100;
-      const mx = Math.round(barX + 2 + p * (barW - 5));
-      ctx.fillStyle = full;
-      ctx.fillRect(mx - 0.5 - 2, ly - 2, 5, 5);
-      ctx.fillStyle = st.hex;
-      ctx.fillRect(mx - 0.5 - 1, ly - 1, 3, 3);
+      if (C5 + GS.measure(ctx, rgbTxt, TS.data) + 16 > RIGHT - GS.measure(ctx, posTxt, TS.data)) fail('table row collides');
+      GS.text(ctx, posTxt, RIGHT, by, { ...TS.data, color: soft, align: 'right' });
     });
 
     rule(Y.rule2, 1, hair);
 
-    // spec rows
-    const rows = [
-      ['TYPE', S.model.label, 'mono'],
-      ['GEOMETRY', S.model.geometry, 'mono'],
-      ['TEXTURE', S.texture.technique, 'body'],
-      ['SCALE', S.texture.scale, 'mono'],
-      ['STRENGTH', S.texture.strength, 'mono'],
-      ['BLEND', S.texture.blend, 'mono'],
-      ['SEED', '0x' + S.texture.seed.toString(16).toUpperCase().padStart(8, '0'), 'mono'],
-    ];
-    let yy = y0 + Y.spec0;
-    rows.forEach(([lab, val, kind]) => {
-      GS.text(ctx, lab, C1, yy, { ...TS.label, color: mute });
+    // spec rows: fixed slots, identical on every strip
+    const vals = {
+      TYPE: [S.model.label, 'mono'], MODEL: [S.model.geometry, 'mono'], TEXTURE: [S.texture.technique, 'body'],
+      SCALE: [S.texture.scale, 'mono'], STRENGTH: [S.texture.strength, 'mono'], BLEND: [S.texture.blend, 'mono'],
+      SEED: ['0x' + S.texture.seed.toString(16).toUpperCase().padStart(8, '0'), 'mono'],
+    };
+    for (const lab of Object.keys(Y.spec)) {
+      const slots = Y.spec[lab];
+      const [val, kind] = vals[lab];
+      const labW = GS.measure(ctx, lab, TS.label);
+      if (C1 + labW > C3 - 10) fail(`label too wide: ${lab} ${labW}`);
+      GS.text(ctx, lab, C1, y0 + slots[0], { ...TS.label, color: mute });
       const st = kind === 'mono' ? { ...TS.data, color: full } : { ...TS.body, color: full };
-      const lines = Array.isArray(val) ? val : [val];
-      lines.forEach((ln, li) => {
-        const w = GS.measure(ctx, ln, st);
-        if (w > RIGHT - C3) throw new Error(`spec too wide (${lab}): ${ln} ${w}`);
-        GS.text(ctx, ln, C3, yy + li * Y.specStep, st);
-      });
-      yy += lines.length * Y.specStep;
-      if (lab === 'GEOMETRY') yy += 8; // group gap: model | texture
-    });
-    if (yy > y0 + Y.rule3 - 8) throw new Error('spec rows overflow ' + (yy - y0));
+      GS.wrap(ctx, val, st, RIGHT - C3, slots.length, `${S.name} ${lab}`).forEach((ln, i) =>
+        GS.text(ctx, ln, C3, y0 + slots[i], st));
+    }
 
     rule(Y.rule3, 1, hair);
-    GS.text(ctx, `GRADIENT STUDY — ${idx}/${GS.TOTAL}`, C1, y0 + Y.foot, { ...TS.label, color: full });
-    GS.text(ctx, 'BASE STOPS EXACT · TEXTURE MODULATES · 600×3000', RIGHT, y0 + Y.foot,
-      { ...TS.label, color: mute, align: 'right' });
+    const fl = `GRADIENT STUDY — ${idx}/${GS.TOTAL}`, fr = 'BASE STOPS EXACT · OKLAB';
+    if (C1 + GS.measure(ctx, fl, TS.label) + 24 > RIGHT - GS.measure(ctx, fr, TS.label)) fail('footer collides');
+    GS.text(ctx, fl, C1, y0 + Y.foot, { ...TS.label, color: full });
+    GS.text(ctx, fr, RIGHT, y0 + Y.foot, { ...TS.label, color: mute, align: 'right' });
   };
 
   /* ---------- 10. Strip registry + runner -------------------------------- */
@@ -573,17 +614,37 @@
     };
   };
 
-  GS.run = async function () {
+  /* Render one strip. The field is computed once on its native 600 x 2100 pixel
+     grid (all texture scales are specified on that grid). Output canvases:
+       scale 1 -> 600 x 3000;  scale = devicePixelRatio (2) -> 1200 x 6000.
+     At 2x the spec block (type, rules, swatches, ramp) is drawn natively as
+     vector at 2x; the field raster is enlarged — nearest-neighbour for strips on
+     a hard pixel grid (S.crisp), high-quality smoothing otherwise. */
+  GS.run = async function (scales = [1]) {
     const S = GS.strips[0];
-    const { c, ctx } = GS.canvas(GS.W, GS.H);
-    c.id = 'strip';
-    document.body.appendChild(c);
     const R = GS.Ramp(S.stops);
     const F = GS.Field(GS.W, GS.FH);
     const t0 = performance.now();
     await S.render(F, R, GS);
-    GS.commit(ctx, F, 0, 0, S.texture.seed);
-    GS.drawSpec(ctx, S, R);
-    return { png: c.toDataURL('image/png'), ms: Math.round(performance.now() - t0), meta: GS.meta(S) };
+    const ms = Math.round(performance.now() - t0);
+    const field = GS.canvas(GS.W, GS.FH);
+    GS.commit(field.ctx, F, 0, 0, S.texture.seed);
+    const out = {};
+    for (const sc of scales) {
+      const { c, ctx } = GS.canvas(GS.W * sc, GS.H * sc);
+      ctx.imageSmoothingEnabled = sc !== 1 && !S.crisp;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(field.c, 0, 0, GS.W * sc, GS.FH * sc);
+      ctx.setTransform(sc, 0, 0, sc, 0, 0);
+      GS.drawSpec(ctx, S, R);
+      out[sc] = c.toDataURL('image/png');
+    }
+    return { png: out, ms, meta: GS.meta(S) };
+  };
+  // layout check only (no field render): returns null or the error message
+  GS.checkSpec = function () {
+    const S = GS.strips[0];
+    try { const { ctx } = GS.canvas(GS.W, GS.H); GS.drawSpec(ctx, S, GS.Ramp(S.stops)); return null; }
+    catch (e) { return e.message; }
   };
 })(window);

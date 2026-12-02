@@ -7,9 +7,10 @@
 GS.define({
   index: 12,
   slug: 'cherry-blossom-morning',
+  crisp: true, // hard pixel grid: enlarge nearest-neighbour at 2x
   name: 'Cherry-Blossom Morning',
   desc: 'Sakura against a rinsed blue sky, counted out stitch by stitch.',
-  family: 'Cross-stitch · aida 14-count',
+  family: 'Cross-stitch · aida',
   moment: '35°01′N · 06:40 · HANAMI',
   theme: { paper: '#F7F1EA', ink: '#3A2230' },
   stops: [
@@ -23,13 +24,13 @@ GS.define({
   model: {
     kind: 'linear', angle: 135,
     label: 'LINEAR · 135° · OKLAB · 12-FLOSS QUANTISE',
-    geometry: 'axis through centre · t sampled per 10 px cell · bands = floss',
+    geometry: 'axis through centre · t per 10 px cell · bands = floss',
   },
   texture: {
-    technique: 'Cross-stitch on aida: two-ply twisted X per cell, weave lines, sprigs',
+    technique: 'Cross-stitch on aida: two-ply twisted X per cell, weave lines, stitched sprigs',
     scale: 'cell 10 px · strand 3.4 px · twist 1.7 px · blur σ 0.45 px',
-    strength: 'twist ±0.12 · grain ±0.04 · top-leg shadow 0.25',
-    blend: 'normal (floss over cloth) · multiply (grain, shading)',
+    strength: 'twist ±0.12 · grain ±0.04 · shadow 0.25',
+    blend: 'normal (floss on cloth) · multiply (grain)',
     seed: 0x5a6a2a12,
   },
   render(F, R, GS) {

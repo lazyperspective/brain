@@ -22,14 +22,14 @@ GS.define({
   model: {
     kind: 'cellular', angle: null,
     label: 'CELLULAR · WORLEY F1 · OKLAB',
-    geometry: 't = F1 / 250 px · 15 nuclei, Poisson-disc, min gap 170 px',
+    geometry: 't = F1 / 250 px · 15 nuclei, Poisson-disc, gap ≥ 170 px',
     css: (st) => `radial-gradient(in oklab circle 250px at 50% 50%, ${st})`,
   },
   texture: {
-    technique: 'Guilloché: rosette rings + epicycloid spokes per nucleus; frost seams',
-    scale: 'line pitch 5.5 px · 7–11 lobes · width 0.35→2.4 px · feathers 12 px',
-    strength: 'engraved ink 0.62 · white line 0.7 · seam 0.75, feather 0.55',
-    blend: 'multiply (engraved lines) · screen (white lines, frost)',
+    technique: 'Guilloché: rosette rings and epicycloid spokes per nucleus; frost along the seams',
+    scale: 'pitch 5.5 px · 7–11 lobes · line 0.35 → 2.4 px · seams 12 px',
+    strength: 'ink 0.62 · white line 0.7 · seam 0.75 / 0.55',
+    blend: 'multiply (engraving) · screen (frost)',
     seed: 0xf2057020,
   },
   render(F, R, GS) {

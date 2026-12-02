@@ -8,8 +8,8 @@ GS.define({
   slug: 'misty-fjord-dawn',
   name: 'Misty Fjord Dawn',
   desc: 'Still water folds the sky in half; one boat keeps the seam.',
-  family: 'Water · mirror + tilt-shift',
-  moment: '61°06′N · 04:52 · 0.4 m/s',
+  family: 'Water · tilt-shift',
+  moment: '61°06′N · 04:52 · CALM',
   theme: { paper: '#F3EEEE', ink: '#23304D' },
   stops: [
     { hex: '#FFE6D2', pos: 0 },
@@ -22,32 +22,32 @@ GS.define({
   model: {
     kind: 'mirrored', angle: 180,
     label: 'MIRRORED LINEAR · 180° · OKLAB',
-    geometry: 't = |y − 1300| / 1300 · axis = horizon at 54.2%',
+    geometry: 't = |y − 1136| / 1136 · axis = horizon at 54.1%',
     css: (st) => {
       const s = st.split(', ').map((e) => { const [c, p] = e.split(' '); return [c, parseFloat(p)]; });
-      const up = s.slice().reverse().map(([c, p]) => `${c} ${(54.1667 - p * 0.541667).toFixed(2)}%`);
-      const dn = s.filter(([, p]) => p <= 84.6).map(([c, p]) => `${c} ${(54.1667 + p * 0.541667).toFixed(2)}%`);
+      const up = s.slice().reverse().map(([c, p]) => `${c} ${(54.0952 - p * 0.540952).toFixed(2)}%`);
+      const dn = s.filter(([, p]) => p <= 84.86).map(([c, p]) => `${c} ${(54.0952 + p * 0.540952).toFixed(2)}%`);
       return `linear-gradient(in oklab 180deg, ${up.concat(dn.slice(1)).join(', ')})`;
     },
   },
   texture: {
-    technique: 'Ridges + mist, rowing boat, rippled mirror reflection, tilt-shift bands',
-    scale: 'ripple λ 6–40 px · sharp band ±150 px · blur σ 0→9 px',
-    strength: 'ridge shade 0.42→0.86 · reflection 0.86 · ripple ±15 px',
-    blend: 'multiply (ridges, reflection) · screen (mist, glints)',
+    technique: 'Fjord ridges in mist, a rowing boat, rippled mirror reflection, tilt-shift blur bands',
+    scale: 'ripple λ 6–40 px, ±15 px · sharp band ±150 px · blur σ 0 → 9 px',
+    strength: 'ridges 0.42–0.86 · reflection 0.86',
+    blend: 'multiply (ridges) · screen (mist, glints)',
     seed: 0xf10d0019,
   },
   render(F, R, GS) {
     const { w, h, d } = F;
     const N = GS.noise(this.texture.seed), N2 = GS.noise(this.texture.seed + 7);
-    const H0 = 1300;
-    const tAt = (y) => Math.abs(y + 0.5 - H0) / 1300;
+    const H0 = 1136;
+    const tAt = (y) => Math.abs(y + 0.5 - H0) / 1136;
     // sky + ridges (above the horizon)
     const ridges = [
-      { amp: 820, base: 120, edge: 1.5, k: 0.0035, shade: 0.86, fog: 0.72 },
-      { amp: 640, base: 70, edge: 1.9, k: 0.005, shade: 0.72, fog: 0.5 },
-      { amp: 500, base: 40, edge: 2.4, k: 0.007, shade: 0.58, fog: 0.3 },
-      { amp: 380, base: 18, edge: 3.0, k: 0.01, shade: 0.42, fog: 0.12 },
+      { amp: 718, base: 105, edge: 1.5, k: 0.0035, shade: 0.86, fog: 0.72 },
+      { amp: 560, base: 61, edge: 1.9, k: 0.005, shade: 0.72, fog: 0.5 },
+      { amp: 438, base: 35, edge: 2.4, k: 0.007, shade: 0.58, fog: 0.3 },
+      { amp: 332, base: 16, edge: 3.0, k: 0.01, shade: 0.42, fog: 0.12 },
     ];
     const ridgeTop = ridges.map((r, ri) => {
       const arr = new Float32Array(w);
@@ -95,8 +95,8 @@ GS.define({
       } else {
         // reflection with ripple distortion, growing toward the viewer
         const dz = y - H0;
-        const A = 1.5 + 14 * GS.smooth(0, 1100, dz);
-        const ripX = A * (0.6 * Math.sin(dz * (0.9 - 0.75 * GS.smooth(0, 1100, dz)) + 2 * N.n2(x * 0.01, dz * 0.02)) + 0.4 * N2.n2(x * 0.03, dz * 0.08));
+        const A = 1.5 + 14 * GS.smooth(0, 964, dz);
+        const ripX = A * (0.6 * Math.sin(dz * (0.9 - 0.75 * GS.smooth(0, 964, dz)) + 2 * N.n2(x * 0.01, dz * 0.02)) + 0.4 * N2.n2(x * 0.03, dz * 0.08));
         const ripY = A * 0.6 * N.n2(x * 0.02 + 5, dz * 0.12);
         const sx = Math.max(0, Math.min(w - 1, Math.round(x + ripX)));
         const sy = Math.max(0, Math.min(H0 - 1, Math.round(H0 - 1 - dz + ripY)));
@@ -115,7 +115,7 @@ GS.define({
     const levels = [0, 2.5, 5, 9].map((s) => { const b = new Float32Array(full); if (s) GS.blur(b, w, h, 3, s); return b; });
     for (let y = 0; y < h; y++) {
       const dist = Math.max(0, Math.abs(y - H0) - 150);
-      const lv = Math.min(2.999, Math.pow(dist / 900, 1.3) * 3);
+      const lv = Math.min(2.999, Math.pow(dist / 790, 1.3) * 3);
       const l0 = Math.floor(lv), f = lv - l0;
       for (let x = 0; x < w; x++) {
         const i = (y * w + x) * 3;

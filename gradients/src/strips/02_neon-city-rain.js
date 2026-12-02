@@ -7,7 +7,7 @@ GS.define({
   slug: 'neon-city-rain',
   name: 'Neon City Rain',
   desc: 'Signage melts down wet glass; the code of the street, still running.',
-  family: 'Code-as-image · glyph field',
+  family: 'Code-as-image',
   moment: '35°41′N · 01:12 · RAIN 9 mm/h',
   theme: { paper: '#08080C', ink: '#ECE9F4' },
   stops: [
@@ -21,13 +21,13 @@ GS.define({
   model: {
     kind: 'linear', angle: 172,
     label: 'LINEAR · 172° · OKLAB · GLYPH-CARRIED',
-    geometry: 'glyph size 7→30 px · weight 100→800 · lum 0.42→1.0',
+    geometry: 'glyph size 7→30 px · weight 100→800 · luminance 0.42→1.0',
   },
   texture: {
-    technique: 'JetBrains Mono token field, syntax-tinted; 2-scale bloom; drips + 900 lens drops',
-    scale: 'glyph 7–30 px · bloom σ 5 / 26 px · drops 1.5\u201310 px',
-    strength: 'syntax tint 55% · bloom 0.60 / 0.34 · drips 0.50',
-    blend: 'additive light over ink #07070B · screen (bloom)',
+    technique: 'JetBrains Mono token field in syntax colours; two-scale bloom, drips, 900 lens drops',
+    scale: 'glyph 7–30 px · bloom σ 5 / 26 px · drops 1.5–10 px',
+    strength: 'syntax 55% · bloom 0.60 / 0.34 · drips 0.50',
+    blend: 'add over ink #07070B · screen (bloom)',
     seed: 0x2c0de0f1,
   },
   render(F, R, GS) {

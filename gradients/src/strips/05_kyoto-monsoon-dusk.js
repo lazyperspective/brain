@@ -8,7 +8,7 @@ GS.define({
   slug: 'kyoto-monsoon-dusk',
   name: 'Kyoto Monsoon Dusk',
   desc: 'Rain slants across the lanterns. Diverge your eyes: a torii, a pagoda.',
-  family: 'Experimental · autostereogram',
+  family: 'Autostereogram',
   moment: '35°00′N · 18:52 · TSUYU',
   theme: { paper: '#17132A', ink: '#F4E6DA' },
   stops: [
@@ -23,13 +23,13 @@ GS.define({
   model: {
     kind: 'linear', angle: 200,
     label: 'LINEAR · 200° · OKLAB',
-    geometry: 'axis through centre · length 2460 px (CSS convention)',
+    geometry: 'axis through centre · length 2179 px (CSS convention)',
   },
   texture: {
-    technique: 'Autostereogram, rain-dash + bokeh pattern; hidden torii, pagoda, ripples',
+    technique: 'Magic-eye autostereogram: a rain-dash and bokeh pattern hiding a torii, a pagoda and ripples',
     scale: 'period 88 px · parallax 0–18 px · dash 10–25 px · bokeh 4–11 px',
-    strength: 'luminance 0.55–1.45 · highlight roll-off 0.88',
-    blend: 'multiply (pattern luminance) · wall-eyed viewing',
+    strength: 'luminance 0.55–1.45 · roll-off 0.88',
+    blend: 'multiply (pattern) · view wall-eyed',
     seed: 0x4b0700de,
   },
   render(F, R, GS) {
@@ -40,7 +40,8 @@ GS.define({
     // ---- depth map (0 = far plane, 1 = near)
     const Z = new Float32Array(w * h);
     const box = (x, y, x0, y0, x1, y1) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    for (let yp = 0; yp < h; yp++) for (let x = 0; x < w; x++) {
+      const y = yp * 2400 / h; // depth map authored on a 2400-unit design height
       let z = 0;
       // torii gate
       const cx = x - 300;
@@ -65,7 +66,7 @@ GS.define({
       // puddle ripples
       const rr = Math.hypot(cx, (y - 2260) * 2.4);
       if (rr < 250) z = Math.max(z, 0.3 + 0.25 * Math.cos(rr * 0.075) * (1 - rr / 250));
-      Z[y * w + x] = z;
+      Z[yp * w + x] = z;
     }
     GS.blur(Z, w, h, 1, 1.4);
     // ---- pattern + stereogram linking per row

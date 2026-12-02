@@ -22,24 +22,24 @@ GS.define({
   model: {
     kind: 'linear', angle: 180,
     label: 'LINEAR · 180° · OKLAB · FOLD-WARPED',
-    geometry: 't = 0.72 + (y − hem(x)) / 2400 · hem 1450±260 px',
+    geometry: 't = 0.72 + (y − hem(x)) / 2100 · hem 1270 ± 228 px',
   },
   texture: {
-    technique: 'Ray curtains: 3 fbm-folded sheets, 1D ray striation converging on a corona point',
-    scale: 'rays 16 px · folds 480 px · corona (300, −900) px',
-    strength: 'ambient 0.06 · curtain gain 1.25 · bloom 0.42',
-    blend: 'multiply (luminance mask) + screen (bloom, stars)',
+    technique: 'Ray curtains: three fbm-folded sheets, 1D ray striation converging on a corona point',
+    scale: 'rays 16 px · folds 480 px · corona (300, −790) px',
+    strength: 'ambient 0.06 · gain 1.25 · bloom 0.42',
+    blend: 'multiply (mask) + screen (bloom, stars)',
     seed: 0x0a17c3e1,
   },
   render(F, R, GS) {
     const { w, h, d } = F;
     const N = GS.noise(this.texture.seed);
     const rnd = GS.rng(this.texture.seed);
-    const VX = 300, VY = -900;
+    const VX = 300, VY = -790;
     const curtains = [
-      { base: 1450, amp: 260, f: 0.0021, H: 430, k: 1.0, off: 0 },
-      { base: 1000, amp: 200, f: 0.0029, H: 330, k: 0.6, off: 7.3 },
-      { base: 1880, amp: 120, f: 0.0035, H: 240, k: 0.38, off: 19.1 },
+      { base: 1270, amp: 228, f: 0.0021, H: 376, k: 1.0, off: 0 },
+      { base: 875, amp: 175, f: 0.0029, H: 289, k: 0.6, off: 7.3 },
+      { base: 1645, amp: 105, f: 0.0035, H: 210, k: 0.38, off: 19.1 },
     ];
     const hemOf = (c, u) => c.base + c.amp * N.fbm(u * c.f + c.off, c.off * 0.37, 4) * 1.6 +
       70 * Math.sin(u * 0.011 + 2.2 * N.n2(u * 0.003 + c.off, 3.1)) + 1.1 * u * (c.off === 0 ? -1 : 0.45);
@@ -52,7 +52,7 @@ GS.define({
     }
     const horizon = new Float32Array(w);
     for (let x = 0; x < w; x++) {
-      let top = 2300 + 10 * N.fbm(x * 0.004, 50.5, 3);
+      let top = 2012 + 10 * N.fbm(x * 0.004, 50.5, 3);
       for (const tr of trees) {
         const dx = Math.abs(x + 0.5 - tr.x);
         if (dx > tr.wd) continue;
@@ -62,7 +62,7 @@ GS.define({
           const tier = 0.55 + 0.45 * GS.fract(-z / (7 + tr.ht * 0.05));
           if (tr.wd * (1 - z / tr.ht) * tier >= dx) { zTop = z; break; }
         }
-        if (zTop >= 0) top = Math.min(top, 2300 - zTop);
+        if (zTop >= 0) top = Math.min(top, 2012 - zTop);
       }
       horizon[x] = top;
     }
@@ -91,13 +91,12 @@ GS.define({
           const patch = 0.35 + 0.65 * GS.smooth(-0.35, 0.45, N.fbm(uf * 0.0026 + c.off * 2, 4.4 + c.off, 3));
           I += c.k * (P * s + (dd > -6 ? hemLine * (0.4 + ray) : 0)) * patch;
         }
-        const t = 0.72 + (y + 0.5 - hem0) / 2400;
+        const t = 0.72 + (y + 0.5 - hem0) / 2100;
         const col = R.get(t);
         const i = (y * w + x) * 3;
         const sky = y < horizon[x];
-        if (!sky && y >= 2300) { /* snow ground lit by the curtain */ }
         const horizonGlow = sky ? 0.55 * Math.exp(-(horizon[x] - y) / 260) : 0;
-        const snow = y >= 2300 ? 0.07 + 0.05 * N.fbm(x * 0.01, y * 0.05, 3) + 0.1 * Math.exp(-(y - 2300) / 30) : 0.012;
+        const snow = y >= 2012 ? 0.07 + 0.05 * N.fbm(x * 0.01, y * 0.05, 3) + 0.1 * Math.exp(-(y - 2012) / 30) : 0.012;
         const m = sky ? 0.06 + horizonGlow + 1.25 * I : snow;
         d[i] = col[0] * m; d[i + 1] = col[1] * m; d[i + 2] = col[2] * m;
         if (sky) { const g = Math.max(0, I - 0.25) * 1.25; glow[i] = col[0] * g; glow[i + 1] = col[1] * g; glow[i + 2] = col[2] * g; }
@@ -105,7 +104,7 @@ GS.define({
     }
     // stars (additive, masked by aurora brightness)
     for (let k = 0; k < 1300; k++) {
-      const sx = rnd() * w, sy = rnd() * 2250, b = Math.pow(rnd(), 5) * 1.4 + 0.04;
+      const sx = rnd() * w, sy = rnd() * 1970, b = Math.pow(rnd(), 5) * 1.4 + 0.04;
       const xi = Math.floor(sx), yi = Math.floor(sy);
       if (yi >= horizon[Math.min(w - 1, xi)]) continue;
       const rr = b > 0.6 ? 2 : 1;

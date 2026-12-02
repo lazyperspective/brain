@@ -8,7 +8,7 @@ GS.define({
   slug: 'moonlit-snow',
   name: 'Moonlit Snow',
   desc: 'Snow falls through the lens; the moon becomes a coin of cream.',
-  family: 'Engraving and lens · snow-globe bokeh',
+  family: 'Lens · bokeh',
   moment: '61°13′N · 23:58 · FULL MOON',
   theme: { paper: '#0C0E22', ink: '#E9ECF8' },
   stops: [
@@ -21,24 +21,24 @@ GS.define({
     { hex: '#0A0C24', pos: 100 },
   ],
   model: {
-    kind: 'radial', cx: 64, cy: 14, cssShape: 'circle 2300px',
+    kind: 'radial', cx: 64, cy: 14, cssShape: 'circle 2012px',
     label: 'RADIAL · CIRCLE · OKLAB',
-    geometry: 'centre 64% 14% (384, 336 px) · r 2300 px',
+    geometry: 'centre 64% 14% (384, 294 px) · r 2012 px',
   },
   texture: {
-    technique: 'Bokeh: 7-blade aperture discs, bubble rims, onion rings, CA; moon, drifts',
-    scale: 'discs 5–69 px · sharp flakes 0.8–2 px · drift λ 260 px',
-    strength: 'disc 0.03–0.43 · rim ×1.8 · CA 2.5% · snow albedo 5–10',
-    blend: 'screen (bokeh, flakes) · multiply (globe vignette 0.35)',
+    technique: 'Snow-globe bokeh: 7-blade discs, bubble rims, onion rings, colour fringe; drifts',
+    scale: 'discs 5–69 px · flakes 0.8–2 px · drift λ 310 px',
+    strength: 'disc 0.03–0.43 · rim ×1.8 · snow albedo 5–10',
+    blend: 'screen (bokeh) · multiply (vignette 0.35)',
     seed: 0x5e0b0016,
   },
   render(F, R, GS) {
     const { w, h, d } = F;
     const N = GS.noise(this.texture.seed);
     const rnd = GS.rng(this.texture.seed);
-    const MX = 384, MY = 336, RAD = 2300;
+    const MX = 384, MY = 294, RAD = 2012;
     const tAt = (x, y) => Math.hypot(x + 0.5 - MX, y + 0.5 - MY) / RAD;
-    const drift = (x) => 2080 + 80 * N.fbm(x * 0.0032, 4.4, 3) + 8 * N.n2(x * 0.012, 1);
+    const drift = (x) => 1820 + 80 * N.fbm(x * 0.0032, 4.4, 3) + 8 * N.n2(x * 0.012, 1);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const t = tAt(x, y), c = R.get(t), i = (y * w + x) * 3;
       let m = 1;
@@ -67,7 +67,7 @@ GS.define({
     const discs = [];
     for (let n = 0; n < 150; n++) {
       const r = 5 + Math.pow(rnd(), 3) * 64;
-      discs.push({ x: rnd() * w, y: rnd() * 2250, r, b: 0.03 + 0.4 * Math.pow(rnd(), 2) * (12 / (r + 6)) });
+      discs.push({ x: rnd() * w, y: rnd() * 1970, r, b: 0.03 + 0.4 * Math.pow(rnd(), 2) * (12 / (r + 6)) });
     }
     discs.sort((a, b) => b.r - a.r);
     const CA = [1.025, 1.0, 0.975];

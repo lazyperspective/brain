@@ -3,8 +3,10 @@
    node render.js            render all strips, then assemble overview/json/css
    node render.js 3 7 12     render only these indices (then assemble)
    node render.js --assemble only rebuild overview.png, palettes.json, palettes.css
-   Each strip is rendered in headless Chromium (Playwright) on a 600x3000 canvas at
-   deviceScaleFactor 1 and written from canvas.toDataURL('image/png'). */
+   node render.js --check    only lay out every spec block and report collisions/overflow
+   Each strip is rendered in headless Chromium (Playwright): out/NN_slug.png is a
+   600x3000 canvas in a deviceScaleFactor-1 page, out/2x/NN_slug.png a 1200x6000
+   canvas in a deviceScaleFactor-2 page; both written from canvas.toDataURL. */
 const path = require('path');
 const fs = require('fs');
 let chromium;
@@ -20,8 +22,9 @@ fs.mkdirSync(OUT, { recursive: true });
 const stripFiles = fs.readdirSync(path.join(SRC, 'strips')).filter((f) => /^\d\d_.*\.js$/.test(f)).sort();
 const args = process.argv.slice(2);
 const assembleOnly = args.includes('--assemble');
+const checkOnly = args.includes('--check');
 const wanted = args.filter((a) => /^\d+$/.test(a)).map(Number);
-const todo = assembleOnly ? [] : stripFiles.filter((f) => !wanted.length || wanted.includes(parseInt(f, 10)));
+const todo = assembleOnly || checkOnly ? [] : stripFiles.filter((f) => !wanted.length || wanted.includes(parseInt(f, 10)));
 
 async function route(page) {
   await page.route(ORIGIN + '/**', (r) => {
@@ -44,17 +47,37 @@ async function route(page) {
 }
 
 async function renderStrip(browser, f) {
-  const page = await browser.newPage({ viewport: { width: 600, height: 800 }, deviceScaleFactor: 1 });
-  page.on('console', (m) => console.log(`  [${f}]`, m.text()));
-  page.on('pageerror', (e) => console.error(`  [${f}] pageerror`, e.message));
-  await route(page);
-  await page.goto(`${ORIGIN}/?strip=${encodeURIComponent(f)}`);
-  const res = await page.evaluate(async () => { await GS.loadFonts(); return GS.run(); });
-  const buf = Buffer.from(res.png.split(',')[1], 'base64');
-  const name = `${String(res.meta.index).padStart(2, '0')}_${res.meta.slug}.png`;
-  fs.writeFileSync(path.join(OUT, name), buf);
-  console.log(`rendered ${name}  ${res.ms} ms`);
-  await page.close();
+  // 1x in a deviceScaleFactor-1 page, 2x in a deviceScaleFactor-2 page (canvas sized by devicePixelRatio)
+  for (const dpr of [1, 2]) {
+    const page = await browser.newPage({ viewport: { width: 600, height: 800 }, deviceScaleFactor: dpr });
+    page.on('console', (m) => console.log(`  [${f}]`, m.text()));
+    page.on('pageerror', (e) => console.error(`  [${f}] pageerror`, e.message));
+    await route(page);
+    await page.goto(`${ORIGIN}/?strip=${encodeURIComponent(f)}`);
+    const res = await page.evaluate(async () => { await GS.loadFonts(); return GS.run([window.devicePixelRatio]); });
+    const key = Object.keys(res.png)[0];
+    if (Number(key) !== dpr) throw new Error(`devicePixelRatio ${key} != ${dpr}`);
+    const buf = Buffer.from(res.png[key].split(',')[1], 'base64');
+    const name = `${String(res.meta.index).padStart(2, '0')}_${res.meta.slug}.png`;
+    const dir = dpr === 1 ? OUT : path.join(OUT, '2x');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, name), buf);
+    console.log(`rendered ${dpr}x ${name}  ${res.ms} ms`);
+    await page.close();
+  }
+}
+
+async function checkAll(browser) {
+  let bad = 0;
+  for (const f of stripFiles) {
+    const page = await browser.newPage();
+    await route(page);
+    await page.goto(`${ORIGIN}/?strip=${encodeURIComponent(f)}`);
+    const err = await page.evaluate(async () => { await GS.loadFonts(); return GS.checkSpec(); });
+    if (err) { bad++; console.log('FAIL', f, err); }
+    await page.close();
+  }
+  console.log(bad ? `${bad} layout failures` : 'all spec blocks fit');
 }
 
 async function collectMeta(browser) {
@@ -77,7 +100,7 @@ async function assemble(browser) {
     notes: [
       'Stops describe the BASE gradient exactly as drawn before texture; textures modulate it.',
       'Interpolation is OKLab. Linear/conic angles use CSS conventions (0deg = to top, clockwise).',
-      'Field = top 600x2400 px of each 600x3000 strip.',
+      'Field = top 600x2100 px of each 600x3000 strip; spec block = bottom 900 px. 2x exports in out/2x (1200x6000).',
     ],
     strips: metas.map(({ css, ...m }) => ({ ...m, file: `${String(m.index).padStart(2, '0')}_${m.slug}.png` })),
   }, null, 2));
@@ -86,7 +109,7 @@ async function assemble(browser) {
     ` * APPROXIMATION ONLY: the strips are rendered per pixel with procedural textures;\n` +
     ` * these declarations reproduce the untextured base ramp (OKLab interpolation) where\n` +
     ` * CSS can express the model, and the nearest CSS gradient where it cannot.\n` +
-    ` * Use on an element with a 1:4 aspect ratio (the field is 600 x 2400). */\n\n:root {\n`;
+    ` * Use on an element with a 2:7 aspect ratio (the field is 600 x 2100). */\n\n:root {\n`;
   metas.forEach((m) => { css += `  --gs-${String(m.index).padStart(2, '0')}-${m.slug}: ${m.css};\n`; });
   css += `}\n\n`;
   metas.forEach((m) => {
@@ -145,6 +168,7 @@ async function assemble(browser) {
 (async () => {
   const browser = await chromium.launch({ args: ['--js-flags=--max-old-space-size=4096'] });
   try {
+    if (checkOnly) { await checkAll(browser); return; }
     for (const f of todo) await renderStrip(browser, f);
     await assemble(browser);
   } finally {
