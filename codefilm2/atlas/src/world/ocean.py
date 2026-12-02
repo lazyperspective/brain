@@ -24,7 +24,8 @@ from . import water, sky
 BIO = S.lin("#1fb8ff")                               # the plankton's light: electric blue
 BIO2 = S.lin("#6af2ff")                              # its hottest, almost white-cyan
 SAND = S.lin("#b8b4a8")
-SKY_TOP, SKY_BOT = S.lin("#01030c"), S.lin("#04102a")
+SKY_TOP, SKY_BOT = S.lin("#01030c"), S.lin("#061636")
+HORIZON = (0.47, 0.14, S.lin("#0e3c72") * 0.9)        # the last blue of the sky above the sea, behind the palms
 FILL = S.lin("#4d6dff") / S.lin("#4d6dff").mean()
 LOOK = dict(exposure=2.1, halation=0.08, streaks=0.04)
 DENS = (0.0015, 5.0, 0.00004, 400.0)
@@ -39,12 +40,12 @@ def atl():
 
 def camera(u):
     into = N.sss(u, 6.3, 7.6)
-    x = 2.2 * u
-    z = -3.2 + 0.2 * u + 7.0 * into
-    y = 0.45 + 0.06 * np.sin(u * 1.3) + 0.9 * into
-    pitch = -9.0 * (1 - N.sss(u, 0.0, 1.2)) - 2.5 + 6.0 * into
-    yaw = -16.0 + 4.0 * N.sss(u, 1.0, 6.0) + 12.0 * into
-    return Camera(np.array([x, float(y), float(z)]), float(yaw), float(pitch), 0.0, 1250.0)
+    x = 10.0 - 2.6 * u                                              # tracking along the shore, the surf beside us
+    z = -3.6 + 0.15 * u + 6.0 * into
+    y = 0.85 + 0.05 * np.sin(u * 1.3) + 0.6 * into
+    pitch = -12.0 * (1 - N.sss(u, 0.0, 1.2)) - 5.0 + 8.0 * into
+    yaw = -54.0 + 8.0 * N.sss(u, 1.0, 6.0) + 40.0 * into
+    return Camera(np.array([x, float(y), float(z)]), float(yaw), float(pitch), 0.0, 820.0)
 
 
 def cams(u):
@@ -57,11 +58,17 @@ def ground(x, z):
     return np.where(z < 0, -0.045 * z, -0.03 * z)
 
 
+def point(x, z):
+    """the sandy point the palms stand on, running out into the sea ahead and to the left"""
+    return N.ss(1.0 - np.hypot((x + 34.0) / 11.0, (z - 2.0) / 7.0), 0.0, 0.4)
+
+
 def wet(x, z):
     """the mirror's surface map: sea and glossy wet sand reflect, dry sand does not"""
     sea = N.ss(z, -0.5, 0.5)
     damp = N.ss(z, -6.5, -2.0)
-    return (0.15 + 0.85 * np.maximum(sea, 0.55 * damp)) * np.where(z < -7.0, 0.0, 1.0), 0.45 * (1 - sea), 1.0
+    dry = np.maximum(np.where(z < -7.0, 1.0, 0.0), point(x, z))
+    return (0.15 + 0.85 * np.maximum(sea, 0.9 * damp)) * (1 - dry), 0.15 * (1 - sea), 1.0
 
 
 def breaks_at(x):
@@ -71,7 +78,7 @@ def breaks_at(x):
 
 def wave_state(j, u):
     """the crest's distance from the shore (m) for wave j at time u (waves come in every GAP / SPEED seconds)"""
-    return 42.0 - SPEED * u + GAP * j - 0.0
+    return 46.3 - SPEED * u + GAP * j
 
 
 def wave_glyphs(u, cam, A):
@@ -96,7 +103,7 @@ def wave_glyphs(u, cam, A):
         Ab = np.tile(A_, len(qs)); Br = np.tile(brk, len(qs)); Sp = float(spent)
         w = np.where(Q < 0, 0.9 * (1 - 0.45 * Br) + 0.25, 3.8)
         y = Ab * np.exp(-(Q / w) ** 2)
-        lip = Br * (1 - Sp) * 1.0 * Ab * (y / np.maximum(Ab, 1e-6)) ** 4              # the lip thrown forward
+        lip = Br * (1 - Sp) * 2.2 * Ab * (y / np.maximum(Ab, 1e-6)) ** 3 * np.exp(-np.tile(np.clip(db - d0, 0, None), len(qs)) / 4.0)  # the lip curls over
         z = d0 + Q - lip
         P = np.stack([X, y, z], -1)
         # the surface tangent down the profile, for the glyphs' orientation
@@ -108,10 +115,11 @@ def wave_glyphs(u, cam, A):
         turb = np.clip(0.5 + 1.4 * N.vnoise3(X / 0.9, Q / 0.5 + j * 7.0, np.full(len(X), u * 2.2), 1601 + j), 0, 1) ** 2
         face = N.ss(-Q, -0.3, 0.6) * N.ss(y, 0.02, 0.15)
         since = np.clip(np.tile(db, len(qs)) - d0, 0, None)                 # metres travelled since breaking
-        glow = Br * (3.6 * crest * np.exp(-since / 8.0) + 2.0 * turb * (face + 0.6 * crest) * np.exp(-since / 18.0))
-        glow = glow + Sp * turb * 0.35 * N.ss(Q, -2.0, 0.5) * (1 - N.ss(-d0, 2.0, 5.0))
-        glow = glow + 0.22 * turb * crest * N.ss(d0, 40.0, 12.0)                # the sea's sparkle as each wave steepens
-        glow = glow * N.ss(np.hypot(X - c[0], z - c[2]), 1.5, 4.0)          # the surf never quite reaches the lens
+        glow = Br * (3.6 * crest * np.exp(-since / 8.0) + 2.0 * turb * (face + 0.6 * crest) * np.exp(-since / 30.0))
+        glow = glow + Sp * turb * 0.7 * N.ss(Q, -2.0, 0.5) * (1 - N.ss(-d0, 2.0, 5.0))
+        glow = glow + 0.5 * turb * crest * N.ss(d0, 40.0, 12.0)                 # the sea's sparkle as each wave steepens
+        glow = glow * N.ss(np.hypot(X - c[0], z - c[2]), 1.0, 2.5)          # the surf never quite reaches the lens
+        glow = glow * (1 - np.tile(point(xs, np.full(len(xs), d0)), len(qs)))   # waves wrap round the point
         keep = (glow > 0.004) | (y > 0.03)
         k = np.nonzero(keep)[0]
         P_all.append(P[k]); U_all.append(U[k]); V_all.append(V[k]); E_all.append(glow[k]); J_all.append(np.full(len(k), j))
@@ -148,7 +156,7 @@ def sand_slots():
     P, Em = [], []
     for z, em in rows:
         half = 4.0 + 1.6 * abs(z + 3.2)
-        xs = np.arange(-6.0 - half, 18.0 + half, 0.6 * em)
+        xs = np.arange(-45.0 - half, 25.0 + half, 0.6 * em)
         P.append(np.stack([xs, -0.045 * z * np.ones(len(xs)), np.full(len(xs), z)], -1)); Em.append(np.full(len(xs), em))
     return np.concatenate(P), np.concatenate(Em)
 
@@ -161,7 +169,7 @@ def sand_glyphs(u, cam, A, LP, LPhi):
     up = np.broadcast_to([0.0, 1.0, 0.0], P.shape)
     E = Fm.irradiance(P, up, LP, LPhi)
     damp = N.ss(P[:, 2], -6.5, -2.0)
-    rad = SAND[None] * (0.55 - 0.35 * damp[:, None]) * (E + 0.004 * FILL[None]) / np.pi
+    rad = SAND[None] * (0.55 - 0.35 * damp[:, None]) * (E + 0.16 * FILL[None]) / np.pi
     ch, _ = material.stream("world/ocean.py", A)
     k = np.nonzero(near)[0]
     return R.Glyphs(P, em, (rad * 3.0).astype(np.float32), (1 - 0.6 * damp).astype(np.float32), np.full(len(P), 0.4),
@@ -172,8 +180,9 @@ def sand_glyphs(u, cam, A, LP, LPhi):
 def palm_slots():
     """three palms on the left, leaning over the beach: trunks and fronds as glyph silhouettes"""
     P = []
-    for k, (base, crown) in enumerate((((2.0, 0.0, -10.0), (3.0, 6.0, 6.5)), ((-3.0, 0.0, -12.0), (-2.5, 6.8, 5.0)),
-                                       ((9.0, 0.0, -11.0), (10.5, 5.8, 7.0)))):
+    # on a sandy point running out into the sea ahead of us, leaning over the water
+    for k, (base, crown) in enumerate((((-30.0, 0.6, 2.0), (-27.0, 7.4, 6.5)), ((-34.0, 0.6, 0.0), (-31.5, 8.6, 3.0)),
+                                       ((-38.0, 0.6, 3.5), (-36.0, 6.6, 8.0)), ((-42.0, 0.6, 1.0), (-41.0, 9.0, 4.5)))):
         base, crown = np.array(base), np.array(crown)
         t = np.linspace(0, 1, 160)[:, None]
         mid = np.array([base[0], crown[1] * 0.75, base[2]])                      # a coconut palm's long curve
@@ -235,7 +244,7 @@ def hdr(u):
     R.draw(buf, R.project(g.mirrored(), cam, cam0, cam1, A, 0.5), A)
     ref = ref + buf[..., :3] + C.glow(buf[..., :3], 0.5, 0.0) * 0.8
     ref = C.mirror_air(ref, cam, T_air, L_air)
-    img = C.background(SKY_TOP, SKY_BOT)
+    img = C.background(SKY_TOP, SKY_BOT, glow=HORIZON)
     buf = R.new_buffer()
     for gs in sky.glyphs(u + 40.0, A, cam):
         R.draw(buf, R.project(gs, cam, cam0, cam1, A), A)
@@ -252,7 +261,7 @@ def hdr(u):
     buf = R.new_buffer(); R.draw(buf, R.project(palm_glyphs(u, A), cam, cam0, cam1, A), A)
     img = C.solid(img, buf, 1.0, 6.0)
     img = img * T_air + L_air
-    for amt, col in ((1 - N.sss(u, 0.2, 0.9), S.lin("#c9d6ff")), (N.sss(u, 6.6, 7.4), BIO)):
+    for amt, col in ((1 - N.sss(u, 0.25, 1.0), S.lin("#c9d6ff") * 2.0), (N.sss(u, 6.6, 7.4), BIO)):
         sp = spray(u, cam, A, float(amt), col)
         if sp is None: continue
         buf = R.new_buffer()

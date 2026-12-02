@@ -33,7 +33,9 @@ def atl():
 
 
 def altitude(u):
-    return float(245.0 * np.exp(np.log(38000.0 / 245.0) * N.sss(u, 0.0, 3.3)))
+    """from inside the cloud deck to the height of an orbiting station, then a long fall toward the curtains"""
+    up = 245.0 * np.exp(np.log(240000.0 / 245.0) * N.sss(u, 0.0, 3.2))
+    return float(up - 110000.0 * N.ss(u, 3.4, 4.8) ** 2)
 
 
 def camera(u):
@@ -41,8 +43,8 @@ def camera(u):
     into the aurora: a rush of three hundred kilometres in a second and a half, the planet's lights streaking"""
     h = altitude(u)
     dive = N.ss(u, 3.3, 4.8) ** 2.2
-    pitch = 40.0 * (1 - N.sss(u, 0.2, 2.2)) - 6.0 * N.sss(u, 0.2, 2.2) + 14.0 * N.sss(u, 3.4, 4.7)
-    z = 300000.0 * dive
+    pitch = 40.0 * (1 - N.sss(u, 0.2, 2.6)) - 11.0 * N.sss(u, 0.2, 2.6) - 6.0 * N.sss(u, 3.4, 4.7)
+    z = 620000.0 * dive
     return Camera(np.array([0.0, h, z]), -3.0 + 3.0 * N.sss(u, 3.4, 4.7), float(pitch), 0.0, 820.0)
 
 
@@ -61,7 +63,7 @@ def on_sphere(r, a, height=0.0):
 def surface_slots():
     """rings of glyph slots round the point beneath us: em grows with distance"""
     rs, r = [], 120.0
-    while r < 1.3e6:
+    while r < 2.7e6:
         rs.append(r); r *= 1.018
     R_, A_, E_ = [], [], []
     for k, r in enumerate(rs):
@@ -137,11 +139,12 @@ def limb_glyphs(u, cam, A):
     rh = th * RE
     na = 2400
     a = np.linspace(-np.pi, np.pi, na, endpoint=False)
-    rows = np.linspace(0, 70000.0, 26)
+    rows = np.linspace(0, 110000.0, 40)
     A_, H_ = np.meshgrid(a, rows); A_, H_ = A_.ravel(), H_.ravel()
     P = on_sphere(np.full(len(A_), rh * 1.02), A_, H_)
-    k = H_ / 70000.0
-    col = (AIR[None] * np.exp(-k * 3.5)[:, None] * 0.9 + AIR2[None] * (np.exp(-((k - 0.45) / 0.25) ** 2) * 0.25)[:, None])
+    k = H_ / 110000.0
+    col = (AIR[None] * np.exp(-k * 5.0)[:, None] * 1.1 + AIR2[None] * (np.exp(-((k - 0.35) / 0.2) ** 2) * 0.25)[:, None]
+           + S.lin("#62ff9c")[None] * (np.exp(-((H_ - 95000.0) / 4000.0) ** 2) * 0.55)[:, None])   # the thin green airglow
     dist = np.linalg.norm(P - np.asarray(cam.pos), axis=1)
     ch, _ = material.stream("world/above.py", A)
     return R.Glyphs(P, dist * 6.0 / cam.focal, (col * 0.8 * vis).astype(np.float32), np.ones(len(P), np.float32), np.full(len(P), 0.4),
@@ -149,26 +152,30 @@ def limb_glyphs(u, cam, A):
 
 
 def aurora_glyphs(u, A):
-    """curtains on the northern limb: rays of code on the curve of the planet"""
-    nr, ns = 1700, 56
-    s = (np.arange(nr) + 0.5) / nr
-    az = (s - 0.5) * np.radians(120.0)
-    r = 3.6e5 + 6e4 * np.sin(s * 9.0 + 0.3 * u) + 3e4 * N.vnoise2(s * 30.0 - 0.2 * u, np.full(nr, 0.5), 1821)
-    base = on_sphere(r, az, 100e3)
-    up = (base - CENTRE) / np.linalg.norm(base - CENTRE, axis=1, keepdims=True)
-    k = np.arange(ns)
-    em = 2600.0
-    a = np.broadcast_to(np.mod(k[None, :] * 0.6 * em + aurora.STREAM * u, ns * 0.6 * em), (nr, ns))
-    P = base[:, None, :] + up[:, None, :] * a[:, :, None]
-    bright = (0.4 + 0.9 * np.clip(N.vnoise2(s * 40.0 - u * 1.2, np.full(nr, 2.0), 1822), -0.3, 0.8)) ** 2
-    col = aurora.colour(a.ravel(), 0.4) * (np.repeat(bright, ns) * aurora.GAIN * 0.28)[:, None]
+    """three curtains standing on the planet, at different distances, folded and rippling: depth on the limb"""
     tp, _ = material.tape("world/above.py", A)
-    cid = tp[(np.repeat(np.arange(nr) * 97, ns) + np.tile(k, nr)) % len(tp)]
-    keep = cid >= 0
-    P = P.reshape(-1, 3)[keep]; col = col[keep]
-    U = np.repeat(up, ns, 0)[keep]
-    return R.Glyphs(P, np.full(len(P), em), col.astype(np.float32), np.ones(len(P), np.float32), np.full(len(P), 0.6), cid[keep],
-                    mode=1, u=U, vel=U * aurora.STREAM)
+    out_P, out_c, out_U, out_id, out_e = [], [], [], [], []
+    for c, (r0, span, nr, em, fold) in enumerate(((7.0e5, 70.0, 1500, 2400.0, 9e4), (1.0e6, 90.0, 1300, 3200.0, 1.2e5),
+                                                   (1.45e6, 110.0, 1100, 4200.0, 1.5e5))):
+        s = (np.arange(nr) + 0.5) / nr
+        az = (s - 0.5) * np.radians(span) + 0.15 * c
+        r = r0 + fold * (0.6 * np.sin(s * 7.0 + 0.4 * u + c) + 0.4 * N.vnoise2(s * 22.0 - 0.5 * u, np.full(nr, 0.5 + c), 1821 + c))
+        base = on_sphere(r, az, 100e3)
+        up = (base - CENTRE) / np.linalg.norm(base - CENTRE, axis=1, keepdims=True)
+        ns = int(150e3 / (0.6 * em)); k = np.arange(ns)
+        a = np.broadcast_to(np.mod(k[None, :] * 0.6 * em + aurora.STREAM * u, ns * 0.6 * em), (nr, ns))
+        P = base[:, None, :] + up[:, None, :] * a[:, :, None]
+        race = 0.6 + 0.4 * np.sin(2 * np.pi * (s * 8.0 - 0.7 * u) + c)
+        bright = ((0.35 + 0.9 * np.clip(N.vnoise2(s * 40.0 - u * 1.2, np.full(nr, 2.0 + c), 1822), -0.3, 0.8)) ** 2) * race
+        bright = bright * N.ss(s, 0, 0.1) * N.ss(1 - s, 0, 0.1) * (1.0 - 0.25 * c)
+        col = aurora.colour(a.ravel(), 0.5) * (np.repeat(bright, ns) * aurora.GAIN * 0.30)[:, None]
+        cid = tp[(np.repeat(np.arange(nr) * 97 + c * 5003, ns) + np.tile(k, nr)) % len(tp)]
+        keep = (cid >= 0) & (col.max(1) > 0.02)
+        out_P.append(P.reshape(-1, 3)[keep]); out_c.append(col[keep]); out_U.append(np.repeat(up, ns, 0)[keep])
+        out_id.append(cid[keep]); out_e.append(np.full(keep.sum(), em))
+    P = np.concatenate(out_P); U = np.concatenate(out_U)
+    return R.Glyphs(P, np.concatenate(out_e), np.concatenate(out_c).astype(np.float32), np.ones(len(P), np.float32),
+                    np.full(len(P), 0.6), np.concatenate(out_id), mode=1, u=U, vel=U * aurora.STREAM)
 
 
 def hdr(u):

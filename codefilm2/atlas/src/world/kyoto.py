@@ -28,8 +28,10 @@ from ..engine import style as S, material, atlas, raster as R, noise as N, compo
 from ..engine.camera import Camera
 from . import water, rain, sky
 
-NGATES = 31
-GZ0, GDZ = 1.0, 1.15                               # first gate, spacing (m)
+NGATES = 11
+GZ0, GDZ = 1.0, 2.1                                # first gate, spacing (m); then the path opens onto a terrace
+LAST_GATE = 35.75                                  # one more gate at the top, holding the great lantern
+PAGODA = np.array([-14.0, 0.0, 62.0])              # revealed across the terrace, black against the sky
 HALF = 1.30                                        # pillar centres at x = +-HALF
 BIG = np.array([0.0, 1.75, 36.35])                 # the great lantern at the top of the path
 VERMILION = S.lin("#e63a16")
@@ -39,7 +41,7 @@ PETAL = S.lin("#ffb7d0")
 SKY_TOP, SKY_BOT = S.lin("#05061a"), S.lin("#0b0a1c")
 FILL = S.lin("#7d8cff") / S.lin("#7d8cff").mean()
 LOOK = dict(exposure=1.9, halation=0.16)
-DENS = (0.035, 4.0, 0.010, 60.0)
+DENS = (0.012, 4.0, 0.003, 60.0)
 
 
 @functools.lru_cache(maxsize=1)
@@ -49,13 +51,18 @@ def atl():
 
 def camera(u):
     """glide up the path; at the start we are still looking up into the rain, at the end into the great lantern"""
-    k = N.sss(u, 0.0, 1.9)
-    z = -1.2 + 4.75 * u + 1.25 * N.sss(u, 6.5, 7.7)
-    y = 1.55 + 0.20 * N.sss(u, 6.0, 7.6)
-    x = 0.10 * np.sin(u * 0.8) * (1 - N.sss(u, 6.0, 7.4))
-    pitch = 68.0 * (1 - k) + 1.5 * k
-    yaw = 3.0 * np.sin(u * 0.55) * (1 - N.sss(u, 6.0, 7.4))
-    return Camera(np.array([x, float(y), z]), float(yaw), float(pitch), 0.0, 950.0)
+    k = N.sss(u, 0.0, 2.2)
+    # ease into the walk (no smear while we still look up), then a steady glide; a final push into the lantern
+    a = min(u, 1.8)
+    z = -1.2 + 1.5 * a + (3.4 / 3.6) * a * a + 4.9 * max(u - 1.8, 0.0) + 3.5 * N.sss(u, 6.4, 7.6)
+    z = BIG[2] - 0.42 - 0.6 * np.log1p(np.exp(-(z - (BIG[2] - 0.42)) / 0.6))           # come to rest at the paper
+    out = N.sss(u, 6.3, 7.5)
+    y = 1.30 + 0.45 * out
+    x = 0.42 * (1 - out) + 0.15 * np.sin(u * 0.9) * (1 - out)
+    reveal = N.sss(u, 4.3, 5.4) * (1 - N.sss(u, 5.8, 7.0))          # out of the tunnel: look left, to the pagoda
+    pitch = 68.0 * (1 - k) + 2.0 * k + 6.0 * reveal
+    yaw = -4.0 * (1 - out) - 26.0 * reveal
+    return Camera(np.array([float(x), float(y), float(z)]), float(yaw), float(pitch), 0.0, 760.0)
 
 
 def cams(u):
@@ -75,8 +82,8 @@ def build():
     def add(form, kind): parts.append(form); kinds.append(np.full(len(form[0]), kind))
     em = 0.055
     lanterns = []
-    for g in range(NGATES):
-        z = GZ0 + g * GDZ
+    for g in range(NGATES + 1):
+        z = GZ0 + g * GDZ if g < NGATES else LAST_GATE
         for sx in (-1, 1):
             add(Fm.cylinder((sx * HALF, 0.0, z), 0.15, 3.25, em), 0)
         # kasagi (top beam, ends lifting) and nuki (tie beam): front, back and underside
@@ -86,22 +93,29 @@ def build():
                 P[:, 1] += 0.14 * (np.abs(P[:, 0]) / w) ** 3 * (y0 > 3)
                 add((P, U, V, N_), 1 if y0 > 3 else 0)
             add(Fm.plane((-w, y0, z - d), (1, 0, 0), (0, 0, 1), 2 * w, 2 * d, em), 0)
-        if g % 2 == 1 and g < NGATES - 1:
-            side = 0.82 if (g // 2) % 2 == 0 else -0.82
+        if g < NGATES:
+            side = 0.82 if g % 2 == 0 else -0.82
             c = np.array([side, 2.30, z]); lanterns.append(c)
             add(Fm.ellipsoid(c, 0.17, 0.25, 0.026, cap=0.08), 2)
+    for k, z in enumerate((24.5, 28.0, 31.5)):                     # lanterns on posts along the terrace
+        for sx in (-1.9, 1.9):
+            c = np.array([sx, 1.35, z]); lanterns.append(c)
+            add(Fm.ellipsoid(c, 0.14, 0.2, 0.024, cap=0.08), 2)
+            add(Fm.cylinder((sx, 0.0, z), 0.05, 1.12, 0.03), 4)
     lanterns.append(BIG)
     add(Fm.ellipsoid(BIG, 0.46, 0.56, 0.030, cap=0.06), 3)
     # the gilded inscription: a column of upright letters down the front of every left pillar, a few gates apart
     words = inscriptions(); ins_P, ins_k = [], []
-    for g in range(0, NGATES - 1, 2):
-        z = GZ0 + g * GDZ - 0.155; text = words[(g // 2) % len(words)]
-        for i, ch in enumerate(text):
-            ins_P.append((-HALF + 0.005, 2.85 - i * 0.075, z)); ins_k.append(ch)
+    for g in range(NGATES):
+        for side in (-1, 1):
+            z = GZ0 + g * GDZ - 0.156; text = words[(2 * g + (side > 0)) % len(words)]
+            for i, ch in enumerate(text[:34]):
+                if ch != " ": ins_P.append((side * HALF, 2.80 - i * 0.078, z)); ins_k.append(ch)
     # the forest beyond: tall dark cedars on both sides
     for k in range(70):
         sx = -1 if k % 2 else 1
         x = sx * (2.6 + 9 * N.rand(70, 1401)[k]); z = -3 + 45 * N.rand(70, 1402)[k]
+        if sx < 0 and z > 19.0: continue                           # the trees part on the left: the view opens
         add(Fm.cylinder((x, 0.0, z), 0.35 + 0.2 * N.rand(70, 1403)[k], 16.0, 0.09), 4)
     P, U, V, N_ = Fm.join(*parts); kind = np.concatenate(kinds)
     return P, U, V, N_, kind, np.array(lanterns), np.array(ins_P), ins_k
@@ -124,8 +138,8 @@ def gate_glyphs(u, cam, A):
     amb = amb + 0.035 * AMBER[None]                                               # and lantern light bounced off everything
     alb = np.where(kind[:, None] == 4, S.lin("#3a3f3a")[None] * 0.5, VERMILION[None] * 0.85)
     # black bases on the pillars, black tops on the kasagi, as on a real torii
-    dark = (kind == 0) & (P[:, 1] < 0.42)
-    alb = np.where(dark[:, None], np.array([0.03, 0.03, 0.035])[None], alb)
+    dark = ((kind == 0) & (P[:, 1] < 0.42)) | ((kind == 1) & (P[:, 1] > 3.40 + 0.14 * (np.abs(P[:, 0]) / 1.95) ** 3))
+    alb = np.where(dark[:, None], np.array([0.035, 0.035, 0.04])[None], alb)          # black lacquer: bases and tops
     rad = alb * (E + amb) / np.pi
     ch, cl = material.stream("world/kyoto.py", A)
     # the lanterns burn: paper glowing amber, with darker ribs every few rows and black caps
@@ -141,7 +155,7 @@ def gate_glyphs(u, cam, A):
     # the inscriptions: gold leaf, lit by the lanterns and catching a little of their glow
     ids = A.ids(insk)
     Ei = Fm.irradiance(insP, np.broadcast_to([0, 0, -1.0], insP.shape), LP, LPhi)
-    gi = R.Glyphs(insP, np.full(len(insP), 0.062), (GOLD[None] * (Ei / np.pi * 2.2 + 0.05) * 3.0).astype(np.float32),
+    gi = R.Glyphs(insP, np.full(len(insP), 0.070), (GOLD[None] * (Ei / np.pi * 2.6 + 0.12) * 3.0).astype(np.float32),
                   np.ones(len(insP), np.float32), np.full(len(insP), 0.9), ids, mode=2,
                   u=np.broadcast_to([1.0, 0, 0], insP.shape), v=np.broadcast_to([0, -1.0, 0], insP.shape))
     return g, gi, lan
@@ -177,13 +191,13 @@ def ground_glyphs(u, cam, A):
 
 
 @functools.lru_cache(maxsize=1)
-def petal_lattice(n=900):
+def petal_lattice(n=380):
     return np.stack([N.rand(n, 1431), N.rand(n, 1432), N.rand(n, 1433)], -1)
 
 
 def petal_glyphs(u, cam, A):
-    n = 900; Q = petal_lattice(n)
-    box = np.array([5.0, 3.0, 9.0])
+    n = 380; Q = petal_lattice(n)
+    box = np.array([2.4, 1.6, 4.5])
     base = Q * 2 * box + np.array([0.35, -0.55, 0.15]) * u
     sway = np.stack([N.vnoise2(np.arange(n) * 0.3, np.full(n, u * 0.7), 1434), 0.4 * N.vnoise2(np.arange(n) * 0.2, np.full(n, u * 0.6), 1435),
                      N.vnoise2(np.arange(n) * 0.25, np.full(n, u * 0.7), 1436)], -1) * 0.6
@@ -195,11 +209,44 @@ def petal_glyphs(u, cam, A):
     E = np.zeros((n, 3))
     for k in range(len(LP)): E += LPhi[k] / (((P - LP[k]) ** 2).sum(1) + 0.2)[:, None]
     edge = np.prod(1 - N.ss(np.abs(rel) / box, 0.7, 1.0), axis=1)
-    col = PETAL[None] * (E / np.pi * 0.9 + 0.004) * edge[:, None] * 2.5
+    col = PETAL[None] * (0.35 * E.mean(1, keepdims=True) / np.pi + 0.010) * edge[:, None] * 2.5   # pink, lit
     ch, _ = material.stream("world/kyoto.py", A)
     roll = 2 * np.pi * N.rand(n, 1437) + u * (1 + 2 * N.rand(n, 1438))
-    return R.Glyphs(P, np.full(n, 0.028), col.astype(np.float32), np.ones(n, np.float32), np.full(n, 0.7), ch[(np.arange(n) * 13) % len(ch)],
+    return R.Glyphs(P, np.full(n, 0.024), col.astype(np.float32), np.ones(n, np.float32), np.full(n, 0.7), ch[(np.arange(n) * 13) % len(ch)],
                     roll=roll, vel=np.broadcast_to([0.35, -0.55, 0.15], (n, 3)))
+
+
+def _pagoda(px, py):
+    """a five-storey pagoda in elevation (metres, y up, centred on x = 0): storeys, upturned eaves, the spire"""
+    inside = np.zeros(px.shape, bool); y = 1.2
+    inside |= (np.abs(px) < 7.5) & (py < 1.2)                                       # the plinth
+    for k in range(5):
+        w = 4.6 - 0.55 * k
+        inside |= (np.abs(px) < w) & (py >= y) & (py < y + 3.0)                   # the storey
+        ry = y + 3.0; rw = w + 2.6 - 0.2 * k
+        lift = 0.55 * (np.abs(px) / rw) ** 4
+        inside |= (np.abs(px) < rw) & (py >= ry - 0.1 + lift - 0.25) & (py < ry + 0.75 + lift - 0.35 * np.abs(px) / rw)
+        y = ry + 0.7
+    inside |= (np.abs(px) < 0.22) & (py >= y) & (py < y + 7.5)                      # the spire and its rings
+    inside |= (np.abs(px) < 0.6) & (py >= y) & (py < y + 7.0) & (np.mod(py - y, 1.0) < 0.25)
+    return inside
+
+
+@functools.lru_cache(maxsize=1)
+def pagoda_slots():
+    em = 0.34
+    X, Y = np.meshgrid(np.arange(-8.0, 8.0, 0.5 * em), np.arange(0.0, 36.0, 0.9 * em)); X, Y = X.ravel(), Y.ravel()
+    k = _pagoda(X, Y)
+    return np.stack([PAGODA[0] + X[k], Y[k], np.full(k.sum(), PAGODA[2])], -1), em
+
+
+def pagoda_glyphs(A):
+    P, em = pagoda_slots()
+    n = len(P)
+    lit = (N.rand(n, 1441) < 0.035) & (np.mod(P[:, 1] - 1.2, 3.7) < 2.4)            # a few windows burning
+    col = np.where(lit[:, None], AMBER[None] * 2.5, np.array([0.0012, 0.0010, 0.0022])[None])
+    ch, _ = material.stream("world/kyoto.py", A)
+    return R.Glyphs(P, np.full(n, em), col.astype(np.float32), np.ones(n, np.float32), np.full(n, 0.85), ch[np.arange(n) % len(ch)])
 
 
 def depth_fn(o, D):
@@ -232,7 +279,9 @@ def hdr(u):
     buf = R.new_buffer(0.5); R.draw(buf, R.project(lamp_glyphs.mirrored(), cam, cam0, cam1, A, 0.5), A)
     ref = ref + C.glow(buf[..., :3], 0.5, 0.0) * 0.8
     ref = C.mirror_air(ref, cam, T_air, L_air)
-    img = C.background(SKY_TOP, SKY_BOT)
+    img = C.background(SKY_TOP, SKY_BOT, glow=(0.50, 0.18, S.lin("#4a2c66") * 1.3))     # the city's glow under the cloud
+    buf = R.new_buffer(); R.draw(buf, R.project(pagoda_glyphs(A), cam, cam0, cam1, A), A)
+    img = C.solid(img, buf, 1.0, 8.0)
     img = water.reflect(img, ref, u, cam, amp=0.12, body=S.lin("#0b0a0c"), surface=puddles)
     buf = R.new_buffer(); R.draw(buf, R.project(ground_glyphs(u, cam, A), cam, cam0, cam1, A), A)
     img = C.solid(img, buf, 0.7, 2.5)
@@ -241,7 +290,7 @@ def hdr(u):
     img = img + C.glow(buf[..., :3], 1.0, 0.10) * 0.7
     img = img * T_air + L_air
     # the rain, lit only where a lantern reaches it, and the petals
-    for gl, soft in ((rain.glyphs(u + 50.0, cam, A, (LP, LPhi * 1.4), ambient=0.0015 * FILL), 1.4),
+    for gl, soft in ((rain.glyphs(u + 50.0, cam, A, (LP, LPhi * 3.0), ambient=0.002 * FILL), 1.4),
                      (petal_glyphs(u, cam, A), 1.0)):
         buf = R.new_buffer()
         s = R.project(gl, cam, cam0, cam1, A, near=0.12)

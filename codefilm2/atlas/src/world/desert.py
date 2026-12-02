@@ -17,7 +17,7 @@ streams of code that blow past the lens.
 import functools
 import numpy as np
 import cv2
-from ..engine import style as S, material, atlas, raster as R, noise as N, compose as C, light
+from ..engine import style as S, material, atlas, raster as R, noise as N, compose as C, light, forms as Fm
 from ..engine.camera import Camera
 from ..engine.land import Land
 from . import sky
@@ -26,7 +26,7 @@ MOON_EL = np.radians(1.30)
 MOON_DIR = np.array([0.0, np.sin(MOON_EL), np.cos(MOON_EL)])
 MOON_D, MOON_R = 1.0e6, 1.0e6 * np.tan(np.radians(1.6))
 CREST = 0.0                                          # the camera stands on the crest at z ~ 0
-SAND = S.lin("#cfc6b6")
+SAND = S.lin("#efdcae")                               # pale silver-gold where the moon reaches
 SILVER = S.lin("#e8eeff")
 INDIGO = S.lin("#3a3fa8") / S.lin("#3a3fa8").mean()
 SKY_TOP, SKY_BOT = S.lin("#03061c"), S.lin("#0d1440")
@@ -41,21 +41,19 @@ def atl():
 
 
 def height(x, z):
-    """transverse dunes: a slow climb to each crest and a steep slip face behind it, wandering in plan"""
+    """a sea of transverse dunes: long windward slopes up to razor crests, steep slip faces behind them, in ranks
+    that wander in plan and recede to the horizon; plus the dune we stand on and the caravan's ridge"""
     x = np.asarray(x, np.float64); z = np.asarray(z, np.float64)
-    warp = 45.0 * N.vfbm2(x / 420.0, z / 420.0, 3, 1501) + 0.10 * x
-    def dune(zz, lam, amp):
+    warp = 70.0 * N.vfbm2(x / 520.0, z / 520.0, 3, 1501) + 0.12 * x
+    def dune(zz, lam):
         ph = zz / lam + 0.25; p = ph - np.floor(ph)
-        return amp * np.where(p < 0.78, (p / 0.78) ** 1.6, ((1 - p) / 0.22) ** 2.2)
-    amp = 17.0 + 8.0 * N.vfbm2(x / 600.0 + 3.0, z / 600.0, 3, 1502)
-    field = dune(z + warp, 130.0, 1.0) * amp * (0.75 + 0.25 * dune(x * 0.6 + z * 0.3 + 2 * warp, 260.0, 1.0))
-    # an interdune valley between our dune and the caravan's ridge, so nothing stands in the way of the moon
+        return np.where(p < 0.74, (p / 0.74) ** 1.35, ((1 - p) / 0.26) ** 1.6)          # a cusp at the crest
+    amp = 46.0 + 22.0 * N.vfbm2(x / 700.0 + 3.0, z / 700.0, 3, 1502)
+    field = amp * dune(z + warp, 260.0) + 0.30 * amp * dune(z * 0.9 + x * 0.35 + 1.6 * warp, 110.0)
     field = field * (1 - 0.85 * np.exp(-(x / 260.0) ** 2) * N.ss(z, 30.0, 90.0) * (1 - N.ss(z, 280.0, 330.0)))
-    # two great dunes: the one we stand on, and the ridge the caravan walks along, 350 m toward the moon
     def ridge(z0, a, w): return a * np.exp(-((z + 0.25 * warp - z0) / w) ** 2) * (1 + 0.15 * N.vfbm2(x / 300.0, z / 300.0, 2, 1505))
     big = np.maximum(ridge(0.0, 34.0, 55.0), ridge(CARAVAN_Z, 35.5, 45.0))
-    ripple = 0.10 * np.sin((z + 0.3 * x) * 2.4 + 2 * N.vnoise2(x / 9.0, z / 9.0, 1503))
-    return np.maximum(field, big + 0.4 * field) + 3.0 * N.vfbm2(x / 90.0, z / 90.0, 3, 1504) + ripple
+    return np.maximum(field * 0.8, big + 0.3 * field) + 2.0 * N.vfbm2(x / 90.0, z / 90.0, 3, 1504)
 
 
 def ground_y(x, z):
@@ -108,18 +106,18 @@ def dunes():
 @functools.lru_cache(maxsize=1)
 def ridge():
     """the caravan's ridge, typeset finely for the long lens (seen only while the lens is long)"""
-    refs = [camera(u) for u in (0.6, 1.3)]
+    refs = [camera(u) for u in (0.6, 1.3, 1.8, 2.3)]
     return Land("ridge", height, *BOXES, refs, [(250.0, 700.0, 3.5)], open(__file__).read(), floor=0.0, ceiling=400.0, reach=2500.0)
 
 
 def warm():
-    dunes().glyphs; ridge().glyphs
+    dunes().grids; ridge().glyphs; sand_rows()
 
 
 def moon_light(u=0.0, gain=1.0):
     """the moon as a light; it climbs (a little faster than the real one) once we have turned away from it"""
     w = N.sss(u, 2.8, 5.0)
-    el = MOON_EL + np.radians(24.0) * w; az = np.radians(150.0) * w
+    el = MOON_EL + np.radians(7.5) * w; az = np.radians(-62.0) * w
     d = np.array([np.sin(az) * np.cos(el), np.sin(el), np.cos(az) * np.cos(el)])
     return d[None] * MOON_D, (S.lin("#fff4e6") * 1.1e12 * gain)[None]
 
@@ -132,9 +130,8 @@ def moon_slots():
     r = np.hypot(X, Y) / MOON_R
     keep = r < 1.0
     X, Y, r = X[keep], Y[keep], r[keep]
-    maria = N.ss(N.vfbm2(X / 9000.0 + 2, Y / 9000.0, 4, 1511), 0.05, 0.30)
-    crater = N.ss(1 - np.abs(N.vnoise2(X / 2500.0, Y / 2500.0, 1512)) * 2.2, 0.75, 1.0)
-    alb = (1.0 - 0.45 * maria) * (0.92 + 0.12 * crater) * (1 - 0.35 * r ** 3)        # maria, rays, limb darkening
+    maria = N.ss(N.vfbm2(X / 11000.0 + 2, Y / 11000.0, 3, 1511), 0.0, 0.35)   # the seas: broad, soft-edged
+    alb = (1.0 - 0.38 * maria) * (1 - 0.28 * r ** 2)                              # and limb darkening
     up = np.array([0.0, np.cos(MOON_EL), -np.sin(MOON_EL)]); right = np.array([1.0, 0.0, 0.0])
     P = MOON_DIR[None] * MOON_D + X[:, None] * right[None] - Y[:, None] * up[None] * -1
     return P, np.full(len(P), em), alb, r
@@ -145,7 +142,7 @@ def moon_glyphs(A):
     ch, _ = material.tape("world/desert.py", A)
     cid = ch[np.arange(len(P)) % len(ch)]
     col = SILVER[None] * (3.2 * alb)[:, None]
-    return R.Glyphs(P, em, col.astype(np.float32), N.ss(1 - r, 0.0, 0.01).astype(np.float32), np.full(len(P), 0.95), cid)
+    return R.Glyphs(P, em, col.astype(np.float32), N.ss(1 - r, 0.0, 0.04).astype(np.float32), np.full(len(P), 0.95), cid)
 
 
 def _camel(px, py, t, phase):
@@ -186,24 +183,76 @@ def caravan_glyphs(u, A):
                     vel=np.broadcast_to([1.6, 0, 0], P.shape))
 
 
+BANDS_D = (0.0, 60.0, 400.0, 2000.0, 1e9)
+
+
+@functools.lru_cache(maxsize=1)
+def sand_rows():
+    """the dunes' skin: rows of code lying on the sand, parallel to the crests like wind ripples, finer near us and
+    coarser far away (a row spacing proportional to distance: level of detail by construction), with normals and
+    horizons (their shadows); cached on disk by this file's code"""
+    import hashlib, os
+    from ..engine import land as LD
+    key = hashlib.sha1(open(__file__).read().encode()).hexdigest()[:10]
+    f = os.path.join(LD.CACHE, "sandrows_%s.npz" % key)
+    if os.path.exists(f):
+        d = np.load(f); return {k: d[k] for k in d.files}
+    b = _base(); rows = []; z = b[2] - 90.0
+    while z < b[2] + 7000.0:
+        d = max(abs(z - b[2]), 5.0); em = max(0.0118 * d, 0.06)
+        rows.append((z, em, d)); z += 1.12 * em
+    P, E, RW, CL = [], [], [], []
+    for j, (z, em, d) in enumerate(rows):
+        adv = 0.6 * em
+        i = np.arange(np.floor((-1.0 * d - 70.0) / adv), np.ceil((3.2 * d + 70.0) / adv))
+        x = i * adv
+        P.append(np.stack([x, height(x, np.full(len(x), z)), np.full(len(x), z)], -1))
+        E.append(np.full(len(x), em)); RW.append(np.full(len(x), j)); CL.append(i.astype(np.int64))
+    P = np.concatenate(P); em = np.concatenate(E)
+    eps = np.maximum(em, 0.3)
+    hx = (height(P[:, 0] + eps, P[:, 2]) - height(P[:, 0] - eps, P[:, 2])) / (2 * eps)
+    hz = (height(P[:, 0], P[:, 2] + eps) - height(P[:, 0], P[:, 2] - eps)) / (2 * eps)
+    nrm = np.stack([-hx, np.ones(len(P)), -hz], -1); nrm /= np.linalg.norm(nrm, axis=1, keepdims=True)
+    fine, coarse = dunes().grids
+    hor = LD.horizon(fine, coarse, dunes().G, P, 16, 2500.0)
+    out = dict(P=P, em=em, row=np.concatenate(RW), col=np.concatenate(CL), nrm=nrm, hor=hor,
+               dist=np.linalg.norm(P[:, [0, 2]] - b[[0, 2]], axis=1))
+    np.savez(f + ".tmp.npz", **out); os.replace(f + ".tmp.npz", f)
+    return out
+
+
+def sand_glyphs(u, A):
+    L = sand_rows()
+    LP, LPhi = moon_light(u)
+    E = light.irradiance(L["P"], L["nrm"], L["hor"], LP, LPhi, np.array([0, -1e6, 0.0]), np.zeros(3), np.array([0, 1.0, 0]))
+    ny = L["nrm"][:, 1:2]
+    fill = 0.075 * (0.4 + 0.6 * ny)                                             # deep indigo in every shadow
+    rad = SAND[None] * 0.8 * E / np.pi + S.lin("#2c3290")[None] * fill / np.pi
+    lum = rad.mean(1)
+    wgt = 0.15 + 0.75 * N.ss(np.log10(np.maximum(lum, 1e-6)), -2.6, -0.5)
+    ch, _ = material.stream("world/desert.py", A)
+    cid = ch[(L["row"].astype(np.int64) * 409 + L["col"]) % len(ch)]
+    return R.Glyphs(L["P"], L["em"], (rad * 3.0).astype(np.float32), np.ones(len(lum), np.float32), wgt, cid)
+
+
 def dune_glyphs(u, A, land=None):
+    """the long lens's finer typesetting of the caravan's ridge, lit exactly as the sand rows are"""
     L = (land or dunes()).glyphs
     LP, LPhi = moon_light(u)
     E = light.irradiance(L["P"], L["nrm"], L["hor"], LP, LPhi, np.array([0, -1e6, 0.0]), np.zeros(3), np.array([0, 1.0, 0]))
     ny = L["nrm"][:, 1:2]
-    fill = 0.7 * INDIGO[None] * (0.35 + 0.65 * ny)                             # the sky's indigo in every shadow
-    rad = SAND[None] * 0.55 * (E + fill) / np.pi
+    rad = SAND[None] * 0.8 * E / np.pi + S.lin("#2c3290")[None] * 0.075 * (0.4 + 0.6 * ny) / np.pi
     lum = rad.mean(1)
-    wgt = 0.15 + 0.75 * N.ss(np.log10(np.maximum(lum, 1e-6)), -2.8, -0.6)
+    wgt = 0.15 + 0.75 * N.ss(np.log10(np.maximum(lum, 1e-6)), -2.6, -0.5)
     ch, _ = material.stream("world/desert.py", A)
     cid = ch[(L["row"].astype(np.int64) * 911 + L["col"]) % len(ch)]
     return R.Glyphs(L["P"], L["em"], (rad * 3.0).astype(np.float32), np.ones(len(lum), np.float32), wgt, cid), L["band"]
 
 
 @functools.lru_cache(maxsize=1)
-def stream_seeds(n=260):
+def stream_seeds(n=420):
     """the crests the wind takes sand from: points along the ridgelines near the camera, and lens streams"""
-    x = -160 + 320 * N.rand(n, 1521); z = -40 + 260 * N.rand(n, 1522) ** 1.4
+    x = -120 + 420 * N.rand(n, 1521); z = -40 + 420 * N.rand(n, 1522) ** 1.3
     # snap each seed to the nearest crest along z
     zs = z[:, None] + np.linspace(-90, 90, 181)[None]
     hs = height(np.repeat(x[:, None], 181, 1).ravel(), zs.ravel()).reshape(zs.shape)
@@ -230,7 +279,7 @@ def stream_glyphs(u, cam, A, extra=0.0):
     # back-lit by the moon: sand glows when it is between us and the moon
     vd = P - np.asarray(cam.pos)[None]; vd /= np.maximum(np.linalg.norm(vd, axis=1, keepdims=True), 1e-9)
     back = np.clip(vd @ MOON_DIR, 0, 1) ** 6
-    b = (0.10 + 1.6 * back) * fade * gust * N.ss(np.linalg.norm(P - np.asarray(cam.pos)[None], axis=1), 12.0, 28.0)
+    b = (0.45 + 1.8 * back) * fade * gust * N.ss(np.linalg.norm(P - np.asarray(cam.pos)[None], axis=1), 12.0, 28.0)
     ch, _ = material.tape("world/desert.py", A)
     cid = ch[(r * 409 + k) % len(ch)]
     keep = (b > 0.004) & (cid >= 0)
@@ -243,7 +292,7 @@ def stream_glyphs(u, cam, A, extra=0.0):
 def lens_streams(u, cam, A, amount):
     """at the end the wind blows sand right past the lens: streams across the frame, close and fast"""
     if amount <= 0: return None
-    n, nslot = 260, 70
+    n, nslot = 520, 70
     B = cam.basis(); c = np.asarray(cam.pos)
     k = np.tile(np.arange(nslot), n); r = np.repeat(np.arange(n), nslot)
     depth = 0.4 + 5.0 * N.rand(n, 1531) ** 1.5
@@ -255,7 +304,7 @@ def lens_streams(u, cam, A, amount):
     ch, _ = material.tape("world/desert.py", A)
     cid = ch[(r * 677 + k) % len(ch)]
     keep = (cid >= 0) & (N.rand(n, 1535)[r] < amount)
-    col = SILVER[None] * 0.9 * np.ones((keep.sum(), 1))
+    col = SILVER[None] * 2.0 * np.ones((keep.sum(), 1))
     return R.Glyphs(P[keep], em[r][keep], col.astype(np.float32), np.ones(keep.sum(), np.float32), np.full(keep.sum(), 0.5), cid[keep],
                     vel=np.broadcast_to(B[0] * 8.0, (keep.sum(), 3)))
 
@@ -292,26 +341,32 @@ def hdr(u):
     T_air, L_air = C.air(cam, depth_fn, (LP, LPhi * 0.07), None, None, DENS, 1.0, 0.7, INDIGO)
     img = C.background(SKY_TOP, SKY_BOT)
     buf = R.new_buffer()
-    for i, g in enumerate(sky.glyphs(u + 20.0, A, cam)):
-        g.color = g.color * (2.2 if i == 0 else 20.0)                  # the desert's sky: the Milky Way at its brightest
-        R.draw(buf, R.project(g, cam, cam0, cam1, A), A)
+    stars, milky = sky.glyphs(u + 20.0, A, cam)
+    stars.color = stars.color * 2.2
+    R.draw(buf, R.project(stars, cam, cam0, cam1, A), A)
     m = meteor(u, A)
     if m is not None: R.draw(buf, R.project(m, cam, cam0, cam1, A), A, max_sub=48)
     img = img + buf[..., :3]
+    buf[:] = 0                                                   # the Milky Way: its glyphs, as a soft glowing band
+    milky.color = milky.color * 26.0
+    R.draw(buf, R.project(milky, cam, cam0, cam1, A), A)
+    mw = buf[..., :3]
+    img = img + 0.25 * mw + 0.6 * cv2.GaussianBlur(mw, (0, 0), 3.0) + 0.6 * cv2.GaussianBlur(mw, (0, 0), 12.0)
     buf[:] = 0
     R.draw(buf, R.project(moon_glyphs(A), cam, cam0, cam1, A), A)
     moon = buf[..., :3].copy()
-    img = img + 0.7 * moon + 1.3 * cv2.GaussianBlur(moon, (0, 0), 1.8) + 0.5 * C.glow(moon, 1.0, 0.10)
-    g, band = dune_glyphs(u, A)
+    soft = max(2.5, cam.focal / 3000.0)                          # the moon's face: soft and luminous, its letters faint
+    img = img + 0.25 * moon + 1.6 * cv2.GaussianBlur(moon, (0, 0), soft) + 0.6 * C.glow(moon, 1.0, 0.12)
+    g = sand_glyphs(u, A); dist = sand_rows()["dist"]
     tele = float(N.ss(cam.focal, 2500.0, 6000.0))
     if tele > 0:                                                 # under the long lens the fine ridge replaces the coarse one
-        far = np.linalg.norm(g.pos - np.asarray(cam.pos)[None], axis=1) > 240.0
-        g.alpha = (g.alpha * np.where(far, 1 - tele, 1.0)).astype(np.float32)
-    for b, (d0, d1, epx) in reversed(list(enumerate(dunes().bands))):
+        g.alpha = (g.alpha * np.where(dist > 240.0, 1 - tele, 1.0)).astype(np.float32)
+    for b in range(len(BANDS_D) - 2, -1, -1):
         buf[:] = 0
-        R.draw(buf, R.project(g.take(band == b), cam, cam0, cam1, A), A)
-        img = C.solid(img, buf, max(0.55 * epx, 0.8), 9.0)
-        if b == 2:
+        sel = (dist >= BANDS_D[b]) & (dist < BANDS_D[b + 1])
+        R.draw(buf, Fm.nearest_wins(R.project(g.take(sel), cam, cam0, cam1, A)), A)
+        img = C.solid(img, buf, 1.6, 6.0)
+        if b == 1:
             if tele > 0:                                         # the long lens sees the ridge in finer letters
                 gr, _ = dune_glyphs(u, A, ridge()); gr.alpha = gr.alpha * tele
                 buf[:] = 0

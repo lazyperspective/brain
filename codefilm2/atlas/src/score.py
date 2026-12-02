@@ -25,10 +25,10 @@ DUR = 40.0
 N = int(SR * DUR)
 T = np.arange(N) / SR
 RNG = np.random.default_rng(2026)
-SYNC = dict(rain=6.0, gates=7.0, lantern=13.9, moon=14.0, caravan=15.2, star=18.4, streams=20.9, first_wave=22.5,
-            big_wave=25.2, through_wave=27.9, windows=29.0, rise=31.0, clouds=34.8, space=36.4, tip=37.6, dive=38.6,
+SYNC = dict(rain=6.0, gates=7.0, lantern=13.9, moon=14.0, caravan=15.2, star=18.4, streams=20.9, first_wave=21.1,
+            big_wave=23.7, through_wave=27.9, windows=29.0, rise=31.0, clouds=34.8, space=36.4, tip=37.6, dive=38.6,
             home=39.97)                                  # the picture's events (film.py uses this same map)
-WAVES = [22.5, 25.2, 27.8]                                     # when the ocean's waves break on the bar (ocean.wave_state)
+WAVES = [21.1, 23.7, 26.4]                                     # when the ocean's waves break on the bar (ocean.wave_state)
 
 
 def hz(m): return 440.0 * 2 ** ((np.asarray(m, float) - 69) / 12)

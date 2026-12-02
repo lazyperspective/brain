@@ -23,7 +23,7 @@ from . import water, rain
 MAGENTA, CYAN, AMBER = S.lin("#ff2bd6"), S.lin("#18e8ff"), S.lin("#ffb347")
 WARM, COOL = S.lin("#ffc27a"), S.lin("#dfeaff")
 SODIUM = S.lin("#ff9d3c")
-LOOK = dict(exposure=1.6, halation=0.12, streaks=0.08)
+LOOK = dict(exposure=1.9, halation=0.12, streaks=0.08)
 DENS = (0.006, 25.0, 0.0006, 300.0)
 FLOOR, EM = 3.9, 1.25
 SIGNS = ["while city.awake(): write(light)", "if night: glow()", "for window in tower: type(window)", "rain = code.fall()"]
@@ -35,14 +35,16 @@ def atl():
 
 
 def camera(u):
-    rise = N.sss(u, 0.6, 7.6)
-    z = 8.0 + 34.0 * u + 30.0 * rise
-    y = 2.2 + 222.0 * rise ** 1.4
-    x = 3.5 * np.sin(u * 0.75) * N.ss(u, 0.5, 2.0)
-    pitch = 3.0 + 9.0 * N.sss(u, 1.0, 4.0) + 28.0 * N.sss(u, 5.6, 7.6)
-    yaw = 6.0 * np.sin(u * 0.6 + 0.4) * N.ss(u, 0.5, 2.0)
-    roll = -2.5 * np.sin(u * 0.75) * N.ss(u, 0.5, 2.0)
-    return Camera(np.array([float(x), float(y), float(z)]), float(yaw), float(pitch), float(roll), 900.0)
+    """low between the towers, weaving close to their faces, then the climb to the cloud deck"""
+    rise = N.sss(u, 3.6, 7.6)
+    z = 6.0 + 30.0 * u + 25.0 * rise
+    y = 3.0 + 9.0 * N.sss(u, 0.4, 3.0) + 212.0 * rise ** 1.3
+    weave = N.ss(u, 0.4, 1.6) * (1 - 0.7 * rise)
+    x = 4.6 * np.sin(u * 0.85 + 0.3) * weave
+    pitch = 2.0 + 6.0 * N.sss(u, 0.5, 3.0) + 32.0 * N.sss(u, 5.4, 7.6)
+    yaw = -9.0 * np.cos(u * 0.85 + 0.3) * weave
+    roll = -4.0 * np.sin(u * 0.85 + 0.3) * weave
+    return Camera(np.array([float(x), float(y), float(z)]), float(yaw), float(pitch), float(roll), 720.0)
 
 
 def cams(u):
@@ -68,7 +70,7 @@ def towers():
         w = 22 + 16 * rnd(0)[i]
         for side in (-1, 1):
             h = 45 + 190 * rnd(1 + side)[i] ** 1.4
-            x_in = 13.0 + 3 * rnd(3)[i]
+            x_in = 9.5 + 2 * rnd(3)[i]
             x0, x1 = (x_in, x_in + 26) if side > 0 else (-x_in - 26, -x_in)
             T.append((x0, x1, z, z + w * (0.8 + 0.2 * rnd(4 + side)[i]), h))
         z += w + 7.0
@@ -116,7 +118,7 @@ def facades():
 
 def street_lights():
     zs = np.arange(-10, 520, 28.0)
-    P = np.concatenate([np.stack([np.full(len(zs), s * 9.5), np.full(len(zs), 8.0), zs + (s > 0) * 14], -1) for s in (-1, 1)])
+    P = np.concatenate([np.stack([np.full(len(zs), s * 7.8), np.full(len(zs), 7.0), zs + (s > 0) * 14], -1) for s in (-1, 1)])
     return P, np.broadcast_to(SODIUM * 60.0, P.shape).copy()
 
 
@@ -124,15 +126,15 @@ def neon_slots(A):
     """the signs: lines of code in neon on the lower floors of the near towers"""
     P, Uv, Vv, cid, colr = [], [], [], [], []
     T = towers()
-    for k in range(18):
+    for k in range(34):
         x0, x1, z0, z1, h = T[k + 2]
         text = SIGNS[k % len(SIGNS)]
         right = x0 > 0
-        vertical = k % 3 == 0
-        em = 1.7 if vertical else 1.25
+        vertical = k % 2 == 0
+        em = 2.0 if vertical else 1.5
         base_z = z0 + 3.0 if right else z0 + 3.0
         xs = (x0 - 0.3) if right else (x1 + 0.3)
-        y0 = 7.0 + 22 * N.rand(40, 1711)[k]
+        y0 = 6.0 + 16 * N.rand(40, 1711)[k]
         for i, ch in enumerate(text):
             if vertical: p = (xs, y0 + 18 - i * em * 1.1, base_z + 2); u_, v_ = ((0, 0, -1.0) if right else (0, 0, 1.0)), (0, -1.0, 0)
             else: p = (xs, y0, base_z + (i * 0.6 * em if not right else (len(text) - i) * 0.6 * em)); u_ = (0, 0, -1.0) if right else (0, 0, 1.0); v_ = (0, -1.0, 0)
@@ -143,7 +145,8 @@ def neon_slots(A):
 
 def window_light(u, tower, floor, col, kind):
     """the typing: each storey writes itself character by character; returns brightness and the caret"""
-    start = 0.3 + 5.0 * N.rand(len(towers()), 1721)[tower] + 0.10 * (floor % 1000) * 0.0
+    near = (tower < 44)
+    start = np.where(near, -1.5 + 3.0 * N.rand(len(towers()), 1721)[tower], 0.3 + 5.0 * N.rand(len(towers()), 1721)[tower])
     order = (floor % 1000).astype(float) * 1.0
     t_line = start + order * 0.045                      # floors written one after another
     t_char = t_line + col * 0.012
@@ -297,8 +300,12 @@ def hdr(u):
     s.soft = (1.0 + np.clip(1.4 / np.maximum(s.z, 0.1) - 0.4, 0, 6)).astype(np.float32)
     R.draw(buf, s, A, max_sub=24)
     img = img + buf[..., :3] + 0.4 * cv2.GaussianBlur(buf[..., :3], (0, 0), 2.5)
-    if u > 3.8:                                                     # the cloud deck we rise into
-        buf = R.new_buffer()
-        R.draw(buf, R.project(cloud_glyphs(u, A), cam, cam0, cam1, A, near=1.0), A)
-        img = img + 0.3 * buf[..., :3] + 0.8 * cv2.GaussianBlur(buf[..., :3], (0, 0), 6.0) + C.glow(buf[..., :3], 1.0, 0.3)
+    if u > 3.8:                                                     # the cloud deck we rise into: soft, lit from below
+        cg = cloud_glyphs(u, A)
+        cg.alpha = cg.alpha * N.ss(np.linalg.norm(cg.pos - np.asarray(cam.pos)[None], axis=1), 25.0, 70.0).astype(np.float32)
+        buf = R.new_buffer(0.5)
+        R.draw(buf, R.project(cg, cam, cam0, cam1, A, 0.5, near=1.0), A)
+        cl = cv2.resize(buf[..., :3], (S.W, S.H), interpolation=cv2.INTER_LINEAR)
+        veil = cv2.resize(cv2.GaussianBlur(buf[..., 4], (0, 0), 6.0), (S.W, S.H))[..., None]
+        img = img * (1 - np.clip(veil * 0.5, 0, 0.8)) + 0.9 * cv2.GaussianBlur(cl, (0, 0), 5.0) + 1.2 * C.glow(cl, 1.0, 0.35)
     return img
