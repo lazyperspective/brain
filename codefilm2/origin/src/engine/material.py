@@ -11,7 +11,7 @@ import numpy as np
 from . import style as S
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))          # .../origin/src
-N_GLYPHS = int(os.environ.get("FILM_N", 250000))
+N_GLYPHS = int(os.environ.get("FILM_N", 400000))
 MODULES = {"np", "math", "os", "sys", "io", "re", "json", "glob", "tokenize", "keyword", "builtins", "subprocess", "functools",
            "hashlib", "scipy", "PIL", "Image", "ImageDraw", "ImageFont", "ndimage", "signal", "time", "dataclasses"}
 

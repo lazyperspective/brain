@@ -73,6 +73,7 @@ def _mirror_map(W, R, o, f, t, q, h, w, Wf, Hf):
     """per pixel of a q-reduced grid: where to fetch the reflection (full-res screen coords), Fresnel, roughness"""
     mx = np.full((h, w), -1.0, np.float32); my = np.full((h, w), -1.0, np.float32)
     F = np.zeros((h, w), np.float32); rough = np.zeros((h, w), np.float32)
+    wx = np.zeros((h, w), np.float32); wz = np.zeros((h, w), np.float32)
     for j in range(h):
         for i in range(w):
             sx_ = (i + 0.5) * q; sy_ = (j + 0.5) * q
@@ -83,6 +84,7 @@ def _mirror_map(W, R, o, f, t, q, h, w, Wf, Hf):
             if dy > -1e-4: continue
             s = o[1] / -dy
             x = o[0] + dx * s; z = o[2] + dz * s
+            wx[j, i] = x; wz[j, i] = z
             hl = math.sqrt(dx * dx + dz * dz)
             fp = s / f; fa = fp / max(-dy, 1e-3)
             hh, gx, gz, lost = _surface(W, x, z, t, fa, fp, dx / hl, dz / hl)
@@ -101,19 +103,29 @@ def _mirror_map(W, R, o, f, t, q, h, w, Wf, Hf):
             c = min(max(-dn, 0.0), 1.0)
             F[j, i] = fresnel(c)
             rough[j, i] = min(math.sqrt(lost) * 18.0, 1.0)
-    return mx, my, F, rough
+    return mx, my, F, rough, wx, wz
 
 
-def reflect(img, ref, t, cam):
-    """the mirror: img below the horizon becomes the water's body plus the moving reflection of ref (half-res)"""
+def reflect(img, ref, t, cam, amp=1.0, body=None, surface=None):
+    """the mirror: img below the horizon becomes the water's body plus the moving reflection of ref (half-res).
+    Other places use the same mirror for wet ground: amp scales the waves (0.2 for puddles shivering in rain), body
+    is the surface's own colour, and surface(x, z) -> (reflectance, roughness, body weight) maps where it is wet."""
     q = 2; h, w = S.H // q, S.W // q
     R = cam.basis(); o = np.asarray(cam.pos, np.float64)
-    mx, my, F, rough = _mirror_map(waves(), R, o, cam.focal, t, q, h, w, S.W, S.H)
+    Wv = waves().copy(); Wv[:, 2] *= amp
+    mx, my, F, rough, wx, wz = _mirror_map(Wv, R, o, cam.focal, t, q, h, w, S.W, S.H)
+    BODY_ = BODY if body is None else np.asarray(body, np.float32)
+    if surface is not None:
+        kF, kr, kb = surface(wx, wz)
+        F = F * kF; rough = np.clip(rough + kr, 0, 1); kb = np.broadcast_to(np.asarray(kb, np.float32), F.shape)
+    else:
+        kb = None
     sharp = cv2.remap(ref, mx * 0.5 - 0.5, my * 0.5 - 0.5, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
     soft_ref = cv2.GaussianBlur(ref, (0, 0), sigmaX=0.8, sigmaY=7.0)
     soft = cv2.remap(soft_ref, mx * 0.5 - 0.5, my * 0.5 - 0.5, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
     r = rough[..., None]
-    water = BODY[None, None] * (1 - F[..., None]) + F[..., None] * (sharp * (1 - r) + soft * r)
+    bod = BODY_[None, None] if kb is None else kb[..., None] * BODY_[None, None]
+    water = bod * (1 - F[..., None]) + F[..., None] * (sharp * (1 - r) + soft * r)
     wet = (mx >= 0).astype(np.float32)
     water = cv2.resize(water, (S.W, S.H), interpolation=cv2.INTER_LINEAR)
     wet = cv2.resize(wet, (S.W, S.H), interpolation=cv2.INTER_LINEAR)[..., None]

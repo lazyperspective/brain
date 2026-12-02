@@ -25,6 +25,7 @@ import functools
 import numpy as np
 from .engine import style as S, fields as F, material, atlas
 from .engine.state import Camera, Look, Frame
+from . import lens, cosmos as CO
 
 TAU = 2 * np.pi
 T_KEY, T_BANG = 0.50, 0.60                     # the key-click and the detonation (frames 15 and 18)
@@ -32,7 +33,8 @@ SHUTTER = 0.5 / S.FPS                          # 180-degree shutter: glyphs smea
 R_SHELL = 3900.0                               # nebula shell radius
 RG = 5200.0                                    # galaxy radius, world px; the disc lies in the x-z plane (y is down)
 PITCH = np.radians(21.0)                       # spiral arm pitch
-T_REF = 4.4                                    # the galaxy's angles are given at this time
+DT = 1.6                                       # in the film, everything after the pillars comes this much later
+T_REF = 4.4 + DT                               # the galaxy's angles are given at this time
 C = S.COSMOS
 RAYCAP = 4.0
 
@@ -317,17 +319,18 @@ def readable():
             '    """every glyph at its place', "    L = layout(); thg", "    return np.stack([L[\"rG\"]")
     rows = []
     for w in want:
-        got = source_lines(2, lambda x, w=w: x.startswith(w))
+        got = source_lines(1, lambda x, w=w: x.startswith(w))
         if got: rows.append(got[0])
     s_ids, s_x, s_row = [], [], []
     for r, (ids, cols, txt) in enumerate(rows):
         s_ids.append(ids); s_x.append(cols * adv(1.7)); s_row.append(np.full(len(ids), r))
     stream = dict(ids=np.concatenate(s_ids), x=np.concatenate(s_x), row=np.concatenate(s_row).astype(float), scale=1.7)
     # ---- STARS: asterisks, placed by where they should be on screen at the end, and how near
-    cam = camera_path(5.0); Rb = cam.basis(); f = cam.focal
-    st_ids = np.nonzero((m.ch == "*") & (m.passno >= 3) & ~L["P"]["bulge"])[0][-3:]   # three late asterisks
+    cam = camera_path(7.4); Rb = cam.basis(); f = cam.focal
+    own = np.isin(np.arange(m.n), CO.ids_of("origin.py")) & (m.passno == m.passno.max() - 1)
+    st_ids = np.nonzero((m.ch == "*") & own & ~L["P"]["bulge"])[0][-3:]    # three asterisks of this file
     spots = [(1180, 760, 230), (110, 470, 1150), (860, 300, 2700)]      # screen x, y at 5.0 s, depth
-    st_pos = np.array([cam.pos + Rb[2] * d + Rb[0] * (x - S.W / 2) * d / f + Rb[1] * (y - S.H / 2) * d / f for x, y, d in spots])
+    st_pos = np.array([cam.pos + Rb[2] * d + Rb[0] * (x - S.DW / 2) * d / f + Rb[1] * (y - S.DH / 2) * d / f for x, y, d in spots])
     stars = dict(ids=st_ids, pos=st_pos, power=np.array([700.0, 160.0, 90.0]))
     # the stream's place: rows across the lower frame, the left end nearest, so it runs from sharp into soft
     X = -380 + stream["x"]; Y = 105 + stream["row"] * 1.32 * S.FS * 1.7 + 0.00012 * (X - 200) ** 2
@@ -342,7 +345,7 @@ def readable():
 # ------------------------------------------------------------------------------------------------------- motion
 def galaxy_pos(t):
     """every glyph at its place in the turning galaxy"""
-    L = layout(); thg = L["th"] + omega(L["rG"]) * (t - T_REF)
+    L = layout(); thg = L["th"] + omega(L["rG"]) * (CO.spin_time(t) - T_REF)
     return np.stack([L["rG"] * np.cos(thg), L["yG"], L["rG"] * np.sin(thg)], -1), thg
 
 
@@ -382,7 +385,7 @@ def nebula_pos(t):
 def collapse_weight(t):
     """0 in the cloud, 1 in the galaxy: the inside falls first"""
     L = layout(); x = np.clip(L["rG"] / RG, 0, 1.2)
-    t0 = 2.75 + 0.75 * x + 0.12 * L["u"][1]
+    t0 = 2.75 + DT + 0.75 * x + 0.12 * L["u"][1]
     return F.sss((t - t0) / 1.05)
 
 
@@ -390,6 +393,10 @@ def positions(t):
     L = layout(); n = L["n"]
     if t < T_BANG:
         return np.zeros((n, 3))
+    if t > 6.5:                                                          # formed: the galaxy alone
+        out = galaxy_pos(t)[0]; cz = L["P"]["cosmos"]
+        out[cz] = L["cdir"][cz] * L["cdist"][cz, None]
+        return out
     pn = nebula_pos(t)
     w = collapse_weight(t)
     if not np.any(w > 0): return pn
@@ -404,39 +411,9 @@ def positions(t):
 
 
 # ------------------------------------------------------------------------------------------------------ camera
-KEYS = [  # t, position, target, roll, focus, aperture
-    (0.00, (0, 0, -1600), (0, 0, 0), 0.00, 1600, 2.5),
-    (0.60, (0, 0, -1450), (0, 0, 0), 0.00, 1450, 2.5),
-    (1.40, (-1400, 0, -5000), (0, 950, 0), -0.02, 4400, 2.0),
-    (2.70, (1200, -400, -4500), (100, 950, 0), -0.10, 4300, 2.0),
-    (3.70, (650, -3500, -7200), (-100, 0, -600), -0.24, 5800, 2.4),
-    (4.40, (540, -3330, -5900), (-180, 0, -800), -0.29, 5600, 2.4),
-    (5.00, (450, -3000, -5100), (-200, 0, -800), -0.32, 5000, 2.4),
-]
-
-
-def _hermite(t, keys, j):
-    """a smooth (Catmull-Rom) path through the key values, uniform in key time"""
-    ts = np.array([k[0] for k in keys]); vs = np.array([np.atleast_1d(np.asarray(k[j], float)) for k in keys])
-    i = int(np.clip(np.searchsorted(ts, t, side="right") - 1, 0, len(ts) - 2))
-    t0, t1 = ts[i], ts[i + 1]; u = np.clip((t - t0) / (t1 - t0), 0, 1)
-    def slope(k):
-        if k == 0 or k == len(ts) - 1: return np.zeros_like(vs[0])
-        return (vs[k + 1] - vs[k - 1]) / (ts[k + 1] - ts[k - 1])
-    m0, m1 = slope(i) * (t1 - t0), slope(i + 1) * (t1 - t0)
-    h00, h10, h01, h11 = 2 * u ** 3 - 3 * u ** 2 + 1, u ** 3 - 2 * u ** 2 + u, -2 * u ** 3 + 3 * u ** 2, u ** 3 - u ** 2
-    return h00 * vs[i] + h10 * m0 + h01 * vs[i + 1] + h11 * m1
-
-
 def camera_path(t):
-    """the move: one Catmull-Rom path through the keys, with a shudder when the blast reaches the lens"""
-    pos = _hermite(t, KEYS, 1); tgt = _hermite(t, KEYS, 2)
-    roll, focus, ap = (float(_hermite(t, KEYS, j)[0]) for j in (3, 4, 5))
-    tau = t - T_BANG
-    if tau > 0:
-        k = np.exp(-tau / 0.18) * 14.0
-        pos = pos + k * np.array([np.sin(91 * tau), np.sin(73 * tau + 1.0), 0.3 * np.sin(57 * tau)])
-    return Camera(pos=pos, target=tgt, roll=roll, focal=1500.0, focus=focus, aperture=ap, near=25.0)
+    """the film's camera (lens.py), without the opener's focus pulls"""
+    return lens.camera(t)
 
 
 def camera(t):
@@ -445,13 +422,13 @@ def camera(t):
     wb = float(F.ss(t, 0.62, 0.75) * (1 - F.ss(t, 1.5, 1.8)))             # hold the thrown lines in focus
     if wb > 0:
         cam.focus = cam.focus * (1 - wb) + 0.55 * float((-cam.pos) @ cam.basis()[2]) * wb
-    wm = float(F.ss(t, 2.85, 3.1) * (1 - F.ss(t, 3.8, 4.05)))             # pull focus onto `def ignite` as it passes
+    wm = float(F.ss(t, 2.85 + DT, 3.1 + DT) * (1 - F.ss(t, 3.8 + DT, 4.05 + DT)))   # pull focus onto `def ignite`
     if wm > 0:
-        z = 860 - 260 * np.clip((t - 3.0) / 0.95, 0, 1)
+        z = 860 - 260 * np.clip((t - 3.0 - DT) / 0.95, 0, 1)
         cam.focus = cam.focus * (1 - wm) + z * wm
-    w = float(F.sss((t - 4.35) / 0.55))
+    w = float(F.sss((t - 6.5) / 0.6) * (1 - F.ss(t, 7.6, 8.2)))       # rack to the stream, then let it go
     if w > 0:
-        RD = readable(); c = RD["stream_pos"].mean(0) + RD["stream_drift"] * (t - 4.4)
+        RD = readable(); c = RD["stream_pos"].mean(0) + RD["stream_drift"] * (t - 6.0)
         d = float((c - cam.pos) @ cam.basis()[2])
         cam.focus = cam.focus * (1 - w) + d * w; cam.aperture = cam.aperture * (1 - w) + 7.0 * w
     return cam
@@ -467,7 +444,7 @@ def blackbody(T):
 
 def ignite(t, r):
     """star formation, a beat behind the collapse: the arms light from the inside out"""
-    return F.sss((t - 3.25 - 0.9 * np.clip(r / RG, 0, 1) - 0.15 * layout()["u"][1]) / 0.6)
+    return F.sss((t - 3.25 - DT - 0.9 * np.clip(r / RG, 0, 1) - 0.15 * layout()["u"][1]) / 0.6)
 
 
 def light(t):
@@ -484,6 +461,11 @@ def light(t):
         scale[caret] = 4.6 * (1 - 0.35 * heat); weight[caret] = 0.5 + 0.5 * heat
         return emit, absorb, albedo, scale, weight
     tau = t - T_BANG
+    if t > 6.6:                                                          # formed: the galaxy's own light only
+        P = L["P"]; cz = P["cosmos"]
+        col = L["col"].copy(); br = L["br"] * (0.35 + 0.65 * ignite(t, L["rG"])); br[cz] = L["br"][cz]
+        absorb, albedo = L["ab"].copy(), L["alb"].copy(); scale, weight = L["sc"].copy(), L["wt"].copy()
+        return _readable_light(t, tau, L, col, br, absorb, albedo, scale, weight)
     # ---- the cloud's light: black-body cooling, the flash on top
     T = np.exp(-tau / L["tcool"]) * (0.85 + 0.3 * u3)
     T = np.clip(np.where(L["P"]["bulge"], T * 1.25, T * 0.50), 0, 1)       # the core blue-white, the shell gold-orange
@@ -539,6 +521,12 @@ def light(t):
     scale = (neb_sc * (1 - w) + L["sc"] * w).astype(np.float32)
     weight = (neb_wt * (1 - w) + L["wt"] * w).astype(np.float32)
     col[cz] = neb_col[cz]; br[cz] = neb_br[cz]
+    return _readable_light(t, tau, L, col, br, absorb, albedo, scale, weight)
+
+
+def _readable_light(t, tau, L, col, br, absorb, albedo, scale, weight):
+    """the caret, and the glyphs meant to be read, on top of the cloud's or the galaxy's light"""
+    caret = L["caret"]; u1, u2, u3, u4, u5 = L["u"]
     # the caret: the brightest thing in the universe, and then its centre
     br[caret] = 30 * np.exp(-tau / 0.2) + 9.0
     emit = (col * br[:, None]).astype(np.float32)
@@ -551,16 +539,17 @@ def light(t):
     scale[b] = np.where(wb > 0, RD["bang"]["scale"], scale[b]); weight[b] = np.where(wb > 0, 0.5, weight[b])
     absorb[b] *= back; albedo[b] *= back
     mc = RD["macro"]["ids"]                                             # def ignite(t, r):
-    on = F.ss(t, 3.0, 3.08) * (1 - F.ss(t, 3.87, 3.95)); off = (1 - F.ss(t, 2.85, 3.0)) + F.ss(t, 4.3, 4.6)
+    on = F.ss(t, 3.0 + DT, 3.08 + DT) * (1 - F.ss(t, 3.87 + DT, 3.95 + DT)); off = (1 - F.ss(t, 2.85 + DT, 3.0 + DT)) + F.ss(t, 4.3 + DT, 4.6 + DT)
     emit[mc] = emit[mc] * min(off, 1) + (np.array([1.0, 0.88, 0.66]) * 2.8 * on)[None]
     if on > 0: scale[mc] = RD["macro"]["scale"]; weight[mc] = 0.8; absorb[mc] = 0; albedo[mc] = 0
-    sm = RD["stream"]["ids"]; ws = float(F.sss((t - 3.55) / 0.85))      # the stream of the galaxy's own maths
+    sm = RD["stream"]["ids"]; ws = float(F.sss((t - 3.55 - DT) / 0.85))      # the stream of the galaxy's own maths
     if ws > 0:
         scol = (C["ice"] * 0.55 + L["syn"][sm] * 0.45) * 2.6
         emit[sm] = emit[sm] * (1 - ws) + scol * ws; scale[sm] = scale[sm] * (1 - ws) + RD["stream"]["scale"] * ws
         weight[sm] = 0.6; absorb[sm] = 0; albedo[sm] = 0
+        emit[sm] *= 1 - F.ss(t, 7.35, 7.8)                              # ... and let it go before the dive
     st = RD["stars"]                                                    # three foreground stars, three depths
-    emit[st["ids"]] = np.array([1.0, 0.90, 0.80])[None] * (st["power"] * F.ss(t, 3.5, 4.1))[:, None]
+    emit[st["ids"]] = np.array([1.0, 0.90, 0.80])[None] * (st["power"] * F.ss(t, 3.5 + DT, 4.1 + DT))[:, None]
     absorb[st["ids"]] = 0; albedo[st["ids"]] = 0; scale[st["ids"]] = 1.4; weight[st["ids"]] = 1.0
     return emit, absorb, albedo, scale, weight
 
@@ -591,14 +580,14 @@ def all_positions(t):
         w = 1 - F.ss(t, 1.9, 2.2)
         p[b["ids"]] = p[b["ids"]] * (1 - w) + bang_pose(t)[0] * w
     mc = RD["macro"]
-    if 3.0 <= t < 3.95:                                                 # MACRO: alongside the rising camera
-        cam = camera(t); Rb = cam.basis(); u = (t - 3.0) / 0.95
+    if 3.0 + DT <= t < 3.95 + DT:                                       # MACRO: alongside the rising camera
+        cam = camera(t); Rb = cam.basis(); u = (t - 3.0 - DT) / 0.95
         xs, ys, z = 1750 - 2550 * u, 650 - 90 * u, 860 - 260 * u
-        c = cam.pos + Rb[2] * z + Rb[0] * (xs - S.W / 2) * z / cam.focal + Rb[1] * (ys - S.H / 2) * z / cam.focal
+        c = cam.pos + Rb[2] * z + Rb[0] * (xs - S.DW / 2) * z / cam.focal + Rb[1] * (ys - S.DH / 2) * z / cam.focal
         p[mc["ids"]] = c[None] + Rb[0][None] * mc["off"][:, None]
-    sm = RD["stream"]; ws = float(F.sss((t - 3.55) / 0.85))
+    sm = RD["stream"]; ws = float(F.sss((t - 3.55 - DT) / 0.85))
     if ws > 0:                                                          # STREAM: in front of the lens at the end
-        tgt = RD["stream_pos"] + RD["stream_drift"][None] * (t - 4.4)
+        tgt = RD["stream_pos"] + RD["stream_drift"][None] * (t - 6.0)
         arc = np.sin(np.pi * ws) * 400.0
         p[sm["ids"]] = p[sm["ids"]] * (1 - ws) + tgt * ws + RD["stream_up"][None] * arc
     return p
@@ -621,7 +610,7 @@ def look(t):
                ray_decay=0.982, ray_threshold=RAYCAP, lights=lk.lights, irradiance=1.2, dust=1.0,
                glare=0.025, streak=0.16, streak_threshold=6.0, halation=0.12, halation_threshold=1.0, ca=1.6,
                grain=0.030, vignette=0.30, saturation=1.08, warm=0.6)
-    w = float(F.sss((t - 3.0) / 1.2))
+    w = float(F.sss((t - 3.0 - DT) / 1.2))
     return lk.lerp(gal, w) if w > 0 else lk
     return lk
 
@@ -648,8 +637,8 @@ def frame(t):
     xd, yd, _ = cam.project(pos[du] + td * 20)
     ra = np.arctan2(yd - y[du], xd - x[du]); ra = (ra + np.pi / 2) % np.pi - np.pi / 2
     wd = F.ss(tau, 0.3, 1.0); roll[du] = roll[du] * (1 - wd) + ra * wd
-    if t > 2.9:
-        thg = L["th"] + omega(L["rG"]) * (t - T_REF); r = L["rG"]
+    if t > 2.9 + DT:
+        thg = L["th"] + omega(L["rG"]) * (CO.spin_time(t) - T_REF); r = L["rG"]
         dth = -1 / (np.maximum(r, 50) * np.tan(PITCH))
         tan = np.stack([np.cos(thg) - r * np.sin(thg) * dth, np.zeros_like(r), np.sin(thg) + r * np.cos(thg) * dth], -1)
         tan /= np.linalg.norm(tan, axis=1, keepdims=True)
@@ -664,8 +653,8 @@ def frame(t):
         a = np.arctan2(y2 - y1, x2 - x1); a = (a + np.pi / 2) % np.pi - np.pi / 2
         roll[ids] = roll[ids] * (1 - w) + a * w
     if T_BANG <= t < 2.25: lay(RD["bang"]["ids"], bang_pose(t)[1], 1 - F.ss(t, 1.9, 2.2))
-    if 3.0 <= t < 3.95: lay(RD["macro"]["ids"], cam.basis()[0][None], 1.0)
-    ws = float(F.sss((t - 3.55) / 0.85))
+    if 3.0 + DT <= t < 3.95 + DT: lay(RD["macro"]["ids"], cam.basis()[0][None], 1.0)
+    ws = float(F.sss((t - 3.55 - DT) / 0.85))
     if ws > 0: lay(RD["stream"]["ids"], RD["stream_tan"][None], ws)
     # the light sources of the god rays: the hot heart
     ray = (40.0 * np.where(L["P"]["bulge"], np.exp(-np.sqrt(L["rG"] ** 2 + L["yG"] ** 2) / 300.0), 0.0)).astype(np.float32)

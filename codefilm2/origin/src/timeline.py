@@ -1,0 +1,83 @@
+"""timeline.py -- the film, composed: forty seconds, one camera, one material.
+
+  0.0   the caret, the bang, lines of code thrown past the lens, the pillars          origin.py (all the code)
+  4.4   def ignite: the cloud falls into a galaxy, which forms and turns              origin.py
+  7.8   the dive: into the near arm, past its clusters, toward one knot               lens.py, cosmos.py
+ 11.0   a star is born: collapse, jets, ignition, a living sun, a flare                sun.py
+ 16.5   out along the solar wind into the disk; rocks merge; a molten world; the moon  planet.py, moon.py
+ 24.0   rain, and the sea; clouds, lightning, the air's glow, a sunrise                ocean.py, sky.py
+ 31.0   the night side: cities written across the continents; a launch                 city.py, rocket.py
+ 36.0   the return: planet, sun, galaxy, a point of light, the caret                   this file
+
+The opener (origin.py) places every glyph; each chapter then takes the glyphs made of its own source file and puts
+them where its subject is, in its own frame (cosmos.py).  The galaxy's glyphs stay where they are: from inside the
+star system they are the night sky.  The last frame is the first: the film loops on the caret.
+"""
+import numpy as np
+from .engine import style as S, fields as F
+from .engine.state import Look
+from . import origin, lens, cosmos as CO
+
+LOOP_T = (S.NFRAMES - 1) / S.FPS          # the last frame, which is frame 0 again
+CHAPTERS = []                             # modules with ids(), active(t), pos(t), light(t), dress(t, fr)
+
+
+def chapters():
+    if not CHAPTERS:
+        from . import sun, planet, moon, ocean, sky, city, rocket
+        CHAPTERS.extend([sun, planet, moon, ocean, sky, city, rocket])
+    return CHAPTERS
+
+
+def bubble(p, t):
+    """the knot's neighbourhood empties as we dive: stars that would hang in front of the lens drift out of the way"""
+    w = float(F.ss(t, 8.8, 10.4))
+    if w <= 0: return p
+    d = p - CO.K(); r = np.linalg.norm(d, axis=1)
+    R = 95.0 * w; push = np.maximum(R - r, 0) * (1 + 0.5 * np.sin(r))
+    return p + d / np.maximum(r, 1e-6)[:, None] * push[:, None]
+
+
+def frame(t):
+    """the Frame at film time t"""
+    if t >= LOOP_T - 1e-6:                                               # the loop: the last frame IS frame 0
+        fr = frame(0.0); fr.seed = 0; return fr
+    fr = origin.frame(t)
+    fr.pos = bubble(fr.pos, t); fr.prev = bubble(fr.prev, t - origin.SHUTTER)
+    sc = lens.path(t)[5]
+    if sc < 0.999:                                                       # inside the galaxy its stars are points:
+        fr.scale = (fr.scale * sc ** 0.78).astype(np.float32)            # they shrink as the camera does, and keep
+        fr.emit = (fr.emit * sc ** -0.75).astype(np.float32)             # most of their light
+    for ch in chapters():
+        if ch.active(t): ch.dress(t, fr)
+    fr.look = look(t, fr.look)
+    if t > T_CRUNCH: crunch(t, fr)
+    return fr
+
+
+T_CRUNCH, T_POINT, T_CARET = 38.0, 39.2, 39.27
+
+
+def crunch(t, fr):
+    """the return: every glyph of the universe falls back into the caret it came from, a point of light that dims
+    to a single bar, which blinks once and goes out.  The next frame is frame 0."""
+    c = lambda tt: 1 - F.ss(tt, T_CRUNCH, T_POINT) ** 1.4
+    k, kp = c(t), c(t - origin.SHUTTER)
+    fr.pos = fr.pos * k; fr.prev = fr.prev * kp
+    fr.scale = (fr.scale * max(k, 0.015) ** 0.7).astype(np.float32)
+    glow = (1 + 2.5 * F.ss(t, T_CRUNCH + 0.4, T_POINT)) * (1 - F.ss(t, T_POINT - 0.05, T_CARET + 0.02))
+    fr.emit = (fr.emit * glow).astype(np.float32); fr.absorb = fr.absorb * (1 - F.ss(t, T_CRUNCH, T_CRUNCH + 0.5))
+    car = origin.layout()["caret"]
+    on = float(F.ss(t, T_CARET - 0.03, T_CARET)) * (t < 39.62)
+    fr.emit[car] = (S.lin(S.CARET) * 3.5 * on + fr.emit[car] * (1 - on)).astype(np.float32)
+    fr.pos[car] = 0; fr.prev[car] = 0; fr.scale[car] = 4.6; fr.weight[car] = 0.5; fr.roll[car] = 0
+    if fr.u is not None: fr.u[car] = np.nan
+    if t > T_CARET: fr.look.haze = 0; fr.look.haze_gas = 0; fr.look.rays = 0
+
+
+def look(t, lk):
+    """the light per chapter: the opener's own until the dive, then each chapter's"""
+    for ch in chapters():
+        if ch.active(t) and hasattr(ch, "look"):
+            lk = ch.look(t, lk)
+    return lk

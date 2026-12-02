@@ -31,7 +31,7 @@ from scipy.signal import fftconvolve, lfilter
 from . import style as S
 
 W, H = S.W, S.H
-PW, PH = 1088, 1920                                  # padded internal frame, divisible by 32
+PW, PH = -(-W // 64) * 64, -(-H // 64) * 64          # padded internal frame, divisible by 64 (the pyramids)
 COC = [0.0, 1.5, 3.0, 6.0, 12.0, 24.0, 48.0, 96.0]   # depth-of-field layers: circle of confusion radius in px
 SHIFT = [0, 0, 1, 1, 2, 2, 2, 2]                     # ...drawn at 1 / 2**shift resolution
 CHUNK = 4_000_000
@@ -192,14 +192,12 @@ def _layers(G, idx, vals, atl, stats):
             K = np.clip(np.ceil(ln[s]), 1, 384).astype(np.int64); rep = np.repeat(np.arange(s.sum()), K)
             k = np.arange(len(rep)) - np.repeat(np.cumsum(K) - K, K); f = (k + 0.5) / K[rep]
             xs, ys = x0[s][rep] + dx[s][rep] * f, y0[s][rep] + dy[s][rep] * f
-            area = (atl.inkarea[G["var"][g[s]], G["cid"][g[s]]] * em[s] ** 2)[:, None]
+            area = (atl.inkarea[G["var"][g[s]], G["cid"][g[s]]] * G["area"][g[s]] * r * r)[:, None]
             _splat(acc, Wl, Hl, xs, ys, (v[s] * area / K[:, None])[rep])
             stats["splats"] += len(rep)
         # ---- letters: up to six stretched copies along the streak
         if letter.any():
-            gl_ = g[letter]; e = em[letter]; ro = G["roll"][gl_]
-            c_, s_ = np.cos(ro), np.sin(ro)
-            M = np.stack([e * c_, -e * s_, e * s_, e * c_], -1)
+            gl_ = g[letter]; e = em[letter]; M = G["M"][gl_] * r
             K = np.clip(np.ceil(ln[letter] / (0.45 * e)), 1, 6).astype(np.int64)
             rep = np.repeat(np.arange(letter.sum()), K); k = np.arange(len(rep)) - np.repeat(np.cumsum(K) - K, K)
             f = (k + 0.5) / K[rep]
@@ -228,18 +226,30 @@ def frame(fr, atl, profile=False):
     T0 = time.perf_counter(); cam, look = fr.camera, fr.look; stats = dict(splats=0, letters=0)
     x, y, z = cam.project(fr.pos); px, py, pz = fr.prev_camera.project(fr.prev)
     zc = np.maximum(z, 1e-3)
-    em = cam.focal * S.FS * fr.scale / zc
-    fade = np.clip((z - cam.near) / cam.near, 0, 1) * np.clip((700 - em) / 300, 0, 1)
+    em = cam.focal * S.K * S.FS * fr.scale / zc
+    me = look.max_em * S.K
+    fade = np.clip((z - cam.near) / cam.near, 0, 1) * np.clip((me - em) / (0.43 * me), 0, 1)
     bad = pz <= cam.near
     px = np.where(bad, x, px); py = np.where(bad, y, py)
-    if cam.aperture > 0 and cam.focus > 0: coc = np.minimum(cam.aperture * np.abs(1 - cam.focus / zc), COC[-1])
+    if cam.aperture > 0 and cam.focus > 0: coc = np.minimum(cam.aperture * S.K * np.abs(1 - cam.focus / zc), COC[-1])
     else: coc = np.zeros_like(z)
     var = np.clip(np.floor(fr.weight * 6 + fr.hash), 0, 6).astype(np.int32) + 7 * fr.italic.astype(np.int32)
     marg = 2 * em + coc + 8
     on = (z > cam.near) & (fade > 0) & ~atl.empty[var, fr.cid]
     on &= (np.maximum(x, px) > -marg) & (np.minimum(x, px) < W + marg) & (np.maximum(y, py) > -marg) & (np.minimum(y, py) < H + marg)
-    G = dict(x=x, y=y, px=px, py=py, em=em, coc=coc, var=var, cid=fr.cid,
-             roll=fr.roll if fr.roll is not None else np.zeros(len(x), np.float32))
+    roll = fr.roll if fr.roll is not None else np.zeros(len(x), np.float32)
+    c_, s_ = np.cos(roll), np.sin(roll)
+    M = np.stack([em * c_, -em * s_, em * s_, em * c_], -1)              # billboards: px per em, rolled
+    if fr.u is not None:                                                  # glyphs lying on a surface: the exact
+        o = np.nonzero(np.isfinite(fr.u[:, 0]) & (z > cam.near))[0]       # screen images of their baseline and down
+        if len(o):
+            ew = (S.FS * fr.scale[o])[:, None]
+            xu, yu, _ = cam.project(fr.pos[o] + fr.u[o] * ew * 0.25); xv, yv, _ = cam.project(fr.pos[o] + fr.v[o] * ew * 0.25)
+            M[o] = np.stack([(xu - x[o]) * 4, (xv - x[o]) * 4, (yu - y[o]) * 4, (yv - y[o]) * 4], -1)
+            Fq = (M[o] ** 2).sum(1); dt_ = M[o, 0] * M[o, 3] - M[o, 1] * M[o, 2]
+            em = em.copy(); em[o] = np.sqrt(np.maximum((Fq + np.sqrt(np.maximum(Fq * Fq - 4 * dt_ * dt_, 0))) / 2, 1e-9))
+    G = dict(x=x, y=y, px=px, py=py, em=em, coc=coc, var=var, cid=fr.cid, M=M,
+             area=np.abs(M[:, 0] * M[:, 3] - M[:, 1] * M[:, 2]))
     emit = fr.emit * fade[:, None]
     T1 = time.perf_counter()
     # ---- dust first: optical depth, and its mean depth so emitters can tell whether they are behind it
@@ -257,7 +267,7 @@ def frame(fr, atl, profile=False):
     em_i = np.nonzero(on & (emit.max(1) > 1e-5))[0]
     if look.irradiance > 0 and len(em_i):
         e8 = np.zeros((3, (PH >> 3) * (PW >> 3)), np.float64)
-        area = atl.inkarea[var[em_i], fr.cid[em_i]] * em[em_i] ** 2 / 64.0
+        area = atl.inkarea[var[em_i], fr.cid[em_i]] * G["area"][em_i] / 64.0
         _splat(e8, PW >> 3, PH >> 3, x[em_i] / 8, y[em_i] / 8, emit[em_i] * area[:, None])
         e8 = e8.reshape(3, PH >> 3, PW >> 3).astype(np.float32)
         I8 = sum(w * np.stack([gaussian_filter(c, s, mode="constant") for c in e8]) for s, w in ((1.5, 0.5), (4.0, 0.3), (10.0, 0.2)))
@@ -272,6 +282,7 @@ def frame(fr, atl, profile=False):
         cxy = np.stack([np.clip(y[em_i] / 4 - 0.5, 0, (PH >> 2) - 1), np.clip(x[em_i] / 4 - 0.5, 0, (PW >> 2) - 1)])
         dq = map_coordinates(Dq, cxy, order=1); zq = map_coordinates(Zq, cxy, order=1)
         behind = (dq > 0.01) & (z[em_i] > zq - 0.03 * zq)
+        if fr.front is not None: behind &= ~fr.front[em_i]
         Eb = _layers(G, em_i[behind], emit[em_i[behind]].astype(np.float32), atl, stats)
         Ef = _layers(G, em_i[~behind], emit[em_i[~behind]].astype(np.float32), atl, stats)
         E = Eb * np.exp(-D)[None] + Ef
@@ -284,7 +295,7 @@ def frame(fr, atl, profile=False):
         ri = np.nonzero(on & (fr.ray > 0))[0]
         if len(ri):
             acc = np.zeros((3, (PH >> 2) * (PW >> 2)), np.float64)
-            area = atl.inkarea[var[ri], fr.cid[ri]] * em[ri] ** 2 / 16.0
+            area = atl.inkarea[var[ri], fr.cid[ri]] * G["area"][ri] / 16.0
             _splat(acc, PW >> 2, PH >> 2, x[ri] / 4, y[ri] / 4, emit[ri] * (fr.ray[ri] * area)[:, None])
             Lq = acc.reshape(3, PH >> 2, PW >> 2).astype(np.float32)
             if D is not None: Lq = Lq * np.exp(-_down(D[None], 2)[0])[None]
@@ -388,7 +399,7 @@ def finish(E, fr, look, Lq=None, Dq=None):
     yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
     nx, ny = (xx - W / 2) / (H / 2), (yy - H / 2) / (H / 2); r2 = nx * nx + ny * ny
     if look.ca > 0:
-        k = look.ca / (H / 2) * r2
+        k = look.ca * S.K / (H / 2) * r2
         for c, sgn in ((0, -1.0), (2, 1.0)):
             E[c] = map_coordinates(E[c], [yy + sgn * k * (yy - H / 2), xx + sgn * k * (xx - W / 2)], order=1, mode="nearest")
     # ---- exposure, vignette, filmic curve
@@ -405,12 +416,13 @@ def finish(E, fr, look, Lq=None, Dq=None):
     D = np.where(D <= 0.0031308, 12.92 * D, 1.055 * np.power(np.maximum(D, 0.0031308), 1 / 2.4) - 0.055)
     # ---- grain: luminance-weighted (none in the black), a little chroma, fixed per frame
     if look.grain > 0:
-        rng = np.random.default_rng(int(round(fr.t * S.FPS)) + 1009)
+        seed = fr.seed if fr.seed is not None else int(round(fr.t * S.FPS))
+        rng = np.random.default_rng(seed + 1009)
         n = rng.standard_normal((H, W), np.float32); n = gaussian_filter(n, 0.55) * 2.2
         nc = gaussian_filter(rng.standard_normal((3, H // 2, W // 2), np.float32), (0, 0.7, 0.7)) * 1.6
         nc = np.repeat(np.repeat(nc, 2, 1), 2, 2)
         L = np.clip(D.mean(0), 0, 1); amp = look.grain * np.sqrt(L) * (1 - 0.75 * L)
         D = D + amp[None] * (n[None] + 0.25 * nc)
-    rng = np.random.default_rng(int(round(fr.t * S.FPS)) + 77)
+    rng = np.random.default_rng((fr.seed if fr.seed is not None else int(round(fr.t * S.FPS))) + 77)
     D = D + (rng.random((1, H, W), np.float32) - 0.5) / 255.0
     return (np.clip(D, 0, 1) * 255 + 0.5).astype(np.uint8).transpose(1, 2, 0).copy()

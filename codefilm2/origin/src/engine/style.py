@@ -7,8 +7,11 @@ lands on the screen.  The syntax theme survives as a trace in the gas, the way S
 """
 import numpy as np
 
-W, H, FPS = 1080, 1920, 30
-DURATION = 5.0
+import os
+DW, DH = 1080, 1920                                      # the design frame: every screen position is given in these px
+K = float(os.environ.get("FILM_SCALE", 1.0))             # render scale (0.5 = the half-resolution preview)
+W, H, FPS = int(round(DW * K)), int(round(DH * K)), 30
+DURATION = 40.0
 NFRAMES = int(round(DURATION * FPS))                     # 150
 
 FONT_DIR = "/usr/share/fonts/truetype/jetbrains-mono/"

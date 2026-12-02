@@ -20,18 +20,27 @@ def _ss(u):
     u = min(max(u, 0.0), 1.0); return u * u * (3 - 2 * u)
 
 
+PRE = 1.35                                       # the film's last seconds arrive here from above: t in [-PRE, 0)
+
+
 def camera(t):
-    """the camera at time t (seconds; the shot runs 0..5 and the curves hold their ends outside it)"""
-    u = t / S.DURATION
+    """the camera at fjord time t: -PRE..0 the descent that closes the film's loop, 0..5 the glide and the rise,
+    5..7 the tilt up into the corona as its rays turn to rain"""
+    u = min(max(t, 0.0), 5.0) / 5.0
     z = 10.0 * t + 0.2 * t * t                                    # forward: ten metres a second, easing up to twelve
-    y = 0.85 + 58.0 * _sss((t - 0.35) / 4.65) ** 1.15             # skim low, then rise
+    y = 0.85 + 58.0 * _sss((t - 0.35) / 4.65) ** 1.15 + 3.0 * max(t - 5.0, 0.0)   # skim low, then rise
     x = -1.5 * _ss(u)
-    pitch = 2.0 + 31.0 * _sss((t - 0.6) / 4.4)                    # tilt up toward the corona
+    pitch = 2.0 + 31.0 * _sss((t - 0.6) / 4.4) + 44.0 * _sss((t - 4.7) / 2.1)      # tilt up into the corona
     yaw = -5.0 - 2.5 * _sss(u)
     roll = 0.6 * np.sin(np.pi * u) * (1 - u)                      # the faintest bank as we lift
+    if t < 0:                                                     # the descent: falling out of the sky into the glide
+        k = min(-t / PRE, 1.0)
+        y = 0.85 + 48.0 * k ** 3
+        pitch = 2.0 + 34.0 * k ** 2
+        yaw = -5.0 - 4.0 * k ** 2
     return Camera(np.array([x, y, z]), yaw, pitch, roll, FOCAL)
 
 
 def references():
     """the cameras the static world (terrain, cabin) is typeset for: the whole move is covered from these"""
-    return [camera(t) for t in (0.0, 1.6, 2.8, 3.8, 5.0)]
+    return [camera(t) for t in (0.0, 1.6, 2.8, 3.8, 5.0, -PRE, -0.6, 6.2)]

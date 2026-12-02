@@ -31,7 +31,7 @@ def irradiance(P, Nrm, Hor, LP, LPhi, lamp, lamp_phi, lamp_n):
         er = 0.0; eg = 0.0; eb = 0.0
         for k in range(K):
             dx = LP[k, 0] - px; dy = LP[k, 1] - py; dz = LP[k, 2] - pz
-            r2 = dx * dx + dy * dy + dz * dz; r = math.sqrt(r2)
+            r2 = dx * dx + dy * dy + dz * dz + 0.04; r = math.sqrt(r2)
             c = (nx * dx + ny * dy + nz * dz) / r
             if c <= 0.0: continue
             hr = math.sqrt(dx * dx + dz * dz)
@@ -65,8 +65,10 @@ def _tau(rho, Hs, y0, dy, D):
 
 
 @njit(cache=True, fastmath=True)
-def inscatter(o, dirs, depth, LP, LPhi, lamp, lamp_phi):
-    """per pixel ray: (transmittance, in-scattered radiance rgb).  depth < 0 means the ray escapes to the sky."""
+def inscatter(o, dirs, depth, LP, LPhi, lamps, lamp_phis, dens):
+    """per pixel ray: (transmittance, in-scattered radiance rgb).  depth < 0 means the ray escapes to the sky.
+    lamps (K,3) and lamp_phis (K,3) are point lights near the ground whose airlight is integrated in closed form;
+    dens = (mist density, mist scale height, haze density, haze scale height)."""
     n = dirs.shape[0]
     T = np.empty(n, np.float32); L = np.zeros((n, 3), np.float32)
     K = LP.shape[0]
@@ -75,7 +77,7 @@ def inscatter(o, dirs, depth, LP, LPhi, lamp, lamp_phi):
         dx, dy, dz = dirs[i, 0], dirs[i, 1], dirs[i, 2]
         D = depth[i]
         if D < 0: D = 60000.0
-        t1 = _tau(MIST[0], MIST[1], o[1], dy, D); t2 = _tau(HAZE[0], HAZE[1], o[1], dy, D)
+        t1 = _tau(dens[0], dens[1], o[1], dy, D); t2 = _tau(dens[2], dens[3], o[1], dy, D)
         tr = math.exp(-(t1 + t2))
         T[i] = tr
         # the sky's light scattered toward us (light from far clusters is the same all along the ray)
@@ -90,14 +92,15 @@ def inscatter(o, dirs, depth, LP, LPhi, lamp, lamp_phi):
         # the haze's share of the scattering is molecular and fine aerosol: it favours blue (Rayleigh, 1/lambda^4)
         s = 1.0 - tr; fh = t2 / max(t1 + t2, 1e-12)
         L[i, 0] = sr * s * (1 - 0.35 * fh); L[i, 1] = sg * s * (1 - 0.15 * fh); L[i, 2] = sb * s * (1 + 0.9 * fh)
-        # the lamp: closed form of  integral rho / d(s)^2 ds  along the ray (density taken at the lamp's height)
-        qx = lamp[0] - o[0]; qy = lamp[1] - o[1]; qz = lamp[2] - o[2]
-        s0 = qx * dx + qy * dy + qz * dz
-        h2 = qx * qx + qy * qy + qz * qz - s0 * s0
-        h = math.sqrt(max(h2, 1.0))
-        rho = MIST[0] * math.exp(-max(lamp[1], 0.0) / MIST[1]) + HAZE[0]
-        I = (math.atan((D - s0) / h) - math.atan(-s0 / h)) / h
-        damp = math.exp(-rho * max(s0, 0.0))
-        k2 = rho * I * damp / (4 * math.pi)
-        L[i, 0] += lamp_phi[0] * k2; L[i, 1] += lamp_phi[1] * k2; L[i, 2] += lamp_phi[2] * k2
+        # the lamps: closed form of  integral rho / d(s)^2 ds  along the ray (density taken at each lamp's height)
+        for m in range(lamps.shape[0]):
+            qx = lamps[m, 0] - o[0]; qy = lamps[m, 1] - o[1]; qz = lamps[m, 2] - o[2]
+            s0 = qx * dx + qy * dy + qz * dz
+            h2 = qx * qx + qy * qy + qz * qz - s0 * s0
+            h = math.sqrt(max(h2, 0.04))
+            rho = dens[0] * math.exp(-max(lamps[m, 1], 0.0) / dens[1]) + dens[2]
+            I = (math.atan((D - s0) / h) - math.atan(-s0 / h)) / h
+            damp = math.exp(-rho * max(s0, 0.0))
+            k2 = rho * I * damp / (4 * math.pi)
+            L[i, 0] += lamp_phis[m, 0] * k2; L[i, 1] += lamp_phis[m, 1] * k2; L[i, 2] += lamp_phis[m, 2] * k2
     return T, L

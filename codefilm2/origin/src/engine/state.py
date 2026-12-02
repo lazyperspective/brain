@@ -34,7 +34,8 @@ class Camera:
         """world (N,3) -> screen x, y and view depth z"""
         R = self.basis(); Q = (np.asarray(P, np.float64) - np.asarray(self.pos, float)) @ R.T
         z = Q[:, 2]; zs = np.where(np.abs(z) < 1e-6, 1e-6, z)
-        return S.W / 2 + self.focal * Q[:, 0] / zs, S.H / 2 + self.focal * Q[:, 1] / zs, z
+        f = self.focal * S.K
+        return S.W / 2 + f * Q[:, 0] / zs, S.H / 2 + f * Q[:, 1] / zs, z
 
 
 @dataclass
@@ -60,6 +61,7 @@ class Look:
     ca: float = 0.0                         # lateral chromatic aberration at the frame's edge, in px
     grain: float = 0.0                      # film grain amplitude
     vignette: float = 0.25
+    max_em: float = 700.0                   # glyphs bigger than this on screen (px em) fade out: no giant letters
     saturation: float = 1.0
     lift: np.ndarray = field(default_factory=lambda: np.array([0.0012, 0.0016, 0.0030], np.float32))   # blue-black floor
     warm: float = 0.0                       # split-tone: warm highlights, teal shadows
@@ -101,4 +103,8 @@ class Frame:
     prev_camera: Camera
     look: Look
     t: float = 0.0
+    front: np.ndarray = None                 # (N,) bool: emitters never hidden by dust (a surface's own light)
+    seed: int = None                         # grain seed (defaults to the frame index of t)
+    u: np.ndarray = None                     # (N,3) for glyphs lying on a surface: baseline direction (NaN = billboard)
+    v: np.ndarray = None                     # (N,3) their down direction
     ray: np.ndarray = None                   # (N,) how much of each glyph's light feeds the god rays
