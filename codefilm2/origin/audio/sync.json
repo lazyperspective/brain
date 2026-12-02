@@ -85,11 +85,6 @@
   "event": "sunrise: the bell"
  },
  {
-  "t": 31.0,
-  "frame": 930,
-  "event": "the cities type themselves (31-34.6)"
- },
- {
   "t": 31.3,
   "frame": 939,
   "event": "lightning (thunder 0.25 s later)"
@@ -98,6 +93,11 @@
   "t": 31.55,
   "frame": 946,
   "event": "lightning (thunder 0.25 s later)"
+ },
+ {
+  "t": 32.0,
+  "frame": 960,
+  "event": "the cities type themselves (32-34.6)"
  },
  {
   "t": 32.2,

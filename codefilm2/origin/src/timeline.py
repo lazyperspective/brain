@@ -46,8 +46,9 @@ def frame(t):
     fr.pos = bubble(fr.pos, t); fr.prev = bubble(fr.prev, t - origin.SHUTTER)
     sc = lens.path(t)[5]
     if sc < 0.999:                                                       # inside the galaxy its stars are points:
-        fr.scale = (fr.scale * sc ** 0.78).astype(np.float32)            # they shrink as the camera does, and keep
-        fr.emit = (fr.emit * sc ** -0.75).astype(np.float32)             # most of their light
+        k = 1 - F.ss(t, 36.0, 36.9)                                      # (on the way home they grow back, and stream past)
+        fr.scale = (fr.scale * sc ** (0.78 * k)).astype(np.float32)      # they shrink as the camera does, and keep
+        fr.emit = (fr.emit * sc ** (-0.75 * k)).astype(np.float32)       # most of their light
     for ch in chapters():
         if ch.active(t): ch.dress(t, fr)
     fr.look = look(t, fr.look)

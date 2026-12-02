@@ -20,7 +20,7 @@ the lightning are read from the code that draws them, so every hit lands on its 
  24.0   rain             rain on stone, then water
  27.0   the blue marble  the choir, wide, in D major
  29.8   sunrise          a bright swell and a bell
- 31.0   the night side   soft typing as the cities write themselves; thunder after every flash of lightning
+ 32.0   the night side   soft typing as the cities write themselves; thunder after every flash of lightning
  33.6   the launch       ignition rumble, a roar that rises and passes the lens at 35.95
  36.0   the return       everything accelerates; a riser into the reversed bang
  39.2   the point        silence, nearly
@@ -194,8 +194,8 @@ def build():
     mix += choir([62, 66, 69, 73, 76], 30.8, 34.0, 0.5, 1.5, 0.04, [-0.4, 0.4, -0.1, 0.1, 0.5])
     # ---- the night side: typing, thunder
     for k_ in range(140):
-        tk = 31.0 + 3.6 * RNG.random() ** 0.9; add(mix, click(0.05 + 0.04 * RNG.random()), tk, RNG.uniform(-0.8, 0.8))
-    mark(31.0, "the cities type themselves (31-34.6)")
+        tk = 32.0 + 2.6 * RNG.random() ** 0.9; add(mix, click(0.05 + 0.04 * RNG.random()), tk, RNG.uniform(-0.8, 0.8))
+    mark(32.0, "the cities type themselves (32-34.6)")
     for tf, _ in sky.FLASHES:
         add(mix, bp(RNG.standard_normal(int(0.08 * SR)), 1000, 8000) * np.exp(-np.arange(int(0.08 * SR)) / SR / 0.012) * 0.3, tf, 0.3)
         k = int(2.2 * SR); tt = np.arange(k) / SR
@@ -228,7 +228,7 @@ def lufs(x):
     return -0.691 + 10 * np.log10(g.mean())
 
 
-def limit(x, ceiling_db=-1.3):
+def limit(x, ceiling_db=-2.0):
     c = 10 ** (ceiling_db / 20); up = np.abs(signal.resample_poly(x, 4, 1, axis=1)).max(0)
     pk = up.reshape(-1, 4).max(1)[: x.shape[1]]; g0 = np.minimum(1.0, c / np.maximum(pk, 1e-9))
     w = int(0.004 * SR); g = uniform_filter1d(minimum_filter1d(g0, 2 * w + 1), w)

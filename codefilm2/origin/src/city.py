@@ -6,15 +6,15 @@ drawn by where the code begins and ends.  It lights the way code is written: a c
 coast-to-coast text, each glyph flaring as it is typed, sodium gold with a trace of the editor's syntax colours.  The
 writing starts on one coast and spreads across the world; bright knots of it are the great cities.
 
- 31.0  the first line, on the first coast
- 31.0-34.6  the rest, in a wave; at 33.4 the camera comes down close enough to read them
+ 32.0  the first line, on the first coast
+ 32.0-34.6  the rest, in a wave; at 33.4 the camera comes down close enough to read them
 """
 import functools
 import numpy as np
 from .engine import style as S, fields as F
 from . import cosmos as CO, world as Wd, lens
 
-T_IN, T_WAKE = 8.0, 30.9
+T_IN, T_WAKE = 8.0, 32.0
 R = CO.R_PLANET
 SHUT = 0.5 / S.FPS
 LIGHT = -CO.Q_P / np.linalg.norm(CO.Q_P)
@@ -61,9 +61,9 @@ def parts():
     run = np.cumsum(start) - 1; k_in = np.arange(len(cells)) - np.nonzero(start)[0][run]
     seed = d[np.argmin(d @ e1 + 0.4 * (d @ e2))]
     dist = np.arccos(np.clip(d @ seed, -1, 1)); dist /= dist.max()
-    t_on = T_WAKE + 3.2 * dist ** 0.8 + 0.022 * k_in
+    t_on = T_WAKE + 2.4 * dist ** 0.8 + 0.022 * k_in
     town = F.noise(d * 1000.0, 0, 260.0, 0, 81, 6) + 0.45 * F.noise(d * 1000.0, 0, 90.0, 0, 82, 5)
-    bright = 2.2 * F.ss(town, 0.35, 0.95) ** 1.5                            # cities, and dark country between
+    bright = (0.6 + 3.4 * F.ss(town, -0.1, 0.8) ** 1.4) * F.ss(F.noise(d * 1000.0, 0, 22.0, 0, 83, 5), -0.25, 0.25)   # towns, roads, dark between
     rest = ids[len(cells):]
     return dict(ids=used, pos=d * (R + 1.5), east=east, south=south, t_on=t_on, bright=bright, rest=rest,
                 syn=S.lin(m.syntax[used]))

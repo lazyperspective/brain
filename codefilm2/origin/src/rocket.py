@@ -16,7 +16,7 @@ from . import cosmos as CO, world as Wd, lens
 T_IN, T_LAUNCH, T_PASS = 8.0, 33.6, 35.95
 R = CO.R_PLANET
 SHUT = 0.5 / S.FPS
-SC = 1.1                                           # trail glyph scale (P units)
+SC = 1.7                                           # trail glyph scale (P units)
 
 
 def active(t):
@@ -84,7 +84,7 @@ def dress(t, fr):
     Wd.put(fr, fl, CO.P2S(fp), "S", 1.0, np.full(len(fl), 2.2 * CO.SIG_P), prev_local=CO.P2S(fpp))
     age = (launch(t) - s) / 900.0
     lit = (s > 0) & (s < launch(t))
-    col = np.array([1.0, 0.82, 0.55]) * (2.2 * np.exp(-age * 1.5))[:, None] + np.array([0.5, 0.6, 0.8]) * (0.25 * np.exp(-age * 0.3))[:, None]
+    col = np.array([1.0, 0.82, 0.55]) * (5.0 * np.exp(-age * 1.2))[:, None] + np.array([0.5, 0.6, 0.8]) * (0.6 * np.exp(-age * 0.3))[:, None]
     col[~lit] = 0
     Wd.set_light(fr, tr, col.astype(np.float32), 1.0, absorb=0.0, weight=0.8, front=True)
     ign = float(F.pulse(t, T_LAUNCH, 0.02, 0.25))
