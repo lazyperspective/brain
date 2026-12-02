@@ -63,7 +63,7 @@ TAU = 2 * np.pi
 
 def merged(t):
     """how far each glyph's boulder has struck (0 in orbit, 1 on the world)"""
-    P = parts(); return F.sss((t - P["tm"][P["rock"]]) / 0.35)
+    P = parts(); return F.sss((t - P["tm"][P["rock"]]) / 0.6)
 
 
 def world_radius(t):
@@ -130,7 +130,7 @@ def dress(t, fr):
     rock_col = np.array([0.42, 0.36, 0.32]) * (0.6 * np.clip(nb @ LIGHT, 0, 1) ** 1.2)[:, None] * ((nb * toward).sum(1) > 0)[:, None]
     # molten: each patch white-hot as it lands, then the whole world glows and boils; then the crust
     since = np.maximum(t - P["tm"][P["rock"]], 0)
-    T = np.clip(np.exp(-since / 0.9) + 0.55 * F.ss(t, T_FIRST + 0.8, T_MOLTEN) * (1 - F.ss(t, T_CRUST, T_CRUST + 1.4)), 0, 1)
+    T = np.clip(np.exp(-since / 0.9) * F.ss(since, 0.0, 0.3) * 0.8 + 0.55 * F.ss(t, T_FIRST + 0.8, T_MOLTEN) * (1 - F.ss(t, T_CRUST, T_CRUST + 1.4)), 0, 1)
     g = Wd.cell_noise(P["d"] * 1000.0, t, 160.0, 44)
     lava = F.ramp(T * (0.75 + 0.25 * g), [0.0, 0.3, 0.6, 0.85, 1.0], [np.array([0.25, 0.02, 0.0]), np.array([0.9, 0.12, 0.01]),
                   np.array([1.0, 0.38, 0.04]), np.array([1.0, 0.7, 0.25]), np.array([1.0, 0.95, 0.85])])
@@ -175,6 +175,6 @@ def look(t, lk):
     lights = [(CO.S2G(np.zeros(3)), 1.0)]
     sys = Look(exposure=1.0, haze=0.0, haze_gas=0.05, haze_color=np.array([1.0, 0.85, 0.7]), rays=0.0, ray_decay=0.985,
                ray_threshold=4.0, lights=lights, irradiance=0.0, dust=1.0, glare=0.05, streak=0.14, streak_threshold=8.0,
-               halation=0.16, halation_threshold=1.2, ca=1.6, grain=0.03, vignette=0.32, saturation=1.08, warm=0.4, max_em=240)
+               halation=0.16, halation_threshold=1.2, ca=1.6, grain=0.03, vignette=0.32, saturation=1.08, warm=0.4, max_em=240, dust_body=0.4)
     w = float(F.ss(t, 16.8, 18.0))
     return lk.lerp(sys, w) if w < 1 else sys

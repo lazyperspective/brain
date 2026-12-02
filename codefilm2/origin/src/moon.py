@@ -70,7 +70,8 @@ def local(t):
     ring_a = P["ring_a"] + 0.25 * (2000 / P["ring_r"]) ** 1.5 * tau
     ring = (P["e1"] * np.cos(ring_a)[:, None] + P["e2"] * np.sin(ring_a)[:, None]) * P["ring_r"][:, None]
     ring += P["nrm"][None] * (25 * (u[:, 2] - 0.5))[:, None]
-    burst = P["hit"] * 600 + (P["hit"] + 0.6 * (d - P["hit"] * (d @ P["hit"])[:, None])) * (1500 * (1 - np.exp(-tau / 0.25)) * (0.4 + 0.6 * u[:, 3]))[:, None]
+    imp0 = P["hit"] * (600 + R_IMP) + d * R_IMP                                   # the impactor as it strikes
+    burst = imp0 + (P["hit"] + 0.6 * (d - P["hit"] * (d @ P["hit"])[:, None])) * (1500 * (1 - np.exp(-tau / 0.25)) * (0.4 + 0.6 * u[:, 3]))[:, None]
     wr = F.sss((t - T_IMPACT - 0.1 - 0.5 * u[:, 4]) / 0.9)
     debris = burst * (1 - wr)[:, None] + ring * wr[:, None]
     # the moon: the ring gathers
@@ -101,7 +102,8 @@ def dress(t, fr):
         ppos = disc(t - SHUT) * (1 - wg)[:, None] + CO.P2S(lpp) * wg[:, None]
     wm = np.broadcast_to(np.asarray(wm, float), (len(ids),)); wr = np.broadcast_to(np.asarray(wr, float), (len(ids),))
     sc_imp = P["s"] * R_IMP * 1.3 * CO.SIG_P; sc_moon = P["s"] * R_MOON * 1.3 * CO.SIG_P; sc_deb = 3.2 * CO.SIG_P
-    scale = 7.0 * (1 - wg) + wg * np.where(t < T_IMPACT, sc_imp, sc_deb * (1 - wm) + sc_moon * wm)
+    ws = float(F.sss((t - T_IMPACT) / 0.5))                                 # the impactor's letters break up gradually
+    scale = 7.0 * (1 - wg) + wg * (sc_imp * (1 - ws) + (sc_deb * (1 - wm) + sc_moon * wm) * ws)
     on = wm > 0.9
     uu = np.where(on[:, None], rot_y(P["east"], 0.1 * (t - T_MOON)), np.nan)
     vv = np.where(on[:, None], rot_y(P["south"], 0.1 * (t - T_MOON)), np.nan)

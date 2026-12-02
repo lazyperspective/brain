@@ -118,9 +118,9 @@ def camera(t):
     if 0 < tau < 1.5:                                                     # the blast reaches the lens: a shudder
         k = np.exp(-tau / 0.18) * 14.0 * F.ss(tau, 0, 0.03)
         pos = pos + k * np.array([np.sin(91 * tau), np.sin(73 * tau + 1.0), 0.3 * np.sin(57 * tau)])
-    for t0, amp, fr in ((13.55, 2.2, "S"), (22.35, 40.0, "P")):            # ignition and the giant impact
+    for t0, amp, fr in ((13.55, 2.2, "S"), (22.35, 14.0, "P")):            # ignition and the giant impact
         tau = t - t0
         if 0 < tau < 1.2:
-            k = np.exp(-tau / 0.2) * amp * scale_of(fr) / CO.SIG_S * F.ss(tau, 0, 0.08)
+            k = np.exp(-tau / 0.25) * amp * scale_of(fr) / CO.SIG_S * F.ss(tau, 0, 0.15)
             pos = pos + k * CO.SIG_S * np.array([np.sin(83 * tau), np.sin(67 * tau + 2.0), 0.0])
     return Camera(pos=pos, target=tgt, roll=roll, focal=FOCAL, focus=foc, aperture=ap, near=25.0 * sc)

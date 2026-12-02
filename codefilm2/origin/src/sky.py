@@ -91,7 +91,8 @@ def dress(t, fr):
     ppos = far(len(ids), kk + 0.02 * (t - SHUT)) * (1 - wv)[:, None] + CO.P2S(locPp) * wv[:, None]
     # the solar wind (16.3-19.8): before they are air, these glyphs blow out from the sun in a cone toward the young
     # planet, streaming past the camera as it flies out along them
-    ww = float(F.ss(t, 16.1, 16.6) * (1 - F.ss(t, 18.7, 19.25)))
+    ww = float(F.ss(t, 16.1, 16.6) * (1 - F.ss(t, 19.6, 20.1)))               # where the wind glyphs are
+    wl = float(F.ss(t, 16.1, 16.6) * (1 - F.sss((t - 18.2) / 1.2)))          # how bright: they fade before they go
     if ww > 0:
         wp, wpp = wind(t), wind(t - SHUT); wk = (ww * P["inwind"])[:, None]
         pos = pos * (1 - wk) + wp * wk; ppos = ppos * (1 - wk) + wpp * wk
@@ -136,7 +137,7 @@ def dress(t, fr):
         r = np.linalg.norm(wind(t), axis=1); edge = F.ss(r, 480, 900) * (1 - F.ss(r, 3900, 4600))
         gust = 0.5 + 0.5 * F.ss(F.noise(P["wd"] * 1000, t, 200, 0.6, 73, 4), -0.2, 0.6)
         wcol = np.array([1.0, 0.70, 0.38]) * (0.55 * edge * gust)[:, None]
-        wk = (ww * P["inwind"])[:, None]; col = col * (1 - wk) + wcol * wk
+        wk = (ww * P["inwind"])[:, None]; col = col * (1 - wk) + wcol * wk * (wl / max(ww, 1e-6))
     absorb = np.concatenate([0.25 * c, np.zeros(len(ids) - nc)]).astype(np.float32)
     front = np.concatenate([np.ones(nc, bool), np.zeros(len(ids) - nc, bool)])
     Wd.set_light(fr, ids, col.astype(np.float32), win * F.ss(win, 0.5, 1.0), absorb=absorb, weight=0.7, front=front)
@@ -164,7 +165,7 @@ def look(t, lk):
     from .engine.state import Look
     blue = Look(exposure=1.05, haze=0.0, haze_gas=0.04, haze_color=np.array([0.8, 0.9, 1.0]), rays=0.0, ray_decay=0.985,
                 ray_threshold=4.0, lights=lk.lights, irradiance=0.0, dust=1.0, glare=0.05, streak=0.16, streak_threshold=6.0,
-                halation=0.12, halation_threshold=1.2, ca=1.6, grain=0.03, vignette=0.32, saturation=1.1, warm=0.3, max_em=240)
+                halation=0.12, halation_threshold=1.2, ca=1.6, grain=0.03, vignette=0.32, saturation=1.1, warm=0.3, max_em=240, dust_body=0.4)
     w = float(F.ss(t, 24.0, 25.5))
     out = lk.lerp(blue, w) if w < 1 else blue
     rise = float(F.ss(t, 29.6, 30.1) * (1 - F.ss(t, 31.0, 31.8)))           # sunrise: the glass flares

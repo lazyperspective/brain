@@ -97,7 +97,7 @@ def dress(t, fr, sc, pushed):
         glow = (1800.0 / (r + 600)) ** 1.5 * (0.6 + 0.4 * P["zu"][:, 2])
         col = F.ramp(P["zhue"], [-0.6, 0.0, 0.6], [np.array([1.0, 0.70, 0.45]), np.array([1.0, 0.85, 0.65]), np.array([0.9, 0.75, 0.85])])
         clear = F.ss(np.linalg.norm(P["zodi"] - CO.Q_P, axis=1), 700, 1800)     # the planet's lane is swept clear
-        near = F.ss(np.linalg.norm(p - fr.camera.pos, axis=1) / sc, 900, 2500)    # and nothing hangs at the lens
+        near = F.ss(np.linalg.norm(p - fr.camera.pos, axis=1) / sc, 2500, 7000)    # and nothing hangs at the lens
         fr.emit[z] = (col * (0.9 * glow * vis * clear * near)[:, None]).astype(np.float32)
         fr.scale[z] = np.float32(2.5 * CO.SIG_S); fr.absorb[z] = 0; fr.roll[z] = 0
         fr.sky[z] = 2.5 * vis * clear
