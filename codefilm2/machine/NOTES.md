@@ -10,6 +10,8 @@
 | score (48 kHz, 24-bit) | `audio/score.wav` |
 | render log, with per-frame timings | `work/render_log.txt` |
 
+`SCENE_GUIDE.md` and `TREATMENT.md` are SOURCE's original documents. They are kept for reference and are not part of this test.
+
 ```
 python render.py --stills 1.0 2.0 3.4 5.0   # full-res stills -> work/stills/
 python render.py --strip                    # half-res strip, every 0.25 s
@@ -93,6 +95,8 @@ When the code changes, the watch changes.
    - the ACES RRT+ODT fit, with its asymptote scaled so nothing ever reaches code value 255;
    - luminance-weighted grain and dither.
 
+   After the film was rendered, the final clamp was tightened to 254. The stills use it. In the film, a handful of grain-peak pixels per frame still touch 255; these are isolated grain specks, not clipped areas.
+
 10. **Camera** (`shot.py`).
     - A spherical motion-control rig: target, azimuth, elevation and log-distance, through PCHIP keys, so the camera never stops or overshoots.
     - A separate focus-puller channel holds focus on the ruby, then racks to the going train.
@@ -106,7 +110,7 @@ When the code changes, the watch changes.
     - A low string drone on D.
     - A rising band-passed whoosh with shimmering glissandi on the pull-back.
     - A final resonant tick struck as a bell, with a sub thump and a hall tail.
-    - −14.0 LUFS integrated, true peak −1.3 dBTP (BS.1770 meter plus a 4× oversampled limiter, verified with ffmpeg `ebur128`).
+    - In the final mp4 (AAC): −14.1 LUFS integrated, true peak −1.2 dBTP, LRA 4.7 LU (BS.1770 meter plus a 4× oversampled limiter, verified with ffmpeg `ebur128`).
 
 ## Render cost
 
@@ -114,11 +118,13 @@ Times are CPU seconds per frame on 2 threads at 1080×1920. The trace includes m
 
 | section | trace + refine | post | per frame |
 |---|---|---|---|
-| macro on the moving balance (0–2 s) | about 20–30 s + 15 s | 2 s | **about 40 s** |
-| focus pull (2–3.5 s) | about 10 s + 8 s | 2 s | about 20 s |
-| pull-back and hero (3.5–5 s) | about 4 s + 5 s | 1.5 s | about 10 s |
+| macro on the moving balance (0–2 s, frames 0–59) | about 25 s + 15 s | 2 s | **44 s average** |
+| focus pull (2–3.5 s, frames 60–104) | about 13 s + 12 s | 2 s | 30 s average |
+| pull-back and hero (3.5–5 s, frames 105–149) | about 7 s + 7 s | 1.8 s | 18 s average |
 
-The whole test took about RENDER_MIN minutes of wall time on 2 cores; see `work/render_log.txt`. Compiling the tracer the first time takes about 20 s (numba caches it). The SDF atlas is built in 3 s and cached in `work/cache/`.
+All 150 frames: **32 s per frame on average, 80 min wall time** on 2 cores of a shared box (`work/render_log.txt`). The refine pass covers 15–25% of pixels and costs about as much as the first pass, so it is the first thing to trim for previews (`--norefine`, `--scale 0.5`: about 2–8 s per frame).
+
+Compiling the tracer the first time takes about 20 s (numba caches it). The SDF atlas is built in 3 s and cached in `work/cache/`.
 
 ## What scales to a full film
 

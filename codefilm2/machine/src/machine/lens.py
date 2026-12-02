@@ -175,4 +175,4 @@ def finish(rgb, depth, alpha, cam, seed, exposure=1.0, aperture=0.0, focus=None,
     img = grade(img, exposure)
     img = grain(img, seed, grain_amt)
     dither = (np.random.default_rng(seed + 7).random(img.shape[:2], np.float32)[..., None] - 0.5) / 255.0
-    return (np.clip(img + dither, 0, 0.999) * 255 + 0.5).astype(np.uint8)
+    return (np.clip(img + dither, 0, 254.4 / 255) * 255 + 0.5).astype(np.uint8)   # never code value 255
