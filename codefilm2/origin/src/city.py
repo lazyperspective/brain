@@ -6,15 +6,15 @@ drawn by where the code begins and ends.  It lights the way code is written: a c
 coast-to-coast text, each glyph flaring as it is typed, sodium gold with a trace of the editor's syntax colours.  The
 writing starts on one coast and spreads across the world; bright knots of it are the great cities.
 
- 32.0  the first line, on the first coast
- 32.0-34.6  the rest, in a wave; at 33.4 the camera comes down close enough to read them
+ 30.9  the first lines, on three coasts
+ 30.9-33.2  the rest, in a wave; at 33.4 the camera comes down close enough to read them
 """
 import functools
 import numpy as np
 from .engine import style as S, fields as F
 from . import cosmos as CO, world as Wd, lens
 
-T_IN, T_WAKE = 8.0, 32.0
+T_IN, T_WAKE = 8.0, 30.9
 R = CO.R_PLANET
 SHUT = 0.5 / S.FPS
 LIGHT = -CO.Q_P / np.linalg.norm(CO.Q_P)
@@ -45,12 +45,13 @@ def parts():
     m = Wd.mat(); ids = CO.ids_of("city.py")
     a = night_continent(); e2 = np.array([0, 1.0, 0]) - a * a[1]; e2 /= np.linalg.norm(e2); e1 = np.cross(e2, a)
     cw, lh = Wd.ADV * SC, Wd.LH * SC
-    ys = np.arange(-0.95 * R, 0.95 * R, lh); xs = np.arange(-0.95 * R, 0.95 * R, cw)
+    ys = np.arange(-2.2 * R, 2.2 * R, lh); xs = np.arange(-2.2 * R, 2.2 * R, cw)
     X, Y = np.meshgrid(xs, ys)                                               # rows of cells, top to bottom
     q = a[None] * R + e1[None] * X.ravel()[:, None] + e2[None] * Y.ravel()[:, None]
     d = q / np.linalg.norm(q, axis=1, keepdims=True)
-    land = (planet.height(d) > ocean.sea_level(40.0) + 0.04) & (np.hypot(X.ravel(), Y.ravel()) < 0.93 * R)
-    cells = np.nonzero(land)[0][:len(ids)]
+    land = (planet.height(d) > ocean.sea_level(40.0) + 0.04) & (np.hypot(X.ravel(), Y.ravel()) < 2.1 * R)
+    cells = np.nonzero(land)[0]
+    if len(cells) > len(ids): cells = cells[np.linspace(0, len(cells) - 1, len(ids)).astype(int)]   # spread over all the land
     used = ids[:len(cells)]; d = d[cells]
     east = e1 - d * (d @ e1)[:, None]; east /= np.linalg.norm(east, axis=1, keepdims=True)
     south = np.cross(d, east); south *= np.where((south @ e2) >= 0, 1, -1)[:, None]; east = np.cross(d, south)
@@ -59,11 +60,12 @@ def parts():
     row = cells // len(xs); col = cells % len(xs)
     start = np.r_[True, (np.diff(row) != 0) | (np.diff(col) != 1)]
     run = np.cumsum(start) - 1; k_in = np.arange(len(cells)) - np.nonzero(start)[0][run]
-    seed = d[np.argmin(d @ e1 + 0.4 * (d @ e2))]
-    dist = np.arccos(np.clip(d @ seed, -1, 1)); dist /= dist.max()
-    t_on = T_WAKE + 2.4 * dist ** 0.8 + 0.022 * k_in
+    seeds = d[[np.argmin(d @ e1 + 0.4 * (d @ e2)), np.argmax(d @ e1 - 0.3 * (d @ e2)), np.argmax(d @ e2)]]
+    dist = np.arccos(np.clip(d @ seeds.T, -1, 1)).min(1) + 0.25 * F.noise(d * 1000.0, 0, 120.0, 0, 84, 5)
+    dist = np.clip(dist - dist.min(), 0, None); dist /= dist.max()                # three coasts start writing, raggedly
+    t_on = T_WAKE + 2.2 * dist ** 0.9 + 0.004 * k_in
     town = F.noise(d * 1000.0, 0, 260.0, 0, 81, 6) + 0.45 * F.noise(d * 1000.0, 0, 90.0, 0, 82, 5)
-    bright = (0.6 + 3.4 * F.ss(town, -0.1, 0.8) ** 1.4) * F.ss(F.noise(d * 1000.0, 0, 22.0, 0, 83, 5), -0.25, 0.25)   # towns, roads, dark between
+    bright = 0.45 + 3.8 * F.ss(town, -0.05, 0.9) ** 2                         # big cities, small towns, all of it lit   # towns, roads, dark between
     rest = ids[len(cells):]
     return dict(ids=used, pos=d * (R + 1.5), east=east, south=south, t_on=t_on, bright=bright, rest=rest,
                 syn=S.lin(m.syntax[used]))

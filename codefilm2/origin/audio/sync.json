@@ -80,38 +80,48 @@
   "event": "the blue marble: wide choir"
  },
  {
-  "t": 30.8,
-  "frame": 924,
-  "event": "sunrise: the bell"
+  "t": 30.1,
+  "frame": 903,
+  "event": "sunrise over the limb: the bell"
  },
  {
-  "t": 31.3,
-  "frame": 939,
+  "t": 30.9,
+  "frame": 927,
+  "event": "the cities type themselves (30.9-33.3)"
+ },
+ {
+  "t": 31.25,
+  "frame": 938,
   "event": "lightning (thunder 0.25 s later)"
  },
  {
-  "t": 31.55,
-  "frame": 946,
+  "t": 31.5,
+  "frame": 945,
   "event": "lightning (thunder 0.25 s later)"
  },
  {
-  "t": 32.0,
-  "frame": 960,
-  "event": "the cities type themselves (32-34.6)"
- },
- {
-  "t": 32.2,
-  "frame": 966,
+  "t": 31.95,
+  "frame": 958,
   "event": "lightning (thunder 0.25 s later)"
  },
  {
-  "t": 32.92,
-  "frame": 988,
+  "t": 32.3,
+  "frame": 969,
   "event": "lightning (thunder 0.25 s later)"
  },
  {
-  "t": 33.12,
-  "frame": 994,
+  "t": 32.42,
+  "frame": 973,
+  "event": "lightning (thunder 0.25 s later)"
+ },
+ {
+  "t": 32.85,
+  "frame": 986,
+  "event": "lightning (thunder 0.25 s later)"
+ },
+ {
+  "t": 33.3,
+  "frame": 999,
   "event": "lightning (thunder 0.25 s later)"
  },
  {
@@ -120,13 +130,23 @@
   "event": "the launch: ignition"
  },
  {
-  "t": 34.05,
-  "frame": 1021,
+  "t": 33.75,
+  "frame": 1012,
   "event": "lightning (thunder 0.25 s later)"
  },
  {
-  "t": 34.6,
-  "frame": 1038,
+  "t": 34.35,
+  "frame": 1030,
+  "event": "lightning (thunder 0.25 s later)"
+ },
+ {
+  "t": 34.7,
+  "frame": 1041,
+  "event": "lightning (thunder 0.25 s later)"
+ },
+ {
+  "t": 35.3,
+  "frame": 1059,
   "event": "lightning (thunder 0.25 s later)"
  },
  {

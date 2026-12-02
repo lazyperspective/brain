@@ -47,8 +47,10 @@ def impact_glow(d, t):
     """the flash on the planet where the impactor strikes (used by planet.py)"""
     if t < T_IMPACT: return np.zeros(len(d))
     P = parts(); ang = np.arccos(np.clip(d @ P["hit"], -1, 1))
-    spread = 0.15 + 1.2 * (t - T_IMPACT)
-    return 30.0 * np.exp(-(t - T_IMPACT) / 0.35) * np.exp(-(ang / spread) ** 2)
+    tau = t - T_IMPACT; spread = 0.25 + 1.5 * tau
+    flash = 120.0 * np.exp(-tau / 0.25) * np.exp(-(ang / spread) ** 2)               # white-hot, spreading
+    melt = 6.0 * np.exp(-tau / 1.4) * np.exp(-(ang / 0.75) ** 2)                      # the struck hemisphere, molten
+    return flash + melt
 
 
 def moon_centre(t):

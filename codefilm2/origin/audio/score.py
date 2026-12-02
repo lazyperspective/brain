@@ -19,8 +19,8 @@ the lightning are read from the code that draws them, so every hit lands on its 
  22.35  THE GIANT IMPACT a boom, a crack, a long rumble
  24.0   rain             rain on stone, then water
  27.0   the blue marble  the choir, wide, in D major
- 29.8   sunrise          a bright swell and a bell
- 32.0   the night side   soft typing as the cities write themselves; thunder after every flash of lightning
+ 30.1   sunrise          a bright swell and a bell
+ 30.9   the night side   soft typing as the cities write themselves; thunder after every flash of lightning
  33.6   the launch       ignition rumble, a roar that rises and passes the lens at 35.95
  36.0   the return       everything accelerates; a riser into the reversed bang
  39.2   the point        silence, nearly
@@ -187,15 +187,15 @@ def build():
     mix += choir([50, 57, 62, 66, 69, 74], 26.6, 29.6, 1.6, 0.8, 0.055, [-0.7, 0.5, -0.3, 0.2, 0.6, -0.5]); mark(27.0, "the blue marble: wide choir")
     mix += pan(chord_pad([38, 50, 57, 62, 66], 26.6, 29.9, 1.6, 0.6, 0.045, 1800), 0)
     # ---- sunrise
-    sw2 = np.clip((t - 29.8) / 1.0, 0, 1) ** 2 * (t < 31.0)
+    sw2 = np.clip((t - 29.3) / 0.8, 0, 1) ** 2 * (t < 30.3)
     mix += np.stack([bp(noise(), 3000, 9000), bp(noise(), 3000, 9000)]) * sw2 * 0.05
-    bell = sum(np.sin(2 * np.pi * hz(81) * r * np.clip(t - 30.8, 0, None)) * np.exp(-np.clip(t - 30.8, 0, None) / (1.6 / r)) for r in (1.0, 2.76, 5.4)) * (t >= 30.8)
-    mix += pan(bell * 0.035, 0.2); mark(30.8, "sunrise: the bell")
-    mix += choir([62, 66, 69, 73, 76], 30.8, 34.0, 0.5, 1.5, 0.04, [-0.4, 0.4, -0.1, 0.1, 0.5])
+    bell = sum(np.sin(2 * np.pi * hz(81) * r * np.clip(t - 30.1, 0, None)) * np.exp(-np.clip(t - 30.1, 0, None) / (1.6 / r)) for r in (1.0, 2.76, 5.4)) * (t >= 30.1)
+    mix += pan(bell * 0.045, 0.2); mark(30.1, "sunrise over the limb: the bell")
+    mix += choir([62, 66, 69, 73, 76], 30.1, 34.0, 0.5, 1.5, 0.045, [-0.4, 0.4, -0.1, 0.1, 0.5])
     # ---- the night side: typing, thunder
     for k_ in range(140):
-        tk = 32.0 + 2.6 * RNG.random() ** 0.9; add(mix, click(0.05 + 0.04 * RNG.random()), tk, RNG.uniform(-0.8, 0.8))
-    mark(32.0, "the cities type themselves (32-34.6)")
+        tk = 30.9 + 2.4 * RNG.random() ** 0.9; add(mix, click(0.05 + 0.04 * RNG.random()), tk, RNG.uniform(-0.8, 0.8))
+    mark(30.9, "the cities type themselves (30.9-33.3)")
     for tf, _ in sky.FLASHES:
         add(mix, bp(RNG.standard_normal(int(0.08 * SR)), 1000, 8000) * np.exp(-np.arange(int(0.08 * SR)) / SR / 0.012) * 0.3, tf, 0.3)
         k = int(2.2 * SR); tt = np.arange(k) / SR

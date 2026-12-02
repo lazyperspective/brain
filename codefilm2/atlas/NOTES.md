@@ -139,69 +139,26 @@ rise 31.0, clouds 34.8, space 36.4, the fall 38.6, home 39.97.
 - Convolution reverb.
 - BS.1770 loudness to −14.0 LUFS, and a look-ahead true-peak limiter: −2.2 dBTP measured (ffmpeg ebur128).
 
-## Render cost
+## Render cost (the film)
 
-All figures are for the final render on the shared 4-core box: two worker processes, both niced, while two other
-look tests were rendering.
+Rendered on the shared 4-core box: two niced workers, while another agent was rendering ORIGIN.
 
 | | |
 |---|---|
-| CPU per frame (state, both passes, light, air, post) | **9.7 s** (single thread) |
+| CPU per frame | **9.5 s** (single thread; 5–17 s by place and by whether a bridge renders two places) |
 | Wall time per frame | **5.0 s** with 2 workers |
-| Wall time for the whole film | 748 s |
-| First run only: tabulating and typesetting the land | about 60 s, then cached in `work/cache/` |
-| First run only: the glyph atlas (26 sizes × 7 weights) | about 4 s, 125 MB, cached |
+| Wall time for the whole film | 6060 s (about 1 h 41 min) |
+| One-time builds, cached in `work/cache/` | the glyph atlas (125 MB), the fjord's land, the dunes, and the long-lens ridge |
 
-Roughly a third of each frame goes to rasterising (main and mirror passes), a third to building the world
-(aurora layout, ripples clipmap, clustering, irradiance) and a third to the air, the mirror lookup and the lens
-stack, all at 1080×1920.
+Most frames draw roughly 0.4–1 million glyphs, plus a half-resolution mirror pass in every place but the desert.
 
-Deliverables:
-- `out/atlas_test.mp4`: H.264 High, CRF 18, yuv420p, AAC 320k. The score is −14.0 LUFS and −2.2 dBTP, measured on
-  the muxed file.
-- `work/stills/`: hero stills at 1.0, 2.6, 3.6 and 4.93 s.
-- `work/strip.png`: every 0.25 s.
-
-## Round 2 changes
-
-1. **Colour separation.**
-   - The land's aurora light is kept at 60 % of its hue, as a tint on the faces it shines on. A cool blue-white
-     sky fill (`S.SKYFILL`) lights every face that sees the sky.
-   - Rock albedo is lowered to a near-black blue-grey.
-   - The haze and mist scatter mostly cool light. `shot.desaturate` spares warm light, so the cabin glow stays
-     amber.
-   - The water body is a deep blue-black, the Milky Way is brighter and the wide aurora glow is reduced.
-   - The aurora is now the only saturated green in the frame.
-2. **The corona.**
-   - There are now two folded spirals. Folds at three scales roll along them, and the base line rises and falls by
-     ±9 km.
-   - Brightness waves race along the curtains, with flicker at about 5 Hz and pulses running up the rays.
-   - The ray tops are ragged.
-   - Coronal rays are slotted in a warped height, a = W(e^(u/W) − 1) with growing letters, so the same few hundred
-     characters per ray climb about 5000 km into the vanishing point. There they crowd into a glowing zenith term
-     with white, violet and green light.
-3. **The near walls.**
-   - Deep couloirs (165 m spacing) and stronger buttresses, with snow filling the concave gullies.
-   - Near bands are typeset in columns, and every glyph is turned each frame to the land's projected fall line, so
-     the text runs down the gullies.
-
-## Honest review of the frames
-
-- **Works:**
-  - the corona forming from perspective alone, with streaming rays of legible code;
-  - the pink hem;
-  - mirror reflections of peaks, curtains and the cabin window, broken by the waves;
-  - mountains whose silhouettes and couloirs are letters;
-  - the cabin's warm light on its snowy spit and its streak in the water;
-  - haze between the mountain layers;
-  - flaring stars;
-  - snow in bokeh and motion blur.
-- **Weaker, and next on the list:**
-  - The first 1.5 s are very dark (a deliberate night opening, but the walls are dim).
-  - The ripples near the lens are mostly motion-blurred at the start. Their code is readable in the middle distance
-    and in the rippled reflection.
-  - A dark speck of about 8 px remains exactly at the convergence point.
-  - The far massif is a little regular.
+**Deliverables:**
+- `out/atlas_film.mp4`: H.264 CRF 18, 1080×1920, 30 fps, 1200 frames, AAC. The score is −14.1 LUFS and −1.7 dBTP,
+  measured on the muxed file.
+- `work/strip_05s.png`: a frame every 0.5 s.
+- `work/stills/`: eight hero stills at 5.6, 9.5, 13.6, 15.0, 18.4, 25.3, 31.5 and 37.0 s.
+- `work/REVIEW.md`: the critique of both rounds.
+- `work/score.wav` and `work/sync.json`: the score and its sync map.
 
 ## What scales to a full film
 

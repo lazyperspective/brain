@@ -56,7 +56,7 @@ def parts():
         a = foot_a + g.normal(size=3) * 0.12; b = foot_b + g.normal(size=3) * 0.12
         A.append(a / np.linalg.norm(a)); B.append(b / np.linalg.norm(b))
     A, B = np.array(A), np.array(B)
-    height = 0.22 + 0.45 * g.random(K); height[np.argmax(height)] = 0.78       # the big one flares
+    height = 0.22 + 0.40 * g.random(K); height[np.argmax(height)] = 1.55       # one huge arch; it flares
     big = int(np.argmax(height))
     jet_side = np.where(np.arange(len(loops)) % 2 == 0, -1.0, 1.0)             # alternate lines to the two poles
     return dict(ids=ids, sp=sp, d=d, east=east, south=south, s=s, loops=loops, cl=cl, glow=glow, u=u, lk=lk,
@@ -145,11 +145,13 @@ def dress(t, fr):
         mu = np.clip(Wd.facing(dG, CO.S2G(np.zeros(3)), fr.camera, radius(t) * CO.SIG_S), 0, 1)
         g = Wd.cell_noise(P["d"] * 600.0, t, 70.0, 21)
         spot = spots(P["d"])
-        hot = (0.62 + 0.38 * g) * (0.35 + 0.65 * mu ** 0.55) * (1 - 0.85 * spot)
-        col = F.ramp(hot, [0.0, 0.35, 0.6, 0.85, 1.0], [np.array([0.35, 0.03, 0.0]), np.array([1.0, 0.25, 0.02]),
-                     np.array([1.0, 0.55, 0.12]), np.array([1.0, 0.82, 0.45]), np.array([1.0, 0.95, 0.82])])
+        cell = 0.5 + 0.5 * g                                               # convection cells: bright tops, dark lanes
+        limbd = mu ** 1.0                                                   # limb darkening: white centre, red rim
+        hot = (0.30 + 0.70 * cell) * (0.15 + 0.85 * limbd) * (1 - 0.85 * spot)
+        col = F.ramp(hot, [0.0, 0.25, 0.5, 0.75, 1.0], [np.array([0.45, 0.04, 0.0]), np.array([1.0, 0.22, 0.02]),
+                     np.array([1.0, 0.52, 0.10]), np.array([1.0, 0.82, 0.48]), np.array([1.0, 0.97, 0.90])])
         far = F.ss(t, 17.6, 18.6)                                         # from the planet: a fierce white disc
-        sun = col * (1.0 + 6.0 * hot ** 2.5)[:, None] * (mu > -0.05)[:, None]
+        sun = col * (0.5 + 11.0 * hot ** 2.6)[:, None] * (mu > -0.05)[:, None]
         sun = sun * (1 - far) + np.outer(14.0 + 8.0 * hot, [1.0, 0.93, 0.80]) * far
         c = c * (1 - on_surf) + sun * on_surf
         c = c + np.array([0.85, 0.9, 1.0]) * flash * np.where(t > T_IGNITE + 0.3, mu > 0, 1.0)[:, None]
@@ -163,7 +165,8 @@ def dress(t, fr):
     jetc = np.array([0.45, 0.65, 1.0]) * 0.8
     k = P["lk"]; big = k == P["big"]
     fl = F.pulse(t, T_FLARE, 0.06, 0.5)
-    prom = np.array([1.0, 0.20, 0.04]) * (0.25 + 0.6 * np.sin(np.pi * s) ** 2)[:, None]
+    prom = F.ramp(np.sin(np.pi * s), [0, 0.5, 1], [np.array([1.0, 0.35, 0.06]), np.array([1.0, 0.65, 0.25]), np.array([1.0, 0.85, 0.55])]) \
+        * (0.9 + 2.4 * np.sin(np.pi * s) ** 2)[:, None]                     # hot gold-white at the top of each arch
     prom[big] = prom[big] * (1 + 3 * fl) + np.array([1.0, 0.85, 0.7]) * 4 * fl
     prom[big] *= (1 - F.ss(t, T_FLARE + 0.6, T_FLARE + 1.6))
     cl = pinkl * (1 - np.maximum(wj, wl))[:, None] + jetc * wj[:, None] + prom * wl[:, None]
@@ -196,9 +199,9 @@ def look(t, lk):
                 halation=0.12, halation_threshold=1.0, ca=1.6, grain=0.03, vignette=0.32, saturation=1.08, warm=0.5, max_em=300)
     out = lk.lerp(knot, w) if w < 1 else knot
     if t > T_IGNITE - 0.3:
-        star = Look(exposure=0.8, haze=0.0, haze_gas=0.22, haze_color=np.array([1.0, 0.85, 0.7]), rays=0.0, ray_decay=0.985,
-                    ray_threshold=4.0, lights=lights, irradiance=0.0, dust=1.0, glare=0.07, streak=0.12, streak_threshold=14.0,
-                    halation=0.18, halation_threshold=1.5, ca=1.8, grain=0.03, vignette=0.32, saturation=1.05, warm=0.4, max_em=260)
+        star = Look(exposure=0.62, haze=0.0, haze_gas=0.75, haze_color=np.array([1.0, 0.55, 0.22]), rays=0.0, ray_decay=0.985,
+                    ray_threshold=4.0, lights=lights, irradiance=0.0, dust=1.0, glare=0.09, streak=0.14, streak_threshold=14.0,
+                    halation=0.22, halation_threshold=1.5, ca=1.8, grain=0.03, vignette=0.32, saturation=1.12, warm=0.5, max_em=260)
         x = float(F.ss(t, T_IGNITE - 0.3, T_IGNITE + 0.6))
         out = out.lerp(star, x)
         out.exposure *= 1 - 0.8 * np.exp(-max(t - T_IGNITE, 0) / 0.25) * (t >= T_IGNITE)   # the iris clamps

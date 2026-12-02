@@ -136,17 +136,18 @@ def dress(t, fr):
                   np.array([1.0, 0.38, 0.04]), np.array([1.0, 0.7, 0.25]), np.array([1.0, 0.95, 0.85])])
     lava = lava * (0.6 + 4.0 * T ** 2)[:, None]
     # crust: basalt lit by the sun; cracks along the plates' edges keep glowing
-    crack = 1 - F.ss(np.abs(F.noise(P["d"] * 1000.0, 0, 210.0, 0, 45, 6)), 0.0, 0.10)
+    crack = 1 - F.ss(np.abs(Wd.cell_noise(P["d"] * 1000.0, 0, 60.0, 45)), 0.0, 0.18)   # a fine network of plate edges
     heat = F.ss(t, T_CRUST - 0.4, T_CRUST + 0.6) * (1 - F.ss(t, 24.6, 26.0))
     h = P["h"]
     hue = F.noise(P["d"] * 1000.0, 0, 330.0, 0, 46, 5)                     # deserts and forests
-    land = F.ramp(h, [-1.0, 0.1, 0.3, 0.6, 1.0], [np.array([0.20, 0.20, 0.22]), np.array([0.16, 0.26, 0.10]),
-                  np.array([0.28, 0.32, 0.14]), np.array([0.42, 0.30, 0.18]), np.array([0.70, 0.68, 0.66])])
-    land = land * (1 + 0.6 * np.clip(hue, 0, 1)[:, None] * np.array([0.9, 0.3, -0.2]))
+    land = F.ramp(h, [-1.0, 0.3, 0.45, 0.65, 0.85, 1.0], [np.array([0.20, 0.20, 0.22]), np.array([0.13, 0.17, 0.08]),
+                  np.array([0.24, 0.24, 0.12]), np.array([0.40, 0.31, 0.18]), np.array([0.33, 0.30, 0.28]), np.array([0.75, 0.74, 0.72])])
+    land = land * (1 + 0.5 * np.clip(hue, 0, 1)[:, None] * np.array([0.8, 0.35, -0.1]))   # ochre deserts, muted greens
     young = F.ss(t, 24.5, 26.5)                                           # rain weathers basalt into land
     base = np.array([0.16, 0.15, 0.15]) * (1 - young) + land * young
     sunlit = F.ss(P["d"] @ LIGHT, -0.08, 0.35)
-    crust = base * (0.01 + 1.05 * sunlit ** 1.3)[:, None] + np.array([1.0, 0.30, 0.04]) * (6.0 * crack * heat)[:, None]
+    dusk = np.exp(-((P["d"] @ LIGHT - 0.05) / 0.12) ** 2)                  # the terminator: a warm band
+    crust = base * (0.01 + 0.9 * sunlit ** 1.3)[:, None] * (1 + dusk[:, None] * np.array([0.5, 0.1, -0.3])) + np.array([1.0, 0.30, 0.04]) * (2.2 * crack * heat)[:, None]
     wc = F.ss(t, T_CRUST, T_CRUST + 1.4)
     world = lava * (1 - wc) + crust * wc
     if t > 24.8:                                                          # under the sea the land goes dark
@@ -155,7 +156,7 @@ def dress(t, fr):
     # the giant impact: a flash spreading from the impact point
     from . import moon
     fl = moon.impact_glow(P["d"], t)
-    world = world + np.array([1.0, 0.75, 0.45]) * fl[:, None]
+    world = world + F.ramp(np.minimum(fl / 20.0, 1), [0, 0.3, 1], [np.array([1.0, 0.3, 0.05]), np.array([1.0, 0.7, 0.3]), np.array([1.0, 0.97, 0.92])]) * fl[:, None]
     col = disc_col * (1 - wrock)[:, None] + (rock_col * (1 - m)[:, None] + world * m[:, None]) * wrock[:, None]
     # the far side of the world is hidden (it is a solid: the near side occludes it)
     if t > T_FIRST:

@@ -80,8 +80,10 @@ def dress(t, fr):
     spec = np.clip((n * Hh).sum(1), 0, 1) ** 220
     sunlit = F.ss(n @ LIGHT, -0.06, 0.3)
     wave = 0.85 + 0.15 * F.noise(n * 1000, t, 40, 1.2, 62, 4)
-    sea = (np.array([0.015, 0.08, 0.30]) * (0.04 + 3.6 * sunlit * wave)[:, None]
-           + np.array([1.0, 0.88, 0.70]) * (40.0 * spec * sunlit)[:, None])
+    shelf = F.ss(P["h"] - sea_level(t), -0.25, 0.0)                         # shallows near the coast run turquoise
+    water = np.array([0.006, 0.035, 0.16]) * (1 - shelf)[:, None] + np.array([0.02, 0.14, 0.20]) * shelf[:, None]
+    glint = np.clip((n * Hh).sum(1), 0, 1); glint = glint ** 300 * 50.0 + glint ** 40 * 2.0
+    sea = (water * (0.05 + 3.8 * sunlit * wave)[:, None] + np.array([1.0, 0.86, 0.66]) * (glint * sunlit)[:, None])
     wet = F.ss(sea_level(t) - P["h"], -0.02, 0.04)
     sea = sea * wet[:, None]
     sea[mu < -0.02] = 0

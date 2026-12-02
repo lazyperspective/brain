@@ -16,7 +16,8 @@ from . import cosmos as CO, world as Wd, lens
 T_IN, T_LAUNCH, T_PASS = 8.0, 33.6, 35.95
 R = CO.R_PLANET
 SHUT = 0.5 / S.FPS
-SC = 1.7                                           # trail glyph scale (P units)
+STRANDS = 8
+SC = 2.2                                           # trail glyph scale (P units)
 
 
 def active(t):
@@ -31,13 +32,13 @@ def parts():
     # the trail starts with the line that launches it
     lines = m.texts[first].split("\n"); li = [k for k, l in enumerate(lines) if l.strip().startswith("def launch(")][0] + 1
     p0 = ids[(m.line[ids] >= li) & (m.passno[ids] == m.passno[ids].min())]
-    trail = np.concatenate([p0, np.setdiff1d(ids, p0)])[:1400]
+    trail = np.concatenate([p0, np.setdiff1d(ids, p0)])[:4200]
     flame = np.setdiff1d(ids, trail)[:60]
     C = city.parts(); cam = lens.camera(33.4)
     pick = np.argmin(np.linalg.norm(CO.P2G(C["pos"]) - cam.pos, axis=1) + 0 * C["t_on"] + 1e9 * (C["t_on"] > 33.2))
     site = C["pos"][pick]; up = site / np.linalg.norm(site)
     end = lens.camera(T_PASS + 0.05); toP = (end.pos - CO.P2G(np.zeros(3))) / (CO.SIG_S * CO.SIG_P)
-    E = toP + (end.basis()[0] * 60 - end.basis()[1] * 40) / 1.0
+    E = toP + (end.basis()[0] * 25 - end.basis()[1] * 15) / 1.0             # it passes just beside the lens
     ctrl = site + up * 1500
     # the path, sampled finely with its arc length
     sg = np.linspace(0, 1, 4000)[:, None]
@@ -62,10 +63,17 @@ def at(s):
 
 
 def local(t):
-    P = parts(); h = launch(t); nt = len(P["trail"])
-    gap = Wd.ADV * SC * (1 + 0.6 * F.ss(h, 0, 2500))                        # the line stretches as it speeds up
-    s = h - 30 - np.arange(nt) * gap
+    P = parts(); h = launch(t); nt = len(P["trail"]); K = STRANDS
+    j = np.arange(nt) // K; k = np.arange(nt) % K                            # eight lines of code side by side
+    gap = Wd.ADV * SC * (1 + 0.6 * F.ss(h, 0, 2500))                        # the lines stretch as it speeds up
+    s = h - 30 - j * gap
     tp, tan = at(s)
+    side = np.cross(tan, P["up"]); side /= np.maximum(np.linalg.norm(side, axis=1, keepdims=True), 1e-9)
+    up2 = np.cross(side, tan)
+    age = np.clip(h - s, 0, None)
+    spread = Wd.LH * SC * (0.9 + age / 260.0)                               # the plume widens as it ages
+    ang = 2 * np.pi * k / K + 0.002 * s
+    tp = tp + (side * np.cos(ang)[:, None] + up2 * np.sin(ang)[:, None]) * (spread * (0.4 + 0.6 * (k % 2)))[:, None]
     tp = np.where((s > 0)[:, None], tp, P["site"])
     fp, _ = at(np.full(len(P["flame"]), h))
     rng = np.random.default_rng(int(t * 30) % 7)
@@ -82,9 +90,10 @@ def dress(t, fr):
     tp, tan, s, fp = local(t); tpp, _, _, fpp = local(t - SHUT)
     Wd.put(fr, tr, CO.P2S(tp), "S", 1.0, np.full(len(tr), SC * CO.SIG_P), prev_local=CO.P2S(tpp))
     Wd.put(fr, fl, CO.P2S(fp), "S", 1.0, np.full(len(fl), 2.2 * CO.SIG_P), prev_local=CO.P2S(fpp))
-    age = (launch(t) - s) / 900.0
+    age = (launch(t) - s) / 700.0
     lit = (s > 0) & (s < launch(t))
-    col = np.array([1.0, 0.82, 0.55]) * (5.0 * np.exp(-age * 1.2))[:, None] + np.array([0.5, 0.6, 0.8]) * (0.6 * np.exp(-age * 0.3))[:, None]
+    col = np.array([1.0, 0.80, 0.50]) * (7.0 * np.exp(-age * 1.6))[:, None] + np.array([1.0, 0.45, 0.15]) * (2.0 * np.exp(-age * 0.6))[:, None] \
+        + np.array([0.5, 0.6, 0.8]) * (0.5 * np.exp(-age * 0.2))[:, None]
     col[~lit] = 0
     Wd.set_light(fr, tr, col.astype(np.float32), 1.0, absorb=0.0, weight=0.8, front=True)
     ign = float(F.pulse(t, T_LAUNCH, 0.02, 0.25))

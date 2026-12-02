@@ -250,9 +250,9 @@ def pillar_state(t):
     axis = Rr[None] * ax_x[:, None] + Dd[None] * ax_y[:, None] + Ff[None] * ax_z[:, None]
     dirv = Rr[None] * np.cos(phi)[:, None] + Ff[None] * np.sin(phi)[:, None]
     surf = axis + dirv * rad[:, None]
-    lump = 1 + 0.30 * F.noise(surf, t, 380.0, 0.8, 91, 6) + 0.14 * F.noise(surf, t, 140.0, 1.3, 92, 5)   # billowing
+    lump = 1 + 0.30 * F.noise(surf, t, 380.0, 1.6, 91, 6) + 0.14 * F.noise(surf, t, 140.0, 2.4, 92, 5)   # billowing
     p = axis + dirv * (rad * rho * lump)[:, None]
-    p = p + F.curl(p, t, 600.0, 0.7, 93, 4) * 45.0
+    p = p + F.curl(p, t, 600.0, 1.2, 93, 4) * 60.0
     to_heart = -p / np.maximum(np.linalg.norm(p, axis=1, keepdims=True), 1e-6)
     th_ = to_heart - Dd[None] * (to_heart @ Dd)[:, None]; th_ /= np.maximum(np.linalg.norm(th_, axis=1, keepdims=True), 1e-6)
     side = np.clip((dirv * th_).sum(1), 0, 1)                               # the flank that faces the heart
@@ -263,10 +263,11 @@ def pillar_state(t):
     # the wall: the far side of the cloud, a billowing sheet of lit gas behind the pillars (the old disc's glyphs)
     wl = L["P"]["disk"] | L["P"]["arm"]; wx = (L["q"][wl, 3] - 0.5) * 7600; wy = -3200 + 9000 * L["q"][wl, 4] ** 0.9
     q = np.stack([wx, wy, np.zeros_like(wx)], -1)
-    wz = 2600 + 700 * F.noise(q, t, 1500.0, 0.25, 94, 5) + 250 * F.noise(q, t, 500.0, 0.4, 95, 5) + 300 * (L["q"][wl, 2] - 0.5)
+    wz = 2600 + 700 * F.noise(q, t, 1500.0, 0.6, 94, 5) + 250 * F.noise(q, t, 500.0, 1.0, 95, 5) + 300 * (L["q"][wl, 2] - 0.5)
     out[wl] = Rr[None] * wx[:, None] + Dd[None] * wy[:, None] + Ff[None] * wz[:, None]
-    glow = F.ss(F.noise(q, t, 1100.0, 0.3, 96, 5), -0.35, 0.55)            # its cloudy light
-    edge = F.ss(wy, -3200, -1200) * F.ss(-np.abs(wx), -3800, -2600) * (1 - 0.8 * F.ss(wy, 4200, 5800))   # soft edges
+    glow = F.ss(F.noise(q, t, 1100.0, 0.9, 96, 5), -0.35, 0.55)            # its cloudy light
+    ragged = 900 * F.noise(q, 0, 900.0, 0, 97, 5)
+    edge = F.ss(wy + ragged, -3200, -900) * F.ss(-np.abs(wx) + ragged, -3900, -2300) * (1 - 0.8 * F.ss(wy, 4200, 5800))   # torn edges
     lit_all[wl] = glow * edge * (0.35 + 0.65 * np.exp(-np.hypot(wx, wy + 300) / 3200.0))
     return out, lit_all, head
 

@@ -13,6 +13,7 @@ The opener (origin.py) places every glyph; each chapter then takes the glyphs ma
 them where its subject is, in its own frame (cosmos.py).  The galaxy's glyphs stay where they are: from inside the
 star system they are the night sky.  The last frame is the first: the film loops on the caret.
 """
+import functools
 import numpy as np
 from .engine import style as S, fields as F
 from .engine.state import Look
@@ -49,11 +50,40 @@ def frame(t):
         k = 1 - F.ss(t, 36.0, 36.9)                                      # (on the way home they grow back, and stream past)
         fr.scale = (fr.scale * sc ** (0.78 * k)).astype(np.float32)      # they shrink as the camera does, and keep
         fr.emit = (fr.emit * sc ** (-0.75 * k)).astype(np.float32)       # most of their light
+    if 8.4 < t < 11.4: clusters(t, fr)
     for ch in chapters():
         if ch.active(t): ch.dress(t, fr)
     fr.look = look(t, fr.look)
     if t > T_CRUNCH: crunch(t, fr)
     return fr
+
+
+@functools.lru_cache(maxsize=None)
+def cluster_parts():
+    """star clusters along the dive: some of the arm's young stars, gathered into a dozen clusters set beside the
+    camera's path, so that during the fall they stream past the lens"""
+    L = origin.layout(); m = origin.mat(); g = np.random.default_rng(37)
+    pool = np.nonzero(L["P"]["arm"] & ~np.isin(np.arange(m.n), CO.world_ids()) & ~origin.readable()["special"])[0]
+    ids = pool[:: max(1, len(pool) // 24000)][:24000]; NC = 12; k = np.arange(len(ids)) * NC // len(ids)
+    tk = np.linspace(8.95, 10.55, NC)
+    centre = np.zeros((NC, 3)); rad = np.zeros(NC)
+    for i, tt in enumerate(tk):
+        cam = lens.camera(tt); Rb = cam.basis(); d = np.linalg.norm(cam.pos - CO.K())
+        side = np.array([(-1) ** i * (0.18 + 0.12 * g.random()), (g.random() - 0.5) * 0.35])
+        centre[i] = cam.pos + d * (side[0] * Rb[0] + side[1] * Rb[1] + 0.05 * Rb[2]); rad[i] = d * (0.035 + 0.03 * g.random())
+    off = g.normal(size=(len(ids), 3)); off /= np.linalg.norm(off, axis=1, keepdims=True)
+    off *= (rad[k] * g.random(len(ids)) ** 1.8)[:, None]                    # concentrated cores
+    col = np.where((g.random(len(ids)) < 0.7)[:, None], np.array([0.55, 0.72, 1.0]), np.array([1.0, 0.78, 0.45]))
+    return dict(ids=ids, pos=centre[k] + off, rad=rad[k], tk=tk[k], col=col, br=1.4 + 5.0 * g.random(len(ids)) ** 4)
+
+
+def clusters(t, fr):
+    C = cluster_parts(); ids = C["ids"]
+    vis = F.ss(t, C["tk"] - 1.1, C["tk"] - 0.6) * (1 - F.ss(t, C["tk"] + 0.25, C["tk"] + 0.5)) * (1 - F.ss(t, 10.9, 11.3))
+    fr.pos[ids] = C["pos"]; fr.prev[ids] = C["pos"]
+    fr.scale[ids] = (C["rad"] * 0.0035).astype(np.float32)
+    fr.emit[ids] = (C["col"] * (C["br"] * vis)[:, None]).astype(np.float32)
+    fr.absorb[ids] = 0; fr.weight[ids] = 0.85; fr.roll[ids] = 0
 
 
 T_CRUNCH, T_POINT, T_CARET = 38.0, 39.2, 39.27
