@@ -107,9 +107,9 @@ look tests were rendering.
 
 | | |
 |---|---|
-| CPU per frame (state, both passes, light, air, post) | **6.8 s** (single thread) |
-| Wall time per frame | **4.2 s** with 2 workers |
-| Wall time for the whole film | 637 s |
+| CPU per frame (state, both passes, light, air, post) | **9.7 s** (single thread) |
+| Wall time per frame | **5.0 s** with 2 workers |
+| Wall time for the whole film | 748 s |
 | First run only: tabulating and typesetting the land | about 60 s, then cached in `work/cache/` |
 | First run only: the glyph atlas (26 sizes × 7 weights) | about 4 s, 125 MB, cached |
 
@@ -123,6 +123,29 @@ Deliverables:
 - `work/stills/`: hero stills at 1.0, 2.6, 3.6 and 4.93 s.
 - `work/strip.png`: every 0.25 s.
 
+## Round 2 changes
+
+1. **Colour separation.**
+   - The land's aurora light is kept at 60 % of its hue, as a tint on the faces it shines on. A cool blue-white
+     sky fill (`S.SKYFILL`) lights every face that sees the sky.
+   - Rock albedo is lowered to a near-black blue-grey.
+   - The haze and mist scatter mostly cool light. `shot.desaturate` spares warm light, so the cabin glow stays
+     amber.
+   - The water body is a deep blue-black, the Milky Way is brighter and the wide aurora glow is reduced.
+   - The aurora is now the only saturated green in the frame.
+2. **The corona.**
+   - There are now two folded spirals. Folds at three scales roll along them, and the base line rises and falls by
+     ±9 km.
+   - Brightness waves race along the curtains, with flicker at about 5 Hz and pulses running up the rays.
+   - The ray tops are ragged.
+   - Coronal rays are slotted in a warped height, a = W(e^(u/W) − 1) with growing letters, so the same few hundred
+     characters per ray climb about 5000 km into the vanishing point. There they crowd into a glowing zenith term
+     with white, violet and green light.
+3. **The near walls.**
+   - Deep couloirs (165 m spacing) and stronger buttresses, with snow filling the concave gullies.
+   - Near bands are typeset in columns, and every glyph is turned each frame to the land's projected fall line, so
+     the text runs down the gullies.
+
 ## Honest review of the frames
 
 - **Works:**
@@ -135,11 +158,10 @@ Deliverables:
   - flaring stars;
   - snow in bokeh and motion blur.
 - **Weaker, and next on the list:**
-  - The palette is dominated by aurora green. A cooler blue sky-fill would add colour separation.
-  - The terrain's text rows still read as fine hatching on the near walls.
-  - The ripples near the lens are mostly motion-blurred at the start. Their code is readable only in the middle
-    distance and in the rippled reflection.
-  - The corona's centre is a dark eye rather than a full burst of converging rays.
+  - The first 1.5 s are very dark (a deliberate night opening, but the walls are dim).
+  - The ripples near the lens are mostly motion-blurred at the start. Their code is readable in the middle distance
+    and in the rippled reflection.
+  - A dark speck of about 8 px remains exactly at the convergence point.
   - The far massif is a little regular.
 
 ## What scales to a full film

@@ -40,6 +40,7 @@ SNOW = lin("#f2f6ff")                            # albedo colour of snow (lit on
 ROCK = lin("#3a4152")                            # albedo colour of wet dark gneiss
 TIMBER = lin("#5a3a26")                          # the cabin's logs
 WINDOW = lin("#ffb35a")                          # the one warm window: tungsten through old glass
+SKYFILL = lin("#9db4ff") / lin("#9db4ff").mean()  # hue of the night sky's fill light (unit mean)
 NIGHT_TOP, NIGHT_BOTTOM = lin("#03061a"), lin("#050914")   # what is left of the sky where nothing shines
 
 # ---- syntax: the editor's night theme survives as a whisper of hue in every glyph

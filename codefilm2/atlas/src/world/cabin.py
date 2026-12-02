@@ -81,7 +81,8 @@ def glyphs(t, atl, lights, lamp_phi):
     snow = N.ss(N.vnoise2(P[:, 0] * 2.1, P[:, 2] * 2.1, 71), -0.35, 0.1)
     alb = np.where(kind[:, None] == 1, S.SNOW[None] * (0.55 + 0.35 * snow[:, None]) + S.TIMBER[None] * 0.1 * (1 - snow[:, None]),
                    S.TIMBER[None] * 0.22)
-    rad = alb * (E / np.pi + 0.0015)
+    El = E.mean(1, keepdims=True)                                   # as on the land: white snow, tinted, cool fill
+    rad = alb * ((El + 0.6 * (E - El)) + 0.45 * El.mean() * S.SKYFILL[None] + 0.004) / np.pi
     flick = 1 + 0.04 * N.vnoise2(np.arange(n) * 0.0, np.full(n, t * 6.0), 72)
     rad = np.where(kind[:, None] == 2, S.WINDOW[None] * 38.0 * flick[:, None], rad * 3.0)
     wgt = np.where(kind == 2, 0.95, np.where(kind == 1, 0.55, 0.25))

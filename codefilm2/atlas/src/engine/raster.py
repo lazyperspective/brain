@@ -49,7 +49,8 @@ class Glyphs:
         """the reflection: every position, direction and velocity mirrored in the plane y = 0"""
         f = np.array([1.0, -1.0, 1.0])
         g = Glyphs(self.pos * f, self.em, self.color, self.alpha, self.weight, self.cid, self.mode,
-                   None if self.u is None else self.u * f, None if self.v is None else self.v * f, self.roll,
+                   None if self.u is None else self.u * f, None if self.v is None else self.v * f,
+                   None if self.roll is None else -self.roll,
                    self.vel * f, self.coc)
         g.flip = True
         return g

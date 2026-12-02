@@ -41,7 +41,7 @@ def _field():
     rift = 1 - 0.85 * np.exp(-((off - 0.02 * np.sin(phi * 3)) / 0.025) ** 2) * N.ss(np.sin(phi), -0.2, 0.6)
     keep = (c < dens * rift * np.exp(-(off / 0.11) ** 2)) & (M[:, 1] > -0.12)
     M = M[keep][:N_MILKY]
-    mb = 0.10 + 0.12 * N.rand(len(M), 25) ** 3
+    mb = 0.16 + 0.16 * N.rand(len(M), 25) ** 3
     return D, b, col, em_px, M, mb
 
 

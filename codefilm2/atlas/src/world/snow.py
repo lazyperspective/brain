@@ -59,7 +59,7 @@ def draw(img, t, cam, cam0, cam1, atl, lights):
     d = LP - cam.pos; r2 = (d ** 2).sum(1); up = np.clip(d[:, 1] / np.sqrt(r2), 0, 1)
     E = (LPhi * (up / r2)[:, None]).sum(0) * 1.5
     sparkle = 0.75 + 0.5 * np.clip(N.vnoise2(np.arange(n) * 0.31, np.full(n, t * 2.0), 921) + 0.5, 0, 1.5)
-    lit = 0.6 * E / np.pi + 0.4 * (E / np.pi).mean() * np.ones(3)          # snow is white: a little of the light's hue
+    lit = 0.25 * E / np.pi + 0.75 * (E / np.pi).mean() * np.array([0.8, 0.92, 1.25])   # white, a little of the light's hue
     col = (S.SNOW * lit)[None] * sparkle[:, None] * 9.0 + 0.015
     g = Glyphs(P, size, col.astype(np.float32), np.ones(n, np.float32), np.full(n, 0.55), ch[np.arange(n) % len(ch)], vel=vel)
     s = R.project(g, cam, cam0, cam1, atl, near=0.12)

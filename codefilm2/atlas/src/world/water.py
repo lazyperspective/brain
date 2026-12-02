@@ -25,7 +25,7 @@ from ..engine.raster import Glyphs
 from . import terrain
 
 G = 9.81
-BODY = np.array([0.0004, 0.0007, 0.0011], np.float32)     # the water's own darkness (upwelling light)
+BODY = np.array([0.0003, 0.0006, 0.0017], np.float32)     # the water's own darkness (upwelling light)
 ROW0 = 0.02                                                # the finest row spacing, metres
 EM0 = 0.004                                                # the finest glyph em, metres
 
@@ -215,7 +215,7 @@ def sample(img, x, y):
 
 def draw_ripples(img, t, cam, cam0, cam1, atl, ref):
     """the rows of code, each glyph showing what its own tilted face reflects, and a sheen of the whole sky"""
-    sheen = cv2.resize(ref, (8, 8), interpolation=cv2.INTER_AREA).reshape(-1, 3).mean(0) * 2.0
+    sheen = cv2.resize(ref, (8, 8), interpolation=cv2.INTER_AREA).reshape(-1, 3).mean(0).mean() * 2.0 * np.array([0.6, 0.85, 1.55])
     from ..engine import raster as R_
     P, em, a, cid, u, v, nrm = ripples(t, cam, atl)
     o = np.asarray(cam.pos)

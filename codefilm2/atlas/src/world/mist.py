@@ -71,7 +71,7 @@ def draw(img, t, cam, cam0, cam1, atl, lights):
     Pk = np.stack([X[k], P[k, 1], P[k, 2]], -1)
     cid = tp[(bank[k] * 4099 + line[k] * 613 + slot[k]) % len(tp)]
     S_ = _scatter(Pk, np.asarray(cam.pos, np.float64), lights[0], lights[1], light.G_PHASE)
-    S_ = S_ * np.array([0.8, 0.95, 1.25], np.float32)                     # small droplets scatter blue a little more
+    S_ = S_.mean(1, keepdims=True) * np.array([0.62, 0.82, 1.5], np.float32) * 0.6 + 0.4 * S_   # mostly the night's cool
     col = S_ * dens[k, None] * 4.0
     g = Glyphs(Pk, em[k], col.astype(np.float32), dens[k].astype(np.float32), np.full(len(k), 0.15), cid,
                vel=np.broadcast_to(np.array([2.2, 0.0, 0.0]), (len(k), 3)))

@@ -21,10 +21,11 @@ import cv2
 from .engine import style as S, material, atlas, raster as R, light, lens, noise as N
 from .world import path, sky, aurora, terrain, water, cabin, snow, mist
 
-EXPOSURE = 1.6
+EXPOSURE = 1.75
 LAMP = np.array([cabin.WINDOW[0], cabin.WINDOW[1], cabin.WINDOW[2]])
 LAMP_PHI = S.WINDOW * 2500.0                      # the window's radiant power, in the same units as the clusters
 LIGHT_GAIN = 1.5                                   # how much of the aurora's light reaches the air
+SKYFILL = S.SKYFILL
 LAND_GAIN = 3.0                                    # and the land (snow is a far better reflector than mist)
 
 
@@ -60,17 +61,21 @@ def land_glyphs(t, lights, A):
     L = terrain.land(); sf = terrain.surface(); ch, cl = terrain.text(A)
     LP, LPhi = lights
     E = light.irradiance(L["P"], L["nrm"], L["hor"], LP, LPhi * LAND_GAIN, LAMP, LAMP_PHI, cabin.FRONT)
-    # the whole glowing sky also lights the land a little from every direction it can see (a dome, unshadowed)
+    # snow is white: the curtains' hue survives only on the faces they shine on, and only as a tint
+    El = E.mean(1, keepdims=True); E = El + 0.6 * (E - El)
+    # the rest of the night sky (stars, airglow, the scattered glow of the whole display) lights every face it can
+    # see with a cool blue-white: the light that makes snow read as snow on a winter night
     d = LP - np.asarray(path.camera(t).pos); r2 = (d ** 2).sum(1)
     E_up = (LPhi * LAND_GAIN * (np.clip(d[:, 1] / np.sqrt(r2), 0, 1) / r2)[:, None]).sum(0)
     ny = L["nrm"][:, 1:2]
-    amb = 0.10 * E_up[None] * (0.4 + 0.6 * ny) + np.array([0.0012, 0.0016, 0.0030], np.float32)[None]
+    amb = 0.45 * E_up.mean() * SKYFILL[None] * (0.3 + 0.7 * ny) + np.array([0.0010, 0.0014, 0.0032], np.float32)[None]
     rad = sf["albedo"] * (E + amb) / np.pi
     syn = material.syntax_rgb()[cl]
     rad = rad * (0.82 + 0.18 * syn / syn.mean(1, keepdims=True))             # a whisper of syntax colour
     lum = rad.mean(1)
     wgt = 0.08 + 0.85 * N.ss(np.log10(np.maximum(lum, 1e-6)), -3.2, -1.0)   # weight is the brush: light is heavy
-    return R.Glyphs(L["P"], L["em"], rad * 3.2, np.ones(len(lum), np.float32), wgt, ch), L["band"]
+    return R.Glyphs(L["P"], L["em"], rad * 3.2, np.ones(len(lum), np.float32), wgt, ch,
+                    roll=terrain.fall(path.camera(t))), L["band"]
 
 
 def draw_world(img, t, cam, cam0, cam1, A, parts, scale=1.0, mirror=False):
@@ -87,7 +92,7 @@ def draw_world(img, t, cam, cam0, cam1, A, parts, scale=1.0, mirror=False):
     aur = buf[..., :3].copy()
     small = cv2.resize(aur, (aur.shape[1] // 4, aur.shape[0] // 4), interpolation=cv2.INTER_AREA)
     wide = cv2.resize(cv2.GaussianBlur(small, (0, 0), 12.0 * scale), (aur.shape[1], aur.shape[0]), interpolation=cv2.INTER_LINEAR)
-    glow = 0.50 * cv2.GaussianBlur(aur, (0, 0), 2.5 * scale) + 0.38 * cv2.GaussianBlur(aur, (0, 0), 10.0 * scale) + 0.12 * wide
+    glow = 0.55 * cv2.GaussianBlur(aur, (0, 0), 2.5 * scale) + 0.38 * cv2.GaussianBlur(aur, (0, 0), 10.0 * scale) + 0.07 * wide
     img = img + stars + 0.75 * aur + 1.0 * glow
     for b in (3, 2, 1, 0):
         buf[:] = 0
@@ -126,6 +131,15 @@ def frame(t, k=None, look=None, raw=False):
     return lens.finish(img, k if k is not None else int(round(t * S.FPS)), EXPOSURE, look)
 
 
+def desaturate(c, k):
+    """keep only (1 - k) of a light's hue, the rest goes to the cool blue-white of the night air; warm lamp light
+    (red above green) keeps its colour, so the cabin stays the one warm thing in the frame"""
+    lum = c.mean(-1, keepdims=True)
+    warm = np.clip((c[..., :1] - c[..., 1:2]) / np.maximum(lum, 1e-9), 0, 1)
+    kk = k * (1 - warm)
+    return c * (1 - kk) + lum * SKYFILL * kk
+
+
 def reflected_air(ref, cam, T_air, L_air):
     """the air seen in the mirror: each reflected ray passes through the same air as the ray toward its mirror image"""
     h, w = ref.shape[:2]
@@ -150,6 +164,7 @@ def air_maps(t, cam, lights, q=4):
     wd = np.where(D[:, 1] < 0, o[1] / np.maximum(-D[:, 1], 1e-9), -1.0)      # the water plane
     depth = np.where(depth == -2.0, wd, depth)
     T, L = light.inscatter(o, D, depth, lights[0], lights[1] * LIGHT_GAIN, LAMP, LAMP_PHI)
+    L = desaturate(L, 0.6)
     T = cv2.resize(T.reshape(h, w), (S.W, S.H), interpolation=cv2.INTER_LINEAR)[..., None]
     L = cv2.resize(L.reshape(h, w, 3), (S.W, S.H), interpolation=cv2.INTER_LINEAR)
     return T, L

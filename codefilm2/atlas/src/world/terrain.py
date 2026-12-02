@@ -51,10 +51,13 @@ def height(x, z):
     h += 700.0 * _sm((d - 650.0) / 2300.0) * (0.55 + 0.7 * N.fbm2(x / 2600.0, z / 2600.0, 3, 5))
     r = N.ridged2(x / 560.0, z / 560.0, 6, 23)
     h += (r - 0.42) * 420.0 * rise
-    b = N.ridged2(z / 310.0 + 0.5 * N.noise2(x / 500.0, z / 500.0, 7), dd / 1100.0, 4, 61)   # buttresses up the walls
-    h += (b - 0.45) * 190.0 * rise * (1.0 - 0.35 * rise)
-    g = N.ridged2(z / 85.0 + 0.6 * N.noise2(x / 300.0, z / 300.0, 3), dd / 700.0, 3, 41)   # couloirs down the walls
-    h -= 50.0 * g * rise * (1.0 - 0.5 * rise)
+    b = N.ridged2(z / 270.0 + 0.5 * N.noise2(x / 500.0, z / 500.0, 7), dd / 1100.0, 4, 61)   # buttresses up the walls
+    h += (b - 0.45) * 300.0 * rise * (1.0 - 0.3 * rise)
+    # couloirs: deep gullies cut straight down the walls, a big set and a fine set
+    G = N.ridged2(z / 165.0 + 0.7 * N.noise2(x / 450.0, z / 450.0, 4), dd / 1300.0, 2, 43)
+    h -= 120.0 * G * G * rise * (1.0 - 0.4 * rise)
+    g = N.ridged2(z / 85.0 + 0.6 * N.noise2(x / 300.0, z / 300.0, 3), dd / 700.0, 3, 41)
+    h -= 35.0 * g * rise * (1.0 - 0.5 * rise)
     # the head of the fjord: the floor climbs into a massif, crowned by one pyramid
     e = _sm((z - 5400.0) / 2200.0)
     m = e * (700.0 + 1100.0 * N.ridged2(x / 1500.0, z / 1500.0, 4, 77) + (r - 0.42) * 420.0)
@@ -215,9 +218,13 @@ def _place():
             for a, b, c, d in zip((sx - hw)[ok], (sx + hw)[ok], (sy - hh)[ok], (sy + hh)[ok]):
                 occ[max(int(c) + 40, 0):max(int(d) + 41, 0), max(int(a) + 40, 0):max(int(b) + 41, 0)] = True
         for bi, (d0, d1, epx) in enumerate(BANDS):
-            cw, lh = 0.62 * epx, (S.LINE, 1.18, 1.05, 0.98)[bi] * epx    # far rows close up: texture, not text
+            # near walls are set in COLUMNS, text running down the fall line (glyphs are turned to it every frame);
+            # far land in rows closed up tight: texture, not text
+            if bi < 2: cw, lh = (S.LINE, 1.18)[bi] * epx, 0.62 * epx
+            else: cw, lh = 0.62 * epx, (1.05, 0.98)[bi - 2] * epx
             gx = np.arange(-0.06 * S.W, 1.06 * S.W, cw); gy = np.arange(-0.04 * S.H, 1.04 * S.H, lh)
             X, Y = np.meshgrid(gx, gy); col = np.broadcast_to(np.arange(len(gx)), X.shape); row = np.broadcast_to(np.arange(len(gy))[:, None], X.shape)
+            if bi < 2: col, row = row, col                                 # reading order runs down each column
             X, Y, col, row = X.ravel(), Y.ravel(), col.ravel(), row.ravel()
             # coarse depth around the cell: start the ray at 85% of the nearest land there
             ix = np.clip((X / q).astype(int), 0, xs.shape[1] - 2); iy = np.clip((Y / q).astype(int), 0, xs.shape[0] - 2)
@@ -266,17 +273,28 @@ def surface():
     lo = 0.58 - 0.22 * N.ss(h, 300, 1300)
     snow = N.ss(ny + 0.35 * patch + 0.12 * fine, lo, lo + 0.16) * N.ss(h, 1.5, 8.0)
     # snow lies in the couloirs (where the land is concave) and on the ledges of the layered rock
-    e = np.maximum(6.0, 0.004 * np.linalg.norm(P - np.asarray(path.camera(0).pos), axis=1))
+    e = np.maximum(14.0, 0.006 * np.linalg.norm(P - np.asarray(path.camera(0).pos), axis=1))
     hs = (vheight(P[:, 0] + e, P[:, 2]) + vheight(P[:, 0] - e, P[:, 2]) + vheight(P[:, 0], P[:, 2] + e) + vheight(P[:, 0], P[:, 2] - e)) / 4
     concave = (hs - vheight(P[:, 0], P[:, 2])) / e
-    snow = np.maximum(snow, N.ss(concave + 0.05 * patch, 0.04, 0.14) * N.ss(h, 40, 250))
+    snow = np.maximum(snow, N.ss(concave + 0.04 * patch, 0.05, 0.16) * N.ss(h, 30, 200))
     ledge = N.ss(np.sin(h / 13.0 + 9.0 * patch + 4.0 * fine), 0.6, 0.95) * N.ss(ny, 0.2, 0.45) * N.ss(h, 60, 300)
     ledge *= N.ss(N.vnoise2(P[:, 0] / 70.0, P[:, 2] / 70.0, 303), 0.05, 0.35)          # broken into short shelves
     snow = np.maximum(snow, 0.7 * ledge)
     snow = np.maximum(snow, N.ss(h + 260 * patch, 1350, 1700))                 # the summits are white
     snow = np.clip(snow, 0, 1)
-    albedo = S.ROCK[None] * (0.30 + 0.25 * fine[:, None]) * (1 - snow[:, None]) + S.SNOW[None] * 0.92 * snow[:, None]
+    albedo = S.ROCK[None] * (0.18 + 0.14 * fine[:, None]) * (1 - snow[:, None]) + S.SNOW[None] * 0.92 * snow[:, None]
     return dict(albedo=albedo.astype(np.float32), snow=snow.astype(np.float32))
+
+
+def fall(cam):
+    """per glyph, the in-picture angle of the land's fall line (straight down a gully), for the glyph's baseline"""
+    L = land(); P, n = L["P"], L["nrm"]
+    ny = np.maximum(n[:, 1], 0.05)
+    d = np.stack([n[:, 0], -(n[:, 0] ** 2 + n[:, 2] ** 2) / ny, n[:, 2]], -1)
+    d /= np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-9)
+    x0, y0, _ = cam.project(P); x1, y1, _ = cam.project(P + d * L["em"][:, None])
+    flat = ny > 0.93                                                         # level snow: keep the rows level
+    return np.where(flat, 0.0, np.arctan2(y1 - y0, x1 - x0))
 
 
 def text(atl):
