@@ -203,3 +203,11 @@ def paint(st, inside, light, palette_in, palette_out=None, syntax_keep=0.2, mat=
     st.weight = (inside * (w_in[0] + (w_in[1] - w_in[0]) * light) + (1 - inside) * (w_out[0] + (w_out[1] - w_out[0]) * light)).astype(np.float32)
     st.bright = (inside * (b_in[0] + (b_in[1] - b_in[0]) * light ** 1.2) + (1 - inside) * (b_out[0] + (b_out[1] - b_out[0]) * light ** 2)).astype(np.float32)
     return st
+
+
+def noise_grad(p, t=0.0, scale=300.0, speed=0.3, seed=0, octaves=8):
+    """noise() and its spatial gradient (per world px): the gradient lets glyphs be drawn onto the noise's zero set,
+    which is how sheets and filaments of gas are made"""
+    p = np.asarray(p, np.float64); k, ph, om, _ = _w(seed, octaves, p.shape[-1])
+    arg = (p / scale) @ k.T + ph + om * speed * t; c = 0.7 / np.sqrt(octaves / 2)
+    return np.sin(arg).sum(-1) * c, (np.cos(arg) @ k) * (c / scale)

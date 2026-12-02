@@ -1,49 +1,48 @@
-"""style.py -- the style bible in code: the editor's geometry, its night theme, and the palettes every scene draws from.
+"""style.py -- the frame, the type and the palette of SOURCE II: ATLAS.
 
-All colours are display RGB in 0..1 (sRGB-encoded, the way an editor theme is written).  A glyph's final emission is
-colour * brightness, so a palette colour at brightness 1.0 is the colour itself, and brightness above 1 starts to bloom.
+The frame is 1080 x 1920, vertical, thirty frames a second.  All colours here are LINEAR light (the renderer works in
+scene-referred HDR and only the filmic grade at the very end turns light into display values), so a colour is written
+as the sRGB hex an artist would pick and converted once with lin().
 """
 import numpy as np
 
-W, H, FPS = 1080, 1350, 30                      # the frame: 4:5 portrait, thirty frames a second
-DURATION = 40.0                                  # seconds; frame k is shown at t = k / FPS, and the last frame equals frame 0
+W, H, FPS = 1080, 1920, 30                       # the frame: 9:16 portrait
+DURATION = 5.0                                   # the look test: one continuous shot of five seconds
+SHUTTER = 0.5                                    # 180-degree shutter: each frame integrates 1/60 s of motion
 
 FONT_DIR = "/usr/share/fonts/truetype/jetbrains-mono/"
 WEIGHT_NAMES = ["ExtraLight", "Light", "Regular", "Medium", "SemiBold", "Bold", "ExtraBold"]   # weight 0.0 .. 1.0
-REGULAR, BOLD, EXTRABOLD, EXTRALIGHT = 2 / 6, 5 / 6, 1.0, 0.0                               # handy weight values
-ASCENT, DESCENT, ADVANCE, MIDLINE = 1.02, 0.30, 0.60, 0.36   # JetBrains Mono metrics in em; MIDLINE = baseline to centre
+REGULAR, BOLD = 2 / 6, 5 / 6
+ASCENT, DESCENT, ADVANCE, MIDLINE = 1.02, 0.30, 0.60, 0.36   # JetBrains Mono metrics in em
+LINE = 1.30                                      # line height in em when code is typeset in rows
 
-# ---- the editor: an 11 px font on a 7 px cell and a 14 px line, which gives 96 rows of up to 146 columns on screen
-FS, CW, LH = 11, 7, 14                           # font size (em, px), cell advance (px), line height (px)
-GUTTER = 44                                      # width of the line-number gutter in px
-TEXT_X = GUTTER + 10                             # x of column 0
-TOP = 3                                          # y of the top of row 0
-ROWS = (H - TOP) // LH                           # visible rows
-COLS = (W - TEXT_X - 4) // CW                    # visible columns
-CARET_ROW = ROWS - 5                             # the row on which the caret types run(): the file ends here
-CAM_D = 1600.0                                   # editor camera distance: the page at z = 0 is drawn 1:1 in pixels
 
-def rgb(h):
-    """'#rrggbb' -> np.array([r, g, b]) in 0..1"""
+def srgb(h):
+    """'#rrggbb' -> display RGB 0..1"""
     h = h.lstrip("#"); return np.array([int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)], np.float32)
 
-# ---- the night theme the film is set in (the editor's own colours, from the prototype)
-THEME = dict(kw=rgb("#bb9af7"), str=rgb("#9ece6a"), num=rgb("#ff9e64"), com=rgb("#5c6691"), op=rgb("#89ddff"),
-             bi=rgb("#7aa2f7"), fn=rgb("#7dcfff"), name=rgb("#c0caf5"), deco=rgb("#e0af68"), self=rgb("#f7768e"))
-CLASSES = list(THEME)                            # syntax class ids index this list
-EDITOR_BG_TOP, EDITOR_BG_BOT = rgb("#06080f"), rgb("#030409")   # editor background, a whisper of vertical gradient
-LINE_BAR = rgb("#11141f")                        # the current-line bar
-GUTTER_INK = rgb("#3b4261")                      # line numbers
-GUTTER_INK_CUR = rgb("#737aa2")                  # the current line's number
-CARET = rgb("#c0caf5")
 
-# ---- palettes per act.  Scenes may mix their own, but stay inside these families.
-DEEP = dict(abyss=rgb("#02060c"), water=rgb("#0b2a3c"), teal=rgb("#1b5d6e"), swell=rgb("#3aa0b5"), foam=rgb("#d6f4ff"),
-            steel=rgb("#5d86c8"), belly=rgb("#e4eefc"), sun=rgb("#ffe7b0"), plankton=rgb("#9ff5d9"), manta=rgb("#233046"))
-MENAGERIE = dict(dusk=rgb("#0a0712"), ember=rgb("#ff9e64"), gold=rgb("#e0af68"), rose=rgb("#f7768e"), jade=rgb("#73daca"),
-                 sky=rgb("#7dcfff"), ivory=rgb("#f2ecdf"), violet=rgb("#bb9af7"))
-ABSTRACT = dict(void=rgb("#030308"), kw=THEME["kw"], str=THEME["str"], num=THEME["num"], op=THEME["op"], bi=THEME["bi"],
-                self=THEME["self"], deco=THEME["deco"], white=rgb("#f4f6ff"))
-CATHEDRAL = dict(night=rgb("#04050b"), stone=rgb("#8a7a64"), sodium=rgb("#ffb35c"), moon=rgb("#b8c8ff"), ruby=rgb("#e0244a"),
-                 sapphire=rgb("#2f5bff"), emerald=rgb("#19c37d"), amber=rgb("#ffb000"), violet=rgb("#9d4dff"),
-                 projector=rgb("#eaf6ff"), phone=rgb("#cfe6ff"), tile_a=rgb("#e7c24a"), tile_b=rgb("#1f6b4f"))
+def lin(h):
+    """'#rrggbb' -> linear RGB (the sRGB transfer curve undone)"""
+    c = srgb(h); return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4).astype(np.float32)
+
+
+# ---- the light of the night: every emitter and every surface draws from these
+AURORA_GREEN = lin("#3dff8a")                    # oxygen 557.7 nm: the body of every curtain
+AURORA_TEAL = lin("#2ee6c8")                     # where green thins into the upper rays
+AURORA_VIOLET = lin("#8a5cff")                   # nitrogen blue-violet at the tops of sunlit rays
+AURORA_PINK = lin("#ff3d9a")                     # the nitrogen hem along the lower edge when the curtain surges
+AURORA_RED = lin("#ff3050")                      # high oxygen red, faint, above everything
+STAR = lin("#dfe8ff")
+STAR_WARM = lin("#ffe2c4")
+MILKY = lin("#aab8e0")
+SNOW = lin("#f2f6ff")                            # albedo colour of snow (lit only by what the sky gives it)
+ROCK = lin("#3a4152")                            # albedo colour of wet dark gneiss
+TIMBER = lin("#5a3a26")                          # the cabin's logs
+WINDOW = lin("#ffb35a")                          # the one warm window: tungsten through old glass
+NIGHT_TOP, NIGHT_BOTTOM = lin("#020309"), lin("#04060d")   # what is left of the sky where nothing shines
+
+# ---- syntax: the editor's night theme survives as a whisper of hue in every glyph
+THEME = dict(kw=srgb("#bb9af7"), str=srgb("#9ece6a"), num=srgb("#ff9e64"), com=srgb("#5c6691"), op=srgb("#89ddff"),
+             bi=srgb("#7aa2f7"), fn=srgb("#7dcfff"), name=srgb("#c0caf5"), deco=srgb("#e0af68"), self=srgb("#f7768e"))
+CLASSES = list(THEME)

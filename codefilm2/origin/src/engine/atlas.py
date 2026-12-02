@@ -75,6 +75,11 @@ class Atlas:
         self.flat = np.load(path, mmap_mode="r")
         self.ink = np.load(meta)["ink"]
         self.empty = (self.ink[..., 1] - self.ink[..., 0]) <= 0             # space-like glyphs draw nothing
+        # ink area of every glyph in em^2 (the sum of its coverage), measured at a ~22 px level: a glyph too small to
+        # draw as a letter is splatted as a point carrying exactly this much light, so LOD never changes the energy
+        l = int(np.searchsorted(self.sizes, 22.0)); s = float(self.sizes[l]); n = self.cw[l] * self.chh[l]
+        blk = np.asarray(self.flat[self.base[l, 0, 0]:self.base[l, 0, 0] + nv * nc * n]).reshape(nv, nc, n)
+        self.inkarea = (blk.astype(np.float32).sum(-1) / 255.0 / (s * s)).astype(np.float32)
 
     def ids(self, chars):
         return np.array([self.index[c] for c in chars], np.int32)

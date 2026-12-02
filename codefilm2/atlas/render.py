@@ -1,101 +1,100 @@
 #!/usr/bin/env python3
-"""render.py -- render a piece of SOURCE.
+"""render.py -- render SOURCE II: ATLAS (the look test).
 
-  python render.py --scene editor                 # a scene's range -> out/segments/editor.mp4
-  python render.py --range 2.0 4.0                # any range -> out/segments/range_2.00_4.00.mp4 (or --name)
-  python render.py --stills 0 0.5 1.2 2.5         # PNG stills -> out/stills/ (or --out DIR)
-  python render.py --strip 0 2.5 12               # a contact sheet of 12 frames across the range -> out/stills/
-  python render.py --scene deep --step 2 --fast   # preview: every 2nd frame (held), fast encoder preset
-  python render.py --scene return --audio         # mux the matching slice of audio/score.wav
+  python render.py --stills 0 2.5 5          full-resolution PNG stills -> work/stills/   (prints the time per frame)
+  python render.py --strip 0 5 0.25          a contact sheet every 0.25 s -> work/strip.png
+  python render.py --film                    out/atlas_test.mp4: 150 frames piped to ffmpeg, with the score
+  python render.py --film --step 3           a quick preview (every 3rd frame, held)
 
-Frames are t = k / 30 for integer k with start <= t < end.  Use `nice`: this script already lowers its priority.
+Frames are rendered by --workers processes (default 2: the machine is shared), forked after the material, the
+atlas and the typeset land are loaded so they share them.  No image sequence ever touches the disk.
 """
-import argparse, os, sys, time, subprocess
+import argparse, os, sys, time, subprocess, multiprocessing as mp
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
+os.environ.setdefault("NUMBA_NUM_THREADS", "1")
 import numpy as np
-from src import timeline as TL
-from src.engine import video, render as R, material, atlas, style as S
+from PIL import Image
+from src.engine import style as S
+
+_LOOK = None
+
+
+def _warm():
+    from src import shot
+    from src.world import terrain, water, mist, snow
+    shot.atl(); terrain.land(); terrain.surface(); terrain.grids(); mist.layout(); snow.flakes()
+
+
+def _work(arg):
+    from src import shot
+    t, k = arg
+    t0 = time.process_time(); w0 = time.time()
+    img = shot.frame(t, k, _LOOK)
+    return img.tobytes(), time.process_time() - t0, time.time() - w0
+
+
+def frames(times, workers):
+    _warm()
+    args = [(t, int(round(t * S.FPS))) for t in times]
+    if workers <= 1:
+        for a in args:
+            b, c, w = _work(a); yield np.frombuffer(b, np.uint8).reshape(S.H, S.W, 3), c, w
+        return
+    with mp.get_context("fork").Pool(workers) as pool:
+        for b, c, w in pool.imap(_work, args, chunksize=1):
+            yield np.frombuffer(b, np.uint8).reshape(S.H, S.W, 3), c, w
+
+
+def strip(images, path, cols=5, width=216):
+    h = int(width * S.H / S.W); rows = (len(images) + cols - 1) // cols
+    sheet = Image.new("RGB", (cols * width + (cols + 1) * 4, rows * h + (rows + 1) * 4), (24, 24, 28))
+    for i, im in enumerate(images):
+        sheet.paste(Image.fromarray(im).resize((width, h), Image.LANCZOS), (4 + (i % cols) * (width + 4), 4 + (i // cols) * (h + 4)))
+    sheet.save(path)
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--scene"); ap.add_argument("--range", nargs=2, type=float); ap.add_argument("--name")
     ap.add_argument("--stills", nargs="+", type=float); ap.add_argument("--strip", nargs=3, type=float)
-    ap.add_argument("--out"); ap.add_argument("--workers", type=int, default=4); ap.add_argument("--step", type=int, default=1)
-    ap.add_argument("--fast", action="store_true"); ap.add_argument("--audio", action="store_true")
-    ap.add_argument("--profile", action="store_true")
-    ap.add_argument("--seams", action="store_true", help="check every join numerically against boundaries.py")
+    ap.add_argument("--film", action="store_true"); ap.add_argument("--step", type=int, default=1)
+    ap.add_argument("--workers", type=int, default=2); ap.add_argument("--out"); ap.add_argument("--name", default="")
     a = ap.parse_args()
-    try: os.nice(5)
+    try: os.nice(10)
     except OSError: pass
-    fn = TL.state_at
-    if a.seams: return seams()
     if a.stills:
-        out = a.out or os.path.join(HERE, "out", "stills"); os.makedirs(out, exist_ok=True)
-        for t in a.stills:
-            t0 = time.time(); m = material.load(); at = atlas.get(m.charset)
-            img = R.frame(fn(t), m, at, profile=True)
-            from PIL import Image
-            p = os.path.join(out, "%s%06.3f.png" % ((a.name + "_") if a.name else "t", t)); Image.fromarray(img).save(p)
-            print("%s  %.2fs  %s" % (p, time.time() - t0, {k: (round(v, 3) if isinstance(v, float) else v) for k, v in R.PROFILE.items()}))
+        out = a.out or os.path.join(HERE, "work", "stills"); os.makedirs(out, exist_ok=True)
+        for (img, c, w), t in zip(frames(a.stills, a.workers), a.stills):
+            p = os.path.join(out, "%st%05.2f.png" % (a.name, t)); Image.fromarray(img).save(p)
+            print("%s  cpu %.2fs  wall %.2fs" % (p, c, w), flush=True)
         return
     if a.strip:
-        t0, t1, n = a.strip; ts = list(np.linspace(t0, t1, int(n), endpoint=False)) if n > 1 else [t0]
-        ts = [round(t * S.FPS) / S.FPS for t in ts]
-        imgs = [im for im, _ in video.frames(ts, fn, a.workers)]
-        out = a.out or os.path.join(HERE, "out", "stills"); os.makedirs(out, exist_ok=True)
-        p = os.path.join(out, "%sstrip_%.2f_%.2f.png" % ((a.name + "_") if a.name else "", t0, t1)); video.strip(imgs, p); print(p)
+        t0, t1, dt = a.strip
+        ts = [round(t * S.FPS) / S.FPS for t in np.arange(t0, t1 + 1e-6, dt)]
+        ts = [min(t, (S.DURATION * S.FPS - 1) / S.FPS) for t in ts]
+        imgs = [im for im, _, _ in frames(ts, a.workers)]
+        p = a.out or os.path.join(HERE, "work", "strip.png"); strip(imgs, p); print(p)
         return
-    if a.scene:
-        s = TL.scene(a.scene); t0, t1, name = s[3], s[4], a.name or a.scene
-    elif a.range:
-        (t0, t1), name = a.range, a.name or "range_%.2f_%.2f" % tuple(a.range)
-    else:
-        ap.error("give --scene, --range, --stills or --strip")
-    k0, k1 = int(np.ceil(t0 * S.FPS - 1e-6)), int(np.ceil(t1 * S.FPS - 1e-6))
-    ts = [k / S.FPS for k in range(k0, k1)]
-    if a.step > 1: ts = [ts[(i // a.step) * a.step] for i in range(len(ts))]
-    path = os.path.join(a.out or os.path.join(HERE, "out", "segments"), name + ".mp4")
-    uniq = sorted(set(ts)); cache = {}
-    def fn_cached(t): return fn(t)
-    print("rendering %s: %d frames %.3f..%.3f -> %s" % (name, len(ts), ts[0], ts[-1], path))
-    if a.step > 1:                                                     # render unique frames, hold them
-        imgs = dict(zip(uniq, (im for im, _ in video.frames(uniq, fn, a.workers))))
-        ff = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "%dx%d" % (S.W, S.H),
-                               "-r", "30", "-i", "-", "-c:v", "libx264", "-crf", "18", "-preset", "veryfast", "-pix_fmt", "yuv420p", path],
-                              stdin=subprocess.PIPE)
-        for t in ts: ff.stdin.write(imgs[t].tobytes())
-        ff.stdin.close(); ff.wait(); print(path); return
-    audio = None
-    if a.audio:
-        wav = os.path.join(HERE, "audio", "score.wav"); audio = os.path.join(HERE, "out", "segments", name + "_audio.wav")
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", "%.4f" % ts[0], "-t", "%.4f" % (len(ts) / S.FPS), "-i", wav, audio], check=True)
-    info = video.encode(ts, fn, path, a.workers, preset="veryfast" if a.fast else "slow", audio=audio)
-    if audio: os.remove(audio)
-    print("done %s  %s" % (path, info))
-
-
-def seams():
-    """the boundary contract, checked: the outgoing scene's last frame and the incoming scene's first frame must both
-    equal the boundary state (positions in world px, colours 0..1, camera position in px)"""
-    from src import boundaries as B
-    fns = {"B1": B.B1, "B2": B.B2, "B3": B.B3, "B4": B.B4, "B5": B.B5}
-    def diff(a, b):
-        v = a.alpha > 0.01
-        return "pos %8.3f  col %.4f  bright %.4f  alpha %.4f  cam %8.3f" % (
-            np.abs(a.pos - b.pos)[v].max() if v.any() else 0, np.abs(a.color - b.color)[v].max() if v.any() else 0,
-            np.abs(a.bright - b.bright)[v].max() if v.any() else 0, np.abs(a.alpha - b.alpha).max(),
-            np.abs(np.asarray(a.camera.pos) - np.asarray(b.camera.pos)).max())
-    for T, bid, name, joins in TL.BOUNDARIES:
-        out_s, in_s = TL.scene_at(T - 1e-6), TL.scene_at(T)
-        mo, mi = TL.module(out_s[0]), TL.module(in_s[0])
-        tl = (round(T * S.FPS) - 1) / S.FPS
-        print("%s %-10s t=%5.2f  %s -> %s" % (bid, name, T, out_s[0], in_s[0]))
-        print("   outgoing %-12s last frame  %s" % (out_s[0], diff(mo.state(tl), fns[bid](tl)) if mo else "(not written yet)"))
-        print("   incoming %-12s first frame %s" % (in_s[0], diff(mi.state(T), fns[bid](T)) if mi else "(not written yet)"))
-    m = material.load(); at = atlas.get(m.charset)
-    a0, a1 = R.frame(TL.state_at(0.0), m, at), R.frame(TL.state_at((TL.NFRAMES - 1) / S.FPS), m, at)
-    print("B0 loop: frame 0 vs frame %d: max pixel difference %d" % (TL.NFRAMES - 1, np.abs(a0.astype(int) - a1).max()))
+    if a.film:
+        from src import score
+        n = int(round(S.DURATION * S.FPS)); ts = [k / S.FPS for k in range(n)]
+        uniq = ts[::a.step]
+        out = a.out or os.path.join(HERE, "out", "atlas_test.mp4"); os.makedirs(os.path.dirname(out), exist_ok=True)
+        wav = score.write(os.path.join(HERE, "work", "score.wav"))
+        cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "%dx%d" % (S.W, S.H),
+               "-r", str(S.FPS), "-i", "-", "-i", wav, "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-crf", "18",
+               "-preset", "slow" if a.step == 1 else "veryfast", "-pix_fmt", "yuv420p", "-colorspace", "bt709",
+               "-color_primaries", "bt709", "-color_trc", "bt709", "-c:a", "aac", "-b:a", "320k", "-shortest",
+               "-movflags", "+faststart", out]
+        ff = subprocess.Popen(["nice", "-n", "10"] + cmd, stdin=subprocess.PIPE)
+        t_start, cpu = time.time(), 0.0
+        for i, (img, c, w) in enumerate(frames(uniq, a.workers)):
+            for _ in range(a.step if i * a.step + a.step <= n else n - i * a.step):
+                ff.stdin.write(img.tobytes())
+            cpu += c
+            if i % 10 == 0 or i == len(uniq) - 1:
+                print("  frame %3d/%d  cpu %.2f s/frame  wall %.2f s/frame" % (i + 1, len(uniq), cpu / (i + 1), (time.time() - t_start) / (i + 1)), flush=True)
+        ff.stdin.close(); ff.wait()
+        print("wrote %s: %.0f s wall, %.2f s cpu per frame" % (out, time.time() - t_start, cpu / len(uniq)))
 
 
 if __name__ == "__main__":
