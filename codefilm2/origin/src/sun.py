@@ -65,7 +65,7 @@ def parts():
 
 def radius(t):
     """the star's radius: a protostar, then the swell of ignition with a little overshoot"""
-    x = (t - T_IGNITE) / 0.45
+    x = (t - T_IGNITE) / 0.8
     if x <= 0: return R_PROTO
     r = R_PROTO + (R_SUN - R_PROTO) * F.ease_out_back(np.clip(x, 0, 1), 1.2)
     # seen from the planet the sun must be a small, fierce disc: it draws in while it is out of shot (17.6-18.6)

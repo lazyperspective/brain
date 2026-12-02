@@ -49,8 +49,9 @@ def parts():
 
 def launch(t):
     """how far along its path the flame has flown at time t: slow off the pad, then faster and faster"""
-    P = parts(); x = np.clip((t - T_LAUNCH - 0.12) / (T_PASS - T_LAUNCH - 0.12), 0, 1.1)
-    return P["arc"][-1] * x ** 2.1
+    P = parts(); x = np.clip((t - T_LAUNCH - 0.12) / (T_PASS - T_LAUNCH - 0.12), 0, 1.4)
+    x = np.where(x < 1, x ** 2.1, 1 + 2.1 * (x - 1) - 1.6 * (x - 1) ** 2)      # it climbs, then eases past the lens
+    return P["arc"][-1] * 0.93 * x
 
 
 def at(s):
@@ -95,6 +96,7 @@ def dress(t, fr):
     col = np.array([1.0, 0.80, 0.50]) * (7.0 * np.exp(-age * 1.6))[:, None] + np.array([1.0, 0.45, 0.15]) * (2.0 * np.exp(-age * 0.6))[:, None] \
         + np.array([0.5, 0.6, 0.8]) * (0.5 * np.exp(-age * 0.2))[:, None]
     col[~lit] = 0
+    col *= 1 - F.sss((t - 35.9) / 0.7)                                   # the trail thins as we pull away
     Wd.set_light(fr, tr, col.astype(np.float32), 1.0, absorb=0.0, weight=0.8, front=True)
     ign = float(F.pulse(t, T_LAUNCH, 0.08, 0.35))
     fcol = np.array([1.0, 0.85, 0.6]) * (40.0 + 120.0 * ign) * F.ss(t, T_LAUNCH - 0.25, T_LAUNCH)

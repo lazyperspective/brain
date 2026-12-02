@@ -169,6 +169,6 @@ def look(t, lk):
     out = lk.lerp(blue, w) if w < 1 else blue
     rise = float(F.ss(t, 29.6, 30.1) * (1 - F.ss(t, 31.0, 31.8)))           # sunrise: the glass flares
     out.streak += 0.55 * rise; out.streak_threshold = 6.0 - 3.5 * rise; out.glare += 0.06 * rise; out.halation += 0.15 * rise
-    pas = float(F.ss(t, 35.2, 35.7) * (1 - F.ss(t, 36.1, 36.4)))           # the rocket fills the lens
+    pas = float(F.sss((t - 35.0) / 0.7) * (1 - F.sss((t - 36.0) / 0.7)))           # the rocket fills the lens
     out.max_em = 240 + 560 * pas; out.streak += 0.25 * pas
     return out

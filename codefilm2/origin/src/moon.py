@@ -49,7 +49,7 @@ def impact_glow(d, t):
     P = parts(); ang = np.arccos(np.clip(d @ P["hit"], -1, 1))
     tau = t - T_IMPACT; spread = 0.25 + 1.5 * tau
     flash = 120.0 * np.exp(-tau / 0.25) * F.ss(tau, 0.0, 0.12) * np.exp(-(ang / spread) ** 2)   # white-hot, spreading
-    melt = 6.0 * np.exp(-tau / 1.4) * np.exp(-(ang / 0.75) ** 2)                      # the struck hemisphere, molten
+    melt = 6.0 * np.exp(-tau / 1.4) * F.ss(tau, 0.0, 0.5) * np.exp(-(ang / 0.75) ** 2)  # the struck hemisphere melts
     return flash + melt
 
 
@@ -115,12 +115,13 @@ def dress(t, fr):
         deb_T = np.exp(-max(t - T_IMPACT, 0) / 0.9)
         deb = F.ramp(np.full(len(ids), deb_T) * (0.6 + 0.4 * u[:, 0]), [0, 0.3, 0.7, 1.0],
                      [np.array([0.35, 0.32, 0.30]) * 0.5, np.array([0.9, 0.2, 0.02]), np.array([1.0, 0.55, 0.12]), np.array([1.0, 0.95, 0.85])])
-        deb = deb * (0.8 + 6.0 * deb_T ** 2)
+        deb = deb * (0.8 + 3.0 * deb_T ** 2)
         mc = moon_centre(t); dm = rot_y(P["d"], 0.1 * (t - T_MOON))
         lam = np.clip(dm @ L, 0, 1); crater = Wd.cell_noise(P["d"] * 900, 0, 120, 52)
         moonc = np.array([0.62, 0.60, 0.58]) * ((0.85 + 0.15 * crater) * (0.01 + 2.0 * lam ** 1.1))[:, None]
         mu = Wd.facing(dm, CO.P2G(mc), fr.camera, R_MOON * CO.SIG_S * CO.SIG_P); moonc[mu < -0.02] = 0
-        lit = np.where(t < T_IMPACT, hot[None].repeat(len(ids), 0).T, (deb * (1 - wm)[:, None] + moonc * wm[:, None]).T).T
+        wi = float(F.ss(t, T_IMPACT - 0.05, T_IMPACT + 0.15))           # impactor light -> debris light, over 6 frames
+        lit = hot[None] * (1 - wi) + (deb * (1 - wm)[:, None] + moonc * wm[:, None]) * wi
         col = col * (1 - wg)[:, None] + lit * wg[:, None]
     Wd.set_light(fr, ids, col.astype(np.float32), win * F.ss(win, 0.5, 1.0), absorb=np.where(wm > 0.5, 2.5, 0.6).astype(np.float32),
                  weight=0.8, front=True)
