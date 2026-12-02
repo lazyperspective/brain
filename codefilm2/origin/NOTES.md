@@ -75,7 +75,7 @@ The score reads the picture's own event times from the code (boulder strike time
 The hum at the end matches the start, so the loop is seamless.
 
 ## Cost
-The full render ran on 2 workers at nice 10, sharing 4 cores with another agent's renders (load average 8–9). It took **4567 s wall for 1200 frames** and averaged **6.9 s CPU per frame**, single-threaded numpy per worker. The 32–40 s re-render took 766 s for 240 frames (5.8 s per frame).
+The full render ran on 2 workers at nice 10, sharing 4 cores with another agent's renders (load average 8–9). Round 2: the full render took **4682 s wall for 1200 frames** and averaged **7.7 s CPU per frame**, single-threaded numpy per worker. The night-side re-render (29.3–37.6 s, 249 frames) took 779 s at 6.0 s per frame, spliced in at keyframes by stream copy.
 
 | stretch | CPU per frame |
 |---|---|
@@ -85,7 +85,7 @@ The full render ran on 2 workers at nice 10, sharing 4 cores with another agent'
 | sun and planet chapters | 5–9 s |
 | half-resolution previews | about 1.5 s |
 
-Disk: the folder holds `out/origin_film.mp4` (190 MB), the look test, a 328 MB glyph-atlas cache and the stills. No frame sequences are kept.
+Disk: the folder (631 MB in all) holds `out/origin_film.mp4` (about 200 MB), the look test, a 328 MB glyph-atlas cache and the stills. No frame sequences are kept.
 
 ## Reproduce
 ```bash
