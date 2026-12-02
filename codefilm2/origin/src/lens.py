@@ -79,8 +79,8 @@ def centre(t):
     """the centre of attention: galaxy centre -> knot -> planet on the way down, and back on the way up.  It moves on
     its own smootherstep clock, early in each dive while the camera is still far from it, so the fall always aims at
     what it is falling into.  (The view direction depends only on aim - offset, so moving the centre never turns it.)"""
-    w1 = F.sss((t - 7.8) / 1.3) * (1 - F.sss((t - 37.3) / 1.0))
-    w2 = F.sss((t - 16.5) / 1.2) * (1 - F.sss((t - 36.3) / 0.9))
+    w1 = F.sss((t - 7.8) / 2.0) * (1 - F.sss((t - 37.2) / 1.8))         # (each shift spread over its whole flight,
+    w2 = F.sss((t - 16.5) / 2.6) * (1 - F.sss((t - 36.2) / 1.4))         # so the camera never slides sideways fast)
     return CO.K() * w1 * (1 - w2) + CO.P2G(np.zeros(3)) * w2
 
 

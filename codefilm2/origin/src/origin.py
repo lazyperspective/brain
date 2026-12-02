@@ -554,7 +554,7 @@ def _readable_light(t, tau, L, col, br, absorb, albedo, scale, weight):
         weight[sm] = 0.6; absorb[sm] = 0; albedo[sm] = 0
         emit[sm] *= 1 - F.ss(t, 7.35, 7.8)                              # ... and let it go before the dive
     st = RD["stars"]                                                    # three foreground stars, three depths
-    emit[st["ids"]] = np.array([1.0, 0.90, 0.80])[None] * (st["power"] * F.ss(t, 3.5 + DT, 4.1 + DT))[:, None]
+    emit[st["ids"]] = np.array([1.0, 0.90, 0.80])[None] * (st["power"] * F.ss(t, 3.5 + DT, 4.1 + DT) * (1 - F.sss((t - 7.6) / 0.7)))[:, None]
     absorb[st["ids"]] = 0; albedo[st["ids"]] = 0; scale[st["ids"]] = 1.4; weight[st["ids"]] = 1.0
     return emit, absorb, albedo, scale, weight
 

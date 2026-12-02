@@ -69,25 +69,31 @@ def camera(u):
     k = N.sss(u, 0.0, 3.0)
     us, d = _walk()
     z = -1.2 + float(np.interp(u, us, d)) + 3.5 * N.sss(u, 6.4, 7.6)
-    z = BIG_Z - 0.42 - 0.6 * np.log1p(np.exp(-(z - (BIG_Z - 0.42)) / 0.6))           # come to rest at the paper
+    z = BIG_Z - 1.3 - 0.9 * np.log1p(np.exp(-(z - (BIG_Z - 1.3)) / 0.9))             # come to rest before the paper
     r = N.sss(u, 4.2, 5.6)                                                            # the turn, once, toward the pagoda
-    z0 = -1.2 + float(np.interp(4.2, us, d))
-    x = 0.42 - HEADING * max(z - z0, 0.0) * r
+    x = float(path_x(z))                                                              # centred between the pillars
     out = N.sss(u, 6.3, 7.5)
     y = 1.30 + 0.45 * out
     pitch = 68.0 * (1 - k) + 2.0 * k + 4.0 * r * (1 - out)
     yaw = -4.0 * (1 - r) - 20.0 * r
-    return Camera(np.array([float(x), float(y), float(z)]), float(yaw), float(pitch), 0.0, 760.0)
+    f = 760.0 * np.exp(np.log(1500.0 / 760.0) * N.sss(u, 6.4, 7.8))                   # the lens closes in on the lantern
+    return Camera(np.array([float(x), float(y), float(z)]), float(yaw), float(pitch), 0.0, float(f))
 
 
-BIG = np.array([camera(7.8).pos[0] - HEADING * 0.42, 1.75, BIG_Z])
 BELL = np.array([-10.5, 3.55, 27.0])               # the belfry stands on the terrace, left of the path
 
 
+TUNNEL_END = 23.6                                 # just past the last gate of the tunnel
+
+
 def path_x(z):
-    """where the path runs at distance z: straight up the tunnel, then bearing left across the terrace"""
-    z0 = camera(4.2).pos[2]
-    return 0.42 - HEADING * np.maximum(np.asarray(z, float) - z0, 0.0) * 0.9
+    """where the path runs at distance z: straight up the middle of the tunnel, then (only once clear of the last
+    gate) bearing smoothly left across the terrace, toward the pagoda"""
+    q = (np.asarray(z, float) - TUNNEL_END) / 1.5
+    return -HEADING * 1.5 * np.log1p(np.exp(np.minimum(q, 40.0))) - HEADING * np.maximum(q - 40.0, 0) * 1.5
+
+
+BIG = np.array([float(path_x(BIG_Z)), 1.75, BIG_Z])
 BELL_STRIKE = 4.55                                 # struck at 10.85 s in the film
 
 

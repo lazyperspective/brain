@@ -156,7 +156,7 @@ def dress(t, fr):
         sun = sun * (1 - far) + np.outer(14.0 + 8.0 * hot, [1.0, 0.93, 0.80]) * far
         c = c * (1 - on_surf) + sun * on_surf
         c = c + np.array([0.85, 0.9, 1.0]) * flash * np.where(t > T_IGNITE + 0.3, mu > 0, 1.0)[:, None]
-    c = c * limb_extinction(fr.camera, t)                                 # rising over the planet's limb
+    c = c * limb_extinction(fr.camera, t) * edge_fade(fr.camera, t)       # rising over the limb; entering the frame
     Wd.set_light(fr, sp, c.astype(np.float32), win[:ns] * F.ss(win[:ns], 0.6, 1.0), absorb=0.0, weight=np.where(fall > 0.5, 1.0, 0.45))
     if t > T_IGNITE and fr.front is None: fr.front = np.zeros(len(fr.pos), bool)
     if t > T_IGNITE: fr.front[sp] = t < 17.5              # (once we leave it, the planet may hide it)
@@ -173,7 +173,7 @@ def dress(t, fr):
     prom[big] *= (1 - F.ss(t, T_FLARE + 0.6, T_FLARE + 1.6))
     cl = pinkl * (1 - np.maximum(wj, wl))[:, None] + jetc * wj[:, None] + prom * wl[:, None]
     cl = cl + np.array([0.85, 0.9, 1.0]) * flash * 0.2
-    cl = cl * limb_extinction(fr.camera, t)
+    cl = cl * limb_extinction(fr.camera, t) * edge_fade(fr.camera, t)
     Wd.set_light(fr, lo, cl.astype(np.float32), win[ns:] * F.ss(win[ns:], 0.6, 1.0), absorb=0.0, weight=0.75)
     # code along its own line: jets along the pole, loops along their arcs
     tan = lp - lpp; nrm = np.linalg.norm(tan, axis=1, keepdims=True)
@@ -195,6 +195,16 @@ def limb_extinction(cam, t):
     if da < db: return 1.0                                                      # the sun is in front of the planet
     k = float(F.ss(sep, -0.012, 0.05))
     return np.array([1.0, 0.55 + 0.45 * k, 0.25 + 0.75 * k]) * k
+
+
+def edge_fade(cam, t):
+    """once the sun is a far, fierce disc, its glare would pop in the instant it crosses the frame's edge (the renderer
+    has no pixels outside the frame to spread it from).  So it is brought up over the last 250 px before the edge."""
+    if t < 17.5: return 1.0
+    x, y, z = cam.project(CO.S2G(np.zeros(3))[None]); x, y = x[0] / S.K, y[0] / S.K
+    if z[0] <= 0: return 0.0
+    inside = min(x, S.DW - x, y, S.DH - y)
+    return float(F.ss(inside, -250.0, 60.0))
 
 
 def spots(d):

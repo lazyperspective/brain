@@ -102,5 +102,7 @@ def dress(t, fr):
     Wd.set_light(fr, tr, col.astype(np.float32), 1.0, absorb=0.0, weight=0.8, front=True)
     ign = float(F.pulse(t, T_LAUNCH, 0.08, 0.35))
     fcol = np.array([1.0, 0.85, 0.6]) * (40.0 + 120.0 * ign) * F.ss(t, T_LAUNCH - 0.25, T_LAUNCH)
-    Wd.set_light(fr, fl, np.repeat(fcol[None], len(fl), 0).astype(np.float32), 1.0, absorb=0.0, weight=1.0, front=True)
+    fgap = np.linalg.norm(CO.P2G(fp) - fr.camera.pos, axis=1) / (CO.SIG_S * CO.SIG_P)
+    fk = F.ss(fgap, 200.0, 900.0) * (1 - F.sss((t - 35.6) / 0.5))         # the flame burns out before it reaches us
+    Wd.set_light(fr, fl, (fcol[None] * fk[:, None]).astype(np.float32), 1.0, absorb=0.0, weight=1.0, front=True)
     Wd.lay_roll(fr, tr, CO.S2G(CO.P2S(tan)) - CO.S2G(CO.P2S(np.zeros(3))), 1.0)

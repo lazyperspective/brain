@@ -65,6 +65,12 @@ def frame(t):
         k = 1 - F.ss(t, 36.0, 36.9)                                      # (on the way home they grow back, and stream past)
         fr.scale = (fr.scale * sc ** (0.78 * k)).astype(np.float32)      # they shrink as the camera does, and keep
         fr.emit = (fr.emit * sc ** (-0.75 * k)).astype(np.float32)       # most of their light
+        v = float(F.sss((t - 35.8) / 0.5) * (1 - F.sss((t - 38.2) / 0.8)))
+        if v > 0:                                                        # streaming home, the stars nearest the lens
+            from . import heavens                                        # (nearer than half our distance from the
+            g = heavens.parts()["gal"]; cam = fr.camera.pos              #  knot) are let go: no streak across the lens
+            dc = np.linalg.norm(cam - CO.K()); gap = np.linalg.norm(fr.pos[g] - cam, axis=1)
+            fr.emit[g] = (fr.emit[g] * (1 - v * (1 - F.ss(gap, 0.6 * dc, 1.8 * dc)))[:, None]).astype(np.float32)
     if 8.4 < t < 11.4: clusters(t, fr)
     from . import heavens
     heavens.dress(t, fr, sc, pushed(t))
@@ -100,6 +106,8 @@ def clusters(t, fr):
     vis = F.ss(t, C["tk"] - 1.1, C["tk"] - 0.6) * (1 - F.ss(t, C["tk"] + 0.25, C["tk"] + 0.5)) * (1 - F.ss(t, 10.9, 11.3))
     fr.pos[ids] = C["pos"]; fr.prev[ids] = C["pos"]
     fr.scale[ids] = (C["rad"] * 0.0035).astype(np.float32)
+    gap = np.linalg.norm(C["pos"] - fr.camera.pos, axis=1); dk = np.linalg.norm(fr.camera.pos - CO.K())
+    vis = vis * F.ss(gap, 0.30 * dk, 0.75 * dk)                          # they pass beside the lens, never through it
     fr.emit[ids] = (C["col"] * (C["br"] * vis)[:, None]).astype(np.float32)
     fr.absorb[ids] = 0; fr.weight[ids] = 0.85; fr.roll[ids] = 0
 

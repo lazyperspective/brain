@@ -105,3 +105,20 @@ nice python film.py --render                     # out/origin_film.mp4 (2 worker
 - **Limits of the current approach:**
   - Additive light means solid bodies must be built as surfaces, not volumes, or their light piles up.
   - The medium is screen-space. A real low-resolution 3D light volume would give god rays from many sources with parallax.
+
+
+## Round 3 (the user's notes): smoothness, camera, colour
+- **`src/lens.py` is now one C2 trajectory.** It is a clamped cubic spline through every key of the film. The offset is splined as log-distance plus direction, so a ×10 pull-back is as smooth as a drift and never dips toward the subject first.
+  - The world's scale is a smootherstep "level".
+  - The centre of attention moves on its own smootherstep clock, which cannot turn the view.
+  - `audit.py --camera` plots speed, acceleration, jerk, turn rate, roll and focus to `work/camera_audit.png`.
+- **`audit.py --spikes VIDEO`** measures the frame-to-frame difference against its local median, the same test the coordinator used. Every spike was traced to its cause; see `work/REVIEW.md` round 6.
+- **`src/heavens.py` (new): colour behind everything**, all of it glyphs:
+  - forty distant galaxies
+  - star colours (blue-white, gold, red giants)
+  - the local bubble's glowing walls (the arm's gas gathered round the star system)
+  - the zodiacal light (this file)
+  - the moon, placed to be in shot
+- **New renderer pass, unresolved starlight** (`Look.sky`): designated far glyphs' light spread wide into a tinted glow, occluded by solid bodies. It gives every stretch a coloured depth, per scene: violet, teal, umber, blue.
+- **Memory:** a streaking blast is about 44M splat samples per frame. Streak samples are now generated in chunks, so peak memory per worker fell from 6 GB to 1.2 GB. A worker was OOM-killed at 6 GB and hung the pool; that is fixed.
+- **Sun:** `limb_extinction` (it dims and reddens as it sinks into the planet's air) and `edge_fade` (its glare cannot pop in at the frame edge).

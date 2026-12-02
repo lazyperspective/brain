@@ -362,7 +362,7 @@ def hdr(u):
     buf = R.new_buffer(); R.draw(buf, R.project(palm_glyphs(u, A), cam, cam0, cam1, A), A)
     img = C.solid(img, buf, 1.0, 6.0)
     img = img * T_air + L_air
-    for amt, col in ((1 - N.sss(u, 0.25, 1.0), S.lin("#c9d6ff") * 2.0), (N.sss(u, 6.6, 7.4), BIO)):
+    for amt, col in ((1 - N.sss(u, 0.25, 1.0), S.lin("#c9d6ff") * 2.0), (N.sss(u, 6.0, 7.8), BIO)):
         sp = spray(u, cam, A, float(amt), col)
         if sp is None: continue
         buf = R.new_buffer()

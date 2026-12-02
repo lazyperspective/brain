@@ -139,3 +139,131 @@ Still to do in another round:
 - give the ocean's wave faces more water and less band;
 - soften the cloud underside further;
 - break up the desert's foreground slope.
+
+## Round 4 (the user's notes: movement, detail, transitions)
+
+### Layers added per place (each moves on its own)
+
+- **Kyoto**
+  - Lantern flames flicker on two time scales, and the light on the gates breathes with them; the lanterns sway on
+    their cords.
+  - **Hero:** at 9.85 s a gust swings every lantern hard and blows a burst of 520 petals through the tunnel.
+  - Rain falls in two depth layers. Drops striking the puddles throw crowns and spreading rings, and the mirror
+    carries them.
+  - Petals spin in the camera's wake.
+  - Steam rolls low along the stones.
+  - The stones are worn slabs with dark joints and moss.
+  - On the terrace the pagoda's tiers are hung with lit eave lanterns. A bronze temple bell in its belfry is struck
+    at 10.95 s and swings, settling.
+- **Desert**
+  - Sand streamers come off 900 crests out to 1.5 km, scaled with distance, sweeping across the frame.
+  - Wind ripples crawl across the near sand.
+  - The caravan's legs walk, the riders' robes stream, and the lead rider's banner flaps.
+  - Long moon shadows fall toward the lens while the moon is low.
+  - A heat-shimmer band wavers the horizon.
+  - The stars twinkle.
+  - Falling stars at 18.15 and 19.95 s, with long trails.
+  - **Hero:** at 19.2 s a slip face 90–200 m away lets go: tongues of sand pour down, with a dust plume.
+  - The near ground has footprints over the crest and dry scrub.
+  - The camera tilts less, so the dunes fill more of the frame.
+- **Ocean**
+  - Waves now fade in far out and sink away, so none pops in.
+  - **Hero:** every 2.6 s a wave curls, pitches, and its lip lands in an explosion of glowing whitewater.
+  - Bioluminescent foam lace spreads behind each bore and fades.
+  - The swash runs up the sand and drains back in glowing lace.
+  - The wet-sand mirror gleams with each wash.
+  - Palm fronds sway.
+  - Ghost crabs scuttle on the wet sand.
+  - A low waning moon throws a glint path across the sea.
+  - The beach is lit from the first frame: the wave that breaks at 21.1 s is now in the water.
+- **City**
+  - Six lanes of traffic with light trails.
+  - **Hero:** an elevated train crosses on its viaduct at 29.9 s.
+  - The neon signs live: some type themselves out, some scroll a bar of light, some buzz and stutter.
+  - Rain is lit by the neon, and splash rings form in the avenue.
+  - Steam rises from vents.
+  - Forty umbrella-carrying walkers.
+  - Drones and aircraft with blinking navigation lights.
+  - Windows type on as we pass.
+- **Clouds / above**
+  - The deck's underside billows in lobes, and its thin edges are backlit by the city.
+  - Lightning flickers inside the deck at 32.9 and 34.05 s.
+  - In orbit the Earth turns beneath us and its city lights twinkle.
+  - A station crosses, catching the light.
+  - A dawn rim swells on the eastern limb.
+  - Three curtains ripple with brightness waves.
+
+### Camera audit (`work/camera_audit.png`, `tools/camera_audit.py`) and what it found
+
+| where | problem | fix |
+|---|---|---|
+| fjord 5.0 s | the rise after 5 s was `3*max(t-5,0)`: a kink (acceleration break) | smootherstep extension |
+| fjord descent (loop, 38.6–40) | `k**3` descent: discontinuous acceleration where it meets the glide | smootherstep |
+| Kyoto 6.4 s | speed jumped from 0 to 1.5 m/s at the bridge (`ss` walk ramp with a min() kink) | speed is a smootherstep ramp, integrated |
+| Kyoto 11–13 s | the yaw swung left to the pagoda and back again (a reversal), then the path ran straight past it | one confident turn: the path itself bears left toward the pagoda and stays on that heading to the great lantern |
+| Kyoto end | `ss` push into the lantern overshot past the paper | a soft-min that brings the camera to rest 0.42 m from the paper |
+| desert 18.9–21 s | the height followed the ground under the walk (jerk spikes 10^10×) and the yaw reversed | height is one smootherstep glide; the yaw keeps turning the same way |
+| ocean 27–28 s | a 40° yaw swing into the wave | 10° |
+| city 28–29 s | the weave started with `ss` (acceleration break) | smootherstep |
+| above 37.9 s | the dive used `ss**2.2` (acceleration break) | smootherstep |
+
+After the fixes the audit flags only two moments, both C2: 18.9 s (desert walk begins) and 26.9 s (ocean push
+begins). Each is a smootherstep start from rest on that axis. Position, velocity and acceleration are continuous;
+jerk steps, as it must at any start from rest.
+
+### Transitions
+
+Every bridge in `film.py` is now a 1.0–1.2 s smootherstep cross-dissolve, up from 0.6 s:
+6.2–7.2, 13.3–14.5, 20.4–21.4, 27.4–28.4, 34.4–35.4 and 38.6–39.4. The grade (exposure, halation, streaks) blends
+with the same weights.
+
+Elements that appeared or vanished on one frame now fade:
+- ocean waves fade in and out (the 26.33 s pop);
+- whitewater fades in;
+- the gust's petals and the avalanche ramp in;
+- streamers fade out under the desert's long lens.
+
+### Before / after: frame-difference spikes
+
+Measured with `tools/spikes.py`: the ratio of each frame's difference to the local ±0.5 s median.
+
+| t (s) | round 2 (`work/atlas_film_round2.mp4`) | round 4 (`out/atlas_film.mp4`) | what it was / what fixed it |
+|---|---|---|---|
+| 7.27–7.37 | 2.05 | ≤ 1.3 | the walk began at 1.5 m/s with a kink → speed ramp; the path is centred, so pillars no longer brush the lens |
+| 8.13 | 1.55 | ≤ 1.3 | same |
+| 11.63–11.73 | (new in the first round-4 render) 2.93 | ≤ 1.3 | the bent path walked the lens through a pillar of the last tunnel gate → the bend now starts only past the tunnel (`TUNNEL_END`) |
+| 13.77–14.13 | 4.9–6.5 | ≤ 1.3 | the camera's push ended *inside* the great lantern (glyphs crossing the near plane) → it now stops 1.3 m short and the lens closes in (760→1500 px); the bridge is 1.2 s |
+| 26.33 | 6.81 | 1.35 | a wave popped into existence 70 m out → waves fade in and out (`life`) |
+| 27.47–27.57 | 1.88 | 1.67 | ocean → city hand-off; the bridge is now 1.0 s smootherstep, but the push into the wave is still a little fast. **Still just over 1.6** |
+| 32.93 / 34.07 | – | 1.68 / 2.67 | **deliberate**: the two lightning flashes in the cloud deck |
+| 35.07 | 1.5 | ≤ 1.3 | city → above: 1.0 s bridge |
+| everywhere else | – | ≤ 1.5 | frames over 1.6: 17 before, 3 after (2 of them the lightning) |
+
+### Render and splice
+
+The full one-pass render of round 4 (`work/atlas_film_round3_full.mp4`, 8313 s) showed two defects: the pillar
+pass at 11.7 s and the push into the lantern at 14 s. Both were fixed in `kyoto.py`, and frames 0–451 were
+re-rendered. A spray-ramp change in the ocean (which did not help 27.5 s) re-rendered frames 771–830.
+
+`tools/splice.py` decodes all three sources, picks every frame by index and encodes the film once more:
+- One generation of re-encoding costs about 0.4 grey levels mean difference against the source.
+- A stream-copy splice was tried first and abandoned: B-frame reordering shifted the timeline by a frame.
+
+Checks on the delivered film:
+- 1200 frames.
+- Loop: raw frame 1199 equals frame 0 (max difference 0).
+- Sound: −14.1 LUFS, true peak −1.9 dBTP.
+- Camera audit (`work/camera_audit.png`): clean except the two C2 starts noted above.
+- Score: re-synced to the gust (9.85 s), bell (10.95 s), falling stars (18.15 and 19.95 s), avalanche (19.2 s),
+  train (29.9 s), lightning and thunder (32.9 and 34.05 s).
+
+### Still weak (honest)
+
+- **Ocean → city, 27.5 s:** the spike is 1.67, just over the 1.6 bar.
+- **Kyoto terrace and desert foreground:** the stone path and the near sand are dark, and heavy motion blur on the
+  near sand while walking hides the footprints and scrub.
+- **Avalanche, 19.2 s:** visible but small. Not yet a true hero moment.
+- **Ocean:** the foam lace near the lens reads as scattered blue blocks, and the wave faces are still more band
+  than water.
+- **City at the start of the climb:** very busy; the weave plus motion blur smears the facades.
+- **Cloud deck:** at the first lightning flash (32.9 s) the deck goes close to white for a frame or two.

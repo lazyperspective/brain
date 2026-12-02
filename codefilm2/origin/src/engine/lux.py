@@ -189,12 +189,17 @@ def _layers(G, idx, vals, atl, stats):
         # ---- splats: a dotted line along the streak, one sample per layer pixel
         s = ~letter
         if s.any():
-            K = np.clip(np.ceil(ln[s]), 1, 384).astype(np.int64); rep = np.repeat(np.arange(s.sum()), K)
-            k = np.arange(len(rep)) - np.repeat(np.cumsum(K) - K, K); f = (k + 0.5) / K[rep]
-            xs, ys = x0[s][rep] + dx[s][rep] * f, y0[s][rep] + dy[s][rep] * f
+            K = np.clip(np.ceil(ln[s]), 1, 384).astype(np.int64)
             area = (atl.inkarea[G["var"][g[s]], G["cid"][g[s]]] * G["area"][g[s]] * r * r)[:, None]
-            _splat(acc, Wl, Hl, xs, ys, (v[s] * area / K[:, None])[rep])
-            stats["splats"] += len(rep)
+            vs = v[s] * area / K[:, None]; xs0, ys0, dxs, dys = x0[s], y0[s], dx[s], dy[s]
+            cum = np.cumsum(K); cut = np.searchsorted(cum, np.arange(CHUNK, cum[-1] + CHUNK, CHUNK)) + 1
+            for a0, a1 in zip(np.r_[0, cut[:-1]], cut):                  # in chunks: a streaking blast is 40M samples
+                Kc = K[a0:a1]
+                if len(Kc) == 0: continue
+                rep = np.repeat(np.arange(a0, a0 + len(Kc)), Kc)
+                k = np.arange(len(rep)) - np.repeat(np.cumsum(Kc) - Kc, Kc); f = (k + 0.5) / K[rep]
+                _splat(acc, Wl, Hl, xs0[rep] + dxs[rep] * f, ys0[rep] + dys[rep] * f, vs[rep])
+                stats["splats"] += len(rep)
         # ---- letters: up to six stretched copies along the streak
         if letter.any():
             gl_ = g[letter]; e = em[letter]; M = G["M"][gl_] * r
