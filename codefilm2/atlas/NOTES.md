@@ -25,8 +25,9 @@ that needs more text than its file has reads on through the rest of the program.
   - a **soft glyph**: a coarser atlas level, magnified, which is how mild defocus is drawn at no extra cost.
 - Three orientations: billboards; **strands** (baseline along a world direction, facing the camera across it, used for
   auroral rays that converge in perspective); and **surface** glyphs (lying in a world plane: ripples, cabin walls).
-- Per frame the shot draws about 0.45 to 0.85 million glyphs, and then the whole world above the water a second time
-  for the reflection. Most of them are splats, so the cost goes to the near, legible ones.
+- Per frame the shot submits about 0.5 to 0.9 million glyphs, and then the whole world above the water a second time
+  for the reflection. By element at t = 0 → 4.9 s: aurora 0.31 → 0.66 M, land 75k, sky 42k, ripples 54k → 8k,
+  mist slots 116k (about a third drawn), snow 2k, cabin 2k. Most of them are splats, so the cost goes to the near, legible ones.
 - **The terrain is typeset, not scattered** (`world/terrain.py`). From five reference cameras along the move, one ray
   is cast through every cell of a text grid. Where it strikes rock, a glyph is set there, sized for constant screen
   size within four distance bands (5.4 px near, 2.5 px at 7 km). Later cameras only fill cells the earlier ones left
@@ -101,7 +102,45 @@ that needs more text than its file has reads on through the rest of the program.
 
 ## Render cost
 
-RENDER_COST_PLACEHOLDER
+All figures are for the final render on the shared 4-core box: two worker processes, both niced, while two other
+look tests were rendering.
+
+| | |
+|---|---|
+| CPU per frame (state, both passes, light, air, post) | **6.8 s** (single thread) |
+| Wall time per frame | **4.2 s** with 2 workers |
+| Wall time for the whole film | 637 s |
+| First run only: tabulating and typesetting the land | about 60 s, then cached in `work/cache/` |
+| First run only: the glyph atlas (26 sizes × 7 weights) | about 4 s, 125 MB, cached |
+
+Roughly a third of each frame goes to rasterising (main and mirror passes), a third to building the world
+(aurora layout, ripples clipmap, clustering, irradiance) and a third to the air, the mirror lookup and the lens
+stack, all at 1080×1920.
+
+Deliverables:
+- `out/atlas_test.mp4`: H.264 High, CRF 18, yuv420p, AAC 320k. The score is −14.0 LUFS and −2.2 dBTP, measured on
+  the muxed file.
+- `work/stills/`: hero stills at 1.0, 2.6, 3.6 and 4.93 s.
+- `work/strip.png`: every 0.25 s.
+
+## Honest review of the frames
+
+- **Works:**
+  - the corona forming from perspective alone, with streaming rays of legible code;
+  - the pink hem;
+  - mirror reflections of peaks, curtains and the cabin window, broken by the waves;
+  - mountains whose silhouettes and couloirs are letters;
+  - the cabin's warm light on its snowy spit and its streak in the water;
+  - haze between the mountain layers;
+  - flaring stars;
+  - snow in bokeh and motion blur.
+- **Weaker, and next on the list:**
+  - The palette is dominated by aurora green. A cooler blue sky-fill would add colour separation.
+  - The terrain's text rows still read as fine hatching on the near walls.
+  - The ripples near the lens are mostly motion-blurred at the start. Their code is readable only in the middle
+    distance and in the rippled reflection.
+  - The corona's centre is a dark eye rather than a full burst of converging rays.
+  - The far massif is a little regular.
 
 ## What scales to a full film
 
