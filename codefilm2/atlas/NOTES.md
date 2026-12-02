@@ -145,18 +145,18 @@ Rendered on the shared 4-core box: two niced workers, while another agent was re
 
 | | |
 |---|---|
-| CPU per frame | **9.5 s** (single thread; 5–17 s by place and by whether a bridge renders two places) |
-| Wall time per frame | **5.0 s** with 2 workers |
-| Wall time for the whole film | 6060 s (about 1 h 41 min) |
+| CPU per frame | **10.5 s** (single thread; 3–17 s by place and by whether a bridge renders two places) |
+| Wall time per frame | **4.5 s** with 2 workers |
+| Wall time for the whole film | 5442 s (about 1 h 31 min) |
 | One-time builds, cached in `work/cache/` | the glyph atlas (125 MB), the fjord's land, the dunes, and the long-lens ridge |
 
 Most frames draw roughly 0.4–1 million glyphs, plus a half-resolution mirror pass in every place but the desert.
 
 **Deliverables:**
-- `out/atlas_film.mp4`: H.264 CRF 18, 1080×1920, 30 fps, 1200 frames, AAC. The score is −14.1 LUFS and −1.7 dBTP,
+- `out/atlas_film.mp4`: H.264 CRF 18, 1080×1920, 30 fps, 1200 frames, AAC. The score is −14.1 LUFS and −1.6 dBTP,
   measured on the muxed file.
 - `work/strip_05s.png`: a frame every 0.5 s.
-- `work/stills/`: eight hero stills at 5.6, 9.5, 13.6, 15.0, 18.4, 25.3, 31.5 and 37.0 s.
+- `work/stills/`: eight hero stills at 5.6, 9.5, 11.8, 15.0, 18.4, 24.0, 29.5 and 37.0 s.
 - `work/REVIEW.md`: the critique of both rounds.
 - `work/score.wav` and `work/sync.json`: the score and its sync map.
 

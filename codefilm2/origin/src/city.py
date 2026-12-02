@@ -18,7 +18,7 @@ T_IN, T_WAKE = 8.0, 30.9
 R = CO.R_PLANET
 SHUT = 0.5 / S.FPS
 LIGHT = -CO.Q_P / np.linalg.norm(CO.Q_P)
-SC = 0.70                                         # glyph scale on the ground (P units): legible from low orbit
+SC = 0.85                                         # glyph scale on the ground (P units): legible from low orbit
 
 
 def active(t):
@@ -65,7 +65,7 @@ def parts():
     dist = np.clip(dist - dist.min(), 0, None); dist /= dist.max()                # three coasts start writing, raggedly
     t_on = T_WAKE + 2.2 * dist ** 0.9 + 0.004 * k_in
     town = F.noise(d * 1000.0, 0, 260.0, 0, 81, 6) + 0.45 * F.noise(d * 1000.0, 0, 90.0, 0, 82, 5)
-    bright = 0.45 + 3.8 * F.ss(town, -0.05, 0.9) ** 2                         # big cities, small towns, all of it lit   # towns, roads, dark between
+    bright = 1.4 + 7.0 * F.ss(town, -0.05, 0.9) ** 2                          # big cities, small towns, all of it lit   # towns, roads, dark between
     rest = ids[len(cells):]
     return dict(ids=used, pos=d * (R + 1.5), east=east, south=south, t_on=t_on, bright=bright, rest=rest,
                 syn=S.lin(m.syntax[used]))
@@ -92,6 +92,6 @@ def dress(t, fr):
     col += np.array([1.0, 0.80, 0.5]) * (1.4 * F.pulse(t, P["t_on"], 0.005, 0.05) * night * (P["bright"] > 0.05))[:, None]   # the keystroke
     col[mu < 0.0] = 0
     col = col * wl[:, None]
-    Wd.set_light(fr, ids, col.astype(np.float32), win * F.ss(win, 0.5, 1.0), absorb=0.0, weight=0.75, front=True)
+    Wd.set_light(fr, ids, col.astype(np.float32), win * F.ss(win, 0.5, 1.0), absorb=0.0, weight=1.0, front=True)
     if len(P["rest"]):
         fr.emit[P["rest"]] = 0; fr.absorb[P["rest"]] = 0

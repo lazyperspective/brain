@@ -64,3 +64,78 @@ Judged from `work/strip_05s.png` and the eight hero stills of the delivered `out
 
 Honest bottom line: five moments reach the hero bar (the fjord corona, Kyoto, the moon shot, the city, above). The desert's middle,
 the desert-to-ocean bridge and the ocean's readability as a beach are below it and would be the next round's work.
+
+## Round 3 (after the coordinator's notes on round 2)
+
+What changed:
+- **Desert, rebuilt.**
+  - The dunes are ranks of transverse dunes (46–68 m) with cusp crests. Their skin is rows of code lying parallel
+    to the crests, like wind ripples, with row spacing proportional to distance: one seamless level-of-detail
+    system, so the stripe seams are gone.
+  - Each row glyph has its own horizon map. Low raking moonlight from the left gives pale silver-gold lit flanks
+    and deep indigo shadow flanks.
+  - The moon is a soft luminous disk: broad maria, limb darkening, and its letters only faint under the long lens.
+  - The Milky Way is drawn as a soft glowing band with its dust rift, not star streaks.
+  - The streamers come off more crests and are moonlit.
+  - The long-lens ridge is lit exactly like the field, and its coverage extends over the whole zoom.
+- **Kyoto.**
+  - The gates are 2.1 m apart. The camera is low and off-centre on a 760 px lens, so the gates pass with real
+    parallax and dark forest shows between them.
+  - Black lacquer on the kasagi tops and pillar bases.
+  - Gilded inscriptions run down every pillar of every gate.
+  - The rain is lit three times brighter by the lanterns.
+  - Pink petals drift within a couple of metres of the lens.
+  - At 4.3–5.8 s the tunnel ends on a lantern-lit terrace and the camera turns to a five-storey pagoda, black
+    against the glow of the sky.
+  - The camera eases into its walk, so there is no smear on the way in, and it comes to rest at the great lantern's
+    paper.
+  - The orange fog is reduced.
+- **Ocean.**
+  - The camera tracks along the shoreline, looking down the beach toward a sandy point with four palms, black
+    against a band of sky.
+  - Starlit sand, glossy wet sand mirroring the surf, a curling lip, and persistent foam.
+  - The breaks are at 21.1, 23.7 and 26.4 s, and the score follows them.
+  - The desert's lens streams are twice as dense and the spray twice as bright, to fill the 20.5–21.5 s hand-off.
+- **City.**
+  - The avenue is narrower (towers 9.5 m from the axis). The camera weaves 4–5 m from the facades for the first
+    3.6 s, with a banked roll, on a 720 px lens.
+  - There are 34 neon signs, larger.
+  - The near towers are already typed when we arrive.
+  - The cloud deck is drawn soft at half resolution, lit from below and blurred, and glyphs within 25–70 m of the
+    lens fade out, so there are no giant letters.
+- **Above.**
+  - The camera climbs to orbital height (240 km), so the Earth's curve fills the frame.
+  - The limb has a blue scattering band and a thin green airglow line.
+  - Three folded, rippling curtains stand at 700, 1000 and 1450 km for depth.
+  - The city lights are richer.
+  - The fall is a 600 km rush, descending into the nearest curtain.
+
+### Critique of the delivered round-3 film
+
+`out/atlas_film.mp4`, rendered 09:41–11:12 UTC from the final code. Judged from `work/strip_05s.png` and the
+stills.
+
+| t | verdict |
+|---|---|
+| 0–6.5 | unchanged fjord and corona: the poster (still 5.6) |
+| 6.5–7.5 | into Kyoto looking up through the gates with rain radiating: no smear now, a clean hand-off |
+| 7.5–10.5 | **good**: gates pass with parallax, lanterns either side, inscriptions, petals and rain near the lens (still 9.5). Still on the dark side overall |
+| 10.5–13 | **good**: out of the tunnel to the terrace and the pagoda silhouette against a violet sky (still 11.8), then the last gate |
+| 13.5–14 | **strong**: the great lantern fills the frame and its paper is legible code, then the moon |
+| 14–15.5 | **strong**: soft luminous moon, caravan along the crest (still 15.0) |
+| 15.5–19.5 | **much improved**: silver-gold dune ranks with indigo shadows, the Milky Way as a soft band with its rift, the falling star (still 18.4). Weakness: the near foreground is one big smooth slope, and 15.5–17 still spend half the frame on dark sky |
+| 20–21 | the wind streams across the lens; the hand-off is bright now |
+| 21–22 | **weakest stretch left**: the beach opens dark (palms on a blue horizon band, little surf light) for about a second before the first break lights it |
+| 22–28 | **better**: palm point, starry sky, glossy wet sand mirroring the breaking light, curling lips (still 24.0). It reads as a beach at night now, but the wave sheets are still more band than water |
+| 28–32 | **good**: big towers close to the lens, neon, typing windows, reflections, traffic trails (still 29.5). Busy, with heavy motion blur on the weave |
+| 32.5–34 | the cloud deck is softer and has no giant letters, but its underside still shows a coarse glyph texture |
+| 34.5–38.5 | **good**: orbital height, the Earth's curve with blue and green airglow limb, three layered curtains, rich city lights (still 37.0) |
+| 38.7–40 | the fall into the aurora and the descent into the fjord; frame 1199 = frame 0 exactly (verified: max difference 0 on the raw frames) |
+
+Verified on the muxed file: 1200 frames, 1080×1920, −14.1 LUFS integrated, true peak −1.6 dBTP.
+
+Still to do in another round:
+- light the first second of the beach;
+- give the ocean's wave faces more water and less band;
+- soften the cloud underside further;
+- break up the desert's foreground slope.
