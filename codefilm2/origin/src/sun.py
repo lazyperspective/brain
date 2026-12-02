@@ -139,7 +139,8 @@ def dress(t, fr):
     heat = F.ss(t, T_COLLAPSE + 0.6, T_IGNITE)
     proto = np.array([1.0, 0.30, 0.08]) * (0.8 + 2.5 * heat ** 2)
     c = pink * (1 - fall)[:, None] + proto[None] * fall[:, None]
-    flash = 40.0 * np.exp(-max(t - T_IGNITE, 0) / 0.07) * (t >= T_IGNITE) + 4 * np.exp(-max(t - T_IGNITE, 0) / 0.35) * (t >= T_IGNITE)
+    ti = max(t - T_IGNITE, 0); ramp = float(F.ss(ti, 0.0, 0.12))       # (a flash builds over four frames)
+    flash = (40.0 * np.exp(-ti / 0.12) + 4 * np.exp(-ti / 0.4)) * ramp * (t >= T_IGNITE)
     if t > T_IGNITE:
         dG = rot_y(P["d"], 0.08 * (t - T_IGNITE))
         mu = np.clip(Wd.facing(dG, CO.S2G(np.zeros(3)), fr.camera, radius(t) * CO.SIG_S), 0, 1)

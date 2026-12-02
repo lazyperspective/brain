@@ -59,9 +59,9 @@ KEYS = [
     (35.2, "P", (760, -560, 1120), (330, -250, 480), -0.02, 1250, 2.2),
     (36.0, "P", (900, -700, 1300), (150, -150, 300), -0.03, 1600, 2.0),
     # ---- the return: back up through the levels (36.0 -> 38.4) and home to the caret's pose
-    (37.3, "S", (-2600, -4800, -9500), (0, 0, 0), -0.02, 11000, 2.0),
-    (38.4, "G", (0, -15000, -18000), (0, 0, 0), 0.0, 23000, 2.0),
-    (39.3, "G", (0, -1800, -5200), (0, 0, 0), 0.0, 5500, 2.5),
+    (37.3, "S", (5700, -4400, 8250), (0, 0, 0), -0.02, 11000, 2.0),      # straight back the way it is looking
+    (38.4, "G", (6000, -17000, 12000), (0, 0, 0), 0.0, 22000, 2.0),     # the whole galaxy, from above
+    (39.3, "G", (2400, -3600, -2000), (0, 0, 0), 0.0, 4800, 2.5),          # in to the point of light ...
     (39.75, "G", (0, 0, -1600), (0, 0, 0), 0.0, 1600, 2.5),
     (40.0, "G", (0, 0, -1600), (0, 0, 0), 0.0, 1600, 2.5),
 ]
@@ -75,10 +75,12 @@ def level(t):
             - LP * F.sss((t - RETURN[0]) / (RETURN[1] - RETURN[0])))
 
 
-def centre(lv):
-    """the centre of attention for a level: galaxy centre -> knot -> planet, arriving 40% of the way down"""
-    LS, LP = LEVEL["S"], LEVEL["P"]
-    w1 = F.sss(lv / (0.4 * LS)); w2 = F.sss((lv - LS) / (0.4 * (LP - LS)))
+def centre(t):
+    """the centre of attention: galaxy centre -> knot -> planet on the way down, and back on the way up.  It moves on
+    its own smootherstep clock, early in each dive while the camera is still far from it, so the fall always aims at
+    what it is falling into.  (The view direction depends only on aim - offset, so moving the centre never turns it.)"""
+    w1 = F.sss((t - 7.8) / 1.3) * (1 - F.sss((t - 37.3) / 1.0))
+    w2 = F.sss((t - 16.5) / 1.2) * (1 - F.sss((t - 36.3) / 0.9))
     return CO.K() * w1 * (1 - w2) + CO.P2G(np.zeros(3)) * w2
 
 
@@ -92,7 +94,7 @@ def splines():
 
 def path(t):
     """(pos, target, roll, focus, aperture, scale) of the camera at film time t, all in G"""
-    sp = splines(); lv = float(level(t)); sc = np.exp(-lv); c = centre(lv)
+    sp = splines(); lv = float(level(t)); sc = np.exp(-lv); c = centre(t)
     return (c + sp["off"](t) * sc, c + sp["aim"](t) * sc, float(sp["roll"](t)), float(np.exp(sp["focus"](t))) * sc,
             float(sp["ap"](t)), sc)
 

@@ -28,16 +28,16 @@ def camera(t):
     5..7 the tilt up into the corona as its rays turn to rain"""
     u = min(max(t, 0.0), 5.0) / 5.0
     z = 10.0 * t + 0.2 * t * t                                    # forward: ten metres a second, easing up to twelve
-    y = 0.85 + 58.0 * _sss((t - 0.35) / 4.65) ** 1.15 + 3.0 * max(t - 5.0, 0.0)   # skim low, then rise
+    y = 0.85 + 58.0 * _sss((t - 0.35) / 4.65) ** 1.15 + 6.0 * _sss((t - 4.6) / 2.4)   # skim low, then rise
     x = -1.5 * _ss(u)
     pitch = 2.0 + 31.0 * _sss((t - 0.6) / 4.4) + 44.0 * _sss((t - 4.7) / 2.1)      # tilt up into the corona
     yaw = -5.0 - 2.5 * _sss(u)
     roll = 0.6 * np.sin(np.pi * u) * (1 - u)                      # the faintest bank as we lift
     if t < 0:                                                     # the descent: falling out of the sky into the glide
-        k = min(-t / PRE, 1.0)
-        y = 0.85 + 48.0 * k ** 3
-        pitch = 2.0 + 34.0 * k ** 2
-        yaw = -5.0 - 4.0 * k ** 2
+        k = _sss(-t / PRE)                                         # C2 at both ends: from rest above, into the glide
+        y = 0.85 + 48.0 * k
+        pitch = 2.0 + 18.0 * k
+        yaw = -5.0 - 4.0 * k
     return Camera(np.array([x, y, z]), yaw, pitch, roll, FOCAL)
 
 

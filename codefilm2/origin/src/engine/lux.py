@@ -299,6 +299,17 @@ def frame(fr, atl, profile=False):
             _splat(acc, PW >> 2, PH >> 2, x[ri] / 4, y[ri] / 4, emit[ri] * (fr.ray[ri] * area)[:, None])
             Lq = acc.reshape(3, PH >> 2, PW >> 2).astype(np.float32)
             if D is not None: Lq = Lq * np.exp(-_down(D[None], 2)[0])[None]
+    # ---- unresolved starlight: the far glyphs' light, spread wide (the Milky Way's glow, a nebula's haze)
+    if look.sky > 0 and fr.sky is not None:
+        si = np.nonzero(on & (fr.sky > 0) & (z > cam.near))[0]
+        if len(si):
+            acc = np.zeros((3, (PH >> 3) * (PW >> 3)), np.float64)
+            area = atl.inkarea[var[si], fr.cid[si]] * G["area"][si] / 64.0
+            _splat(acc, PW >> 3, PH >> 3, x[si] / 8, y[si] / 8, emit[si] * (fr.sky[si] * area)[:, None])
+            sk = acc.reshape(3, PH >> 3, PW >> 3).astype(np.float32)
+            sk = _pyramid(sk, 4, [0.15, 0.3, 0.35, 0.2], sigma=2.0)
+            occ = 1.0 if D is None else np.exp(-gaussian_filter(np.pad(D, ((0, PH - D.shape[0]), (0, PW - D.shape[1]))), 1.5))[None]
+            E = E + _up(sk, 3) * (look.sky * np.asarray(look.sky_tint, np.float32))[:, None, None] * occ   # behind solid bodies
     T2 = time.perf_counter()
     img = finish(E, fr, look, Lq, None if D is None else gaussian_filter(_down(D[None], 2)[0], 1.0))
     T3 = time.perf_counter()

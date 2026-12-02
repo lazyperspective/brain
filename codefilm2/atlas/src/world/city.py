@@ -39,7 +39,7 @@ def camera(u):
     rise = N.sss(u, 3.6, 7.6)
     z = 6.0 + 30.0 * u + 25.0 * rise
     y = 3.0 + 9.0 * N.sss(u, 0.4, 3.0) + 212.0 * rise ** 1.3
-    weave = N.ss(u, 0.4, 1.6) * (1 - 0.7 * rise)
+    weave = N.sss(u, 0.2, 1.8) * (1 - 0.7 * rise)
     x = 4.6 * np.sin(u * 0.85 + 0.3) * weave
     pitch = 2.0 + 6.0 * N.sss(u, 0.5, 3.0) + 32.0 * N.sss(u, 5.4, 7.6)
     yaw = -9.0 * np.cos(u * 0.85 + 0.3) * weave
@@ -124,7 +124,7 @@ def street_lights():
 
 def neon_slots(A):
     """the signs: lines of code in neon on the lower floors of the near towers"""
-    P, Uv, Vv, cid, colr = [], [], [], [], []
+    P, Uv, Vv, cid, colr, sign, pos = [], [], [], [], [], [], []
     T = towers()
     for k in range(34):
         x0, x1, z0, z1, h = T[k + 2]
@@ -140,7 +140,23 @@ def neon_slots(A):
             else: p = (xs, y0, base_z + (i * 0.6 * em if not right else (len(text) - i) * 0.6 * em)); u_ = (0, 0, -1.0) if right else (0, 0, 1.0); v_ = (0, -1.0, 0)
             if ch == " ": continue
             P.append(p); Uv.append(u_); Vv.append(v_); cid.append(ch); colr.append(MAGENTA if k % 2 == 0 else CYAN)
-    P = np.array(P, float); return P, np.array(Uv, float), np.array(Vv, float), A.ids(cid), np.array(colr)
+            sign.append(k); pos.append(i / max(len(text) - 1, 1))
+    P = np.array(P, float)
+    return P, np.array(Uv, float), np.array(Vv, float), A.ids(cid), np.array(colr), np.array(sign), np.array(pos)
+
+
+def neon_glyphs(u, A):
+    """the signs live: some type themselves out letter by letter and start again, some scroll a bar of light along
+    their text, some buzz and stutter as a failing tube does"""
+    P, U, V, cid, col, sign, pos = neon_slots(A)
+    mode = sign % 3
+    typing = N.ss(np.mod(u * 0.45 + N.rand(40, 1712)[sign], 1.0) * 1.25 - pos, 0.0, 0.02)
+    scroll = 0.55 + 0.9 * np.exp(-((np.mod(pos - u * 0.6 - N.rand(40, 1713)[sign], 1.0) - 0.5) / 0.08) ** 2)
+    buzz = np.where(N.vnoise2(sign * 7.3, np.full(len(sign), u * 14.0), 1714) > 0.45, 0.15, 1.0)
+    b = np.where(mode == 0, typing, np.where(mode == 1, scroll, buzz))
+    b = b * (0.9 + 0.1 * np.sin(u * 2 * np.pi * 50.0 / 7.0 + sign))     # the mains hum, aliased into a shimmer
+    return R.Glyphs(P, np.full(len(P), 1.3), (col * (7.0 * b)[:, None]).astype(np.float32), np.ones(len(P), np.float32),
+                    np.full(len(P), 0.85), cid, mode=2, u=U, v=V)
 
 
 def window_light(u, tower, floor, col, kind):
@@ -178,9 +194,9 @@ def building_glyphs(u, cam, A, lights):
 
 def traffic(u, A):
     """cars both ways: headlights coming, tail lights going, streaked through a long shutter"""
-    n = 70; k = np.arange(n)
+    n = 120; k = np.arange(n)
     going = k % 2 == 0
-    lane = np.where(going, 2.0 + 3.4 * (k % 4 == 0), -2.0 - 3.4 * (k % 4 == 1))
+    lane = np.where(going, 1.7 + 2.0 * ((k // 2) % 3), -1.7 - 2.0 * ((k // 2) % 3))
     v = np.where(going, 15.0, -15.0) * (0.85 + 0.3 * N.rand(n, 1731))
     z = np.mod(600 * N.rand(n, 1732) + v * u, 600.0) - 20
     P, col, vel = [], [], []
@@ -237,10 +253,19 @@ def cloud_glyphs(u, A):
     dens *= N.ss(P[:, 1], 211, 216) * (1 - N.ss(P[:, 1], 236, 243))
     keep = dens > 0.03
     P, dens = P[keep], dens[keep]
-    under = 1 - N.ss(P[:, 1], 212, 240)                               # lit from below by the city
+    # billows: the deck's underside bulges down in rounded lobes, and their edges catch the city's light
+    lobe = N.vnoise3(P[:, 0] / 35.0, P[:, 2] / 35.0, np.full(len(P), u * 0.12), 1744)
+    P = P.copy(); P[:, 1] -= 9.0 * np.clip(lobe, 0, None) * (1 - N.ss(P[:, 1], 212, 230))
+    under = 1 - N.ss(P[:, 1], 200, 240)                               # lit from below by the city
+    rim = N.ss(dens, 0.03, 0.15) * (1 - N.ss(dens, 0.2, 0.6))         # thin edges glow: backlit
     mix = 0.5 + 0.5 * N.vnoise2(P[:, 0] / 60.0, P[:, 2] / 60.0, 1743)
     col = (MAGENTA * 0.35 + AMBER * 0.65)[None] * (1 - mix[:, None]) * 0.25 + (COOL * 0.15)[None] * mix[:, None]
-    col = col * (0.4 + 1.6 * under[:, None]) * dens[:, None] * N.ss(u, 3.8, 5.0)
+    col = col * (0.4 + 1.6 * under[:, None] + 1.5 * rim[:, None]) * dens[:, None] * N.ss(u, 3.8, 5.0)
+    # lightning inside the deck: a few flashes far off, lighting a pocket of cloud from within
+    for t0, cx, cz in LIGHTNING:
+        f = float(np.exp(-max(u - t0, 0) / 0.07) * (u > t0) * (1 + 0.8 * (abs(u - t0 - 0.12) < 0.04)))
+        if f > 0.01:
+            col = col + (S.lin("#cfd8ff") * 7.0 * f)[None] * (np.exp(-(((P[:, 0] - cx) / 140.0) ** 2 + ((P[:, 2] - cz) / 140.0) ** 2)) * dens)[:, None]
     ch, _ = material.stream("world/city.py", A)
     return R.Glyphs(P, np.full(len(P), 2.4), col.astype(np.float32), dens.astype(np.float32), np.full(len(P), 0.3),
                     ch[np.nonzero(keep)[0] % len(ch)])
@@ -248,8 +273,90 @@ def cloud_glyphs(u, A):
 
 def lights_all(A):
     LP, LPhi = street_lights()
-    nP, nU, nV, ncid, ncol = neon_slots(A)
+    nP, nU, nV, ncid, ncol, _, _ = neon_slots(A)
     return (np.concatenate([LP, nP[::3]]), np.concatenate([LPhi, ncol[::3] * 14.0]))
+
+
+LIGHTNING = ((5.3, -40.0, 330.0), (6.45, 50.0, 380.0))   # flashes in the cloud deck: 32.9 s and 34.05 s in the film
+TRAIN = 2.3                                          # the train crosses at 29.9 s in the film
+
+
+def train_glyphs(u, A):
+    """an elevated train crossing the avenue on its viaduct: a lit ribbon of windows, sparks at the pantograph"""
+    z0, y0 = 120.0, 24.0
+    P, col = [], []
+    # the viaduct: a dark beam across the avenue
+    xs = np.arange(-60.0, 60.0, 0.5)
+    for dy in np.arange(-1.6, 0.0, 0.4):
+        P.append(np.stack([xs, np.full(len(xs), y0 + dy), np.full(len(xs), z0)], -1)); col.append(np.full((len(xs), 3), 0.002))
+    head = -140.0 + 70.0 * (u - TRAIN + 1.2)                           # running at 70 m/s across
+    k = np.arange(0, 80.0, 0.45)
+    x = head - k
+    on = (x > -60) & (x < 60)
+    for dy, c, gain in ((0.9, WARM, 4.0), (1.6, COOL, 1.2), (0.3, COOL * 0.2, 0.3)):
+        win = np.where(np.mod(k, 2.2) < 1.6, 1.0, 0.15) if dy == 0.9 else np.ones(len(k))
+        P.append(np.stack([x[on], np.full(on.sum(), y0 + dy), np.full(on.sum(), z0 - 0.2)], -1))
+        col.append(c[None] * (gain * win[on])[:, None])
+    P = np.concatenate(P); col = np.concatenate(col)
+    ch, _ = material.stream("world/city.py", A)
+    vel = np.zeros_like(P); vel[-int(on.sum()) * 3:, 0] = 70.0
+    return R.Glyphs(P, np.full(len(P), 0.55), col.astype(np.float32), np.ones(len(P), np.float32), np.full(len(P), 0.8),
+                    ch[np.arange(len(P)) % len(ch)], vel=vel)
+
+
+def steam_glyphs(u, cam, A, lights):
+    """steam rising from manhole vents in the avenue, lit by whatever light is nearest"""
+    vents = np.array([[x, 0.0, z] for z in np.arange(10.0, 420.0, 37.0) for x in (-2.5 if int(z) % 2 else 3.0,)])
+    n = 160; k = np.arange(n)
+    P = []
+    for v in vents:
+        age = np.mod(u * 0.5 + k / n, 1.0)
+        P.append(v[None] + np.stack([0.8 * age * N.vnoise2(k * 0.3, np.full(n, u * 0.5 + v[2]), 1751) + 0.6 * age,
+                                     4.5 * age, 0.6 * age * N.vnoise2(k * 0.37, np.full(n, u * 0.5 + v[2]), 1752)], -1))
+    P = np.concatenate(P); age = np.tile(np.mod(u * 0.5 + k / n, 1.0), len(vents))
+    d = np.sin(np.pi * age) * 0.8
+    LP, LPhi = lights
+    E = np.zeros((len(P), 3)) + 0.02
+    for q in range(0, len(LP), 2): E += LPhi[q][None] / (((P - LP[q][None]) ** 2).sum(1) + 4.0)[:, None]
+    ch, _ = material.stream("engine/light.py", A)
+    return R.Glyphs(P, np.full(len(P), 0.35), (E * 0.05 * d[:, None]).astype(np.float32), d.astype(np.float32), np.full(len(P), 0.2),
+                    ch[np.arange(len(P)) % len(ch)], vel=np.broadcast_to([0.3, 2.2, 0.0], P.shape))
+
+
+def walkers(u, A):
+    """people on the sidewalks under umbrellas: black silhouettes, walking both ways"""
+    P = []
+    em = 0.07
+    X, Y = np.meshgrid(np.arange(-0.6, 0.6, 0.45 * em), np.arange(0.0, 2.1, 0.8 * em)); X, Y = X.ravel(), Y.ravel()
+    for k in range(40):
+        side = -1 if k % 2 else 1
+        x0 = side * (8.0 + 0.8 * N.rand(40, 1761)[k]); dirn = 1 if N.rand(40, 1762)[k] < 0.5 else -1
+        z0 = 5.0 + 300.0 * N.rand(40, 1763)[k] + dirn * 1.3 * u
+        step = 0.05 * np.sin(2 * np.pi * 1.8 * u + k)
+        body = (np.abs(X) < 0.18) & (Y < 1.45) | (np.hypot(X, (Y - 1.55) / 1.1) < 0.12)
+        legs = (np.abs(X - step) < 0.06) & (Y < 0.8) | (np.abs(X + step) < 0.06) & (Y < 0.8)
+        umb = (Y > 1.75) & (Y < 2.05 - 0.5 * X ** 2) & (np.abs(X) < 0.55)
+        m = body | legs | umb
+        P.append(np.stack([np.full(m.sum(), x0), Y[m], z0 + X[m]], -1))
+    P = np.concatenate(P)
+    ch, _ = material.stream("world/city.py", A)
+    return R.Glyphs(P, np.full(len(P), em), np.broadcast_to(np.array([0.003, 0.003, 0.005], np.float32), P.shape),
+                    np.ones(len(P), np.float32), np.full(len(P), 0.9), ch[np.arange(len(P)) % len(ch)])
+
+
+def aircraft(u, A):
+    """drones and a far airliner: navigation lights blinking across the sky"""
+    P, col = [], []
+    for k in range(6):
+        p0 = np.array([-120 + 60 * k, 150 + 40 * N.rand(10, 1771)[k], 250 + 180 * N.rand(10, 1772)[k]])
+        p = p0 + np.array([6.0, 0.3, -2.0]) * u * (1 + k % 3)
+        blink = float(np.mod(u * 1.2 + k * 0.37, 1.0) < 0.12)
+        P += [p, p + [2.0, 0, 0], p + [-2.0, 0, 0]]
+        col += [S.lin("#ffffff") * 30 * blink, S.lin("#ff2020") * 6, S.lin("#20ff60") * 6]
+    P = np.array(P); col = np.array(col)
+    ch, _ = material.stream("world/city.py", A)
+    return R.Glyphs(P, np.full(len(P), 0.8), col.astype(np.float32), np.ones(len(P), np.float32), np.full(len(P), 1.0),
+                    ch[np.arange(len(P)) % len(ch)], vel=np.broadcast_to([6.0, 0.3, -2.0], P.shape))
 
 
 def depth_fn(o, D):
@@ -261,9 +368,7 @@ def hdr(u):
     cam, cam0, cam1 = cams(u)
     lights = lights_all(A)
     top, bot = sky(u)
-    nP, nU, nV, ncid, ncol = neon_slots(A)
-    neon = R.Glyphs(nP, np.full(len(nP), 1.3), (ncol * 7.0).astype(np.float32), np.ones(len(nP), np.float32), np.full(len(nP), 0.85),
-                    ncid, mode=2, u=nU, v=nV)
+    neon = neon_glyphs(u, A)
     bld = building_glyphs(u, cam, A, lights)
     cars = traffic(u, A)
     lamps = R.Glyphs(lights[0][:len(street_lights()[0])], np.full(len(street_lights()[0]), 0.6),
@@ -290,9 +395,17 @@ def hdr(u):
     lit = buf[..., :3] / np.maximum(buf[..., 3:4], 1e-8) * np.minimum(buf[..., 4:5], 1.0)
     img = img + 0.35 * C.glow(np.maximum(lit - 0.5, 0), 1.0, 0.05)
     buf = R.new_buffer()
-    for g in (neon, cars, lamps):
+    R.draw(buf, R.project(walkers(u, A), cam, cam0, cam1, A), A)
+    img = C.solid(img, buf, 0.8, 6.0)
+    buf = R.new_buffer()
+    for g in (neon, cars, lamps, train_glyphs(u, A), aircraft(u, A)):
         R.draw(buf, R.project(g, cam, cam0, cam1, A), A, max_sub=40)
     img = img + buf[..., :3] + C.glow(buf[..., :3], 1.0, 0.10)
+    buf = R.new_buffer()
+    for g in (steam_glyphs(u, cam, A, lights), rain.splashes(u, cam, A, lights, n=600, box=(10.0, 30.0), ring=0.3,
+                                                              region=lambda x, z: wet_street(x, z)[0])):
+        R.draw(buf, R.project(g, cam, cam0, cam1, A, near=0.3), A)
+    img = img + 0.4 * buf[..., :3] + 0.7 * cv2.GaussianBlur(buf[..., :3], (0, 0), 3.0)
     img = img * T_air + L_air
     rg = rain.glyphs(u + 90.0, cam, A, (lights[0], lights[1] * 2.0), n=6000, ambient=0.002 * COOL)
     buf = R.new_buffer()

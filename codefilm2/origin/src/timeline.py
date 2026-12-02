@@ -32,11 +32,26 @@ def chapters():
 
 def bubble(p, t):
     """the knot's neighbourhood empties as we dive: stars that would hang in front of the lens drift out of the way"""
-    w = float(F.ss(t, 8.8, 10.4) * (1 - F.ss(t, 36.0, 36.7)))      # (on the way home the arm closes round us)
+    w = float(F.sss((t - 8.6) / 2.0) * (1 - F.sss((t - 36.0) / 1.2)))  # (on the way home the arm closes round us)
     if w <= 0: return p
     d = p - CO.K(); r = np.linalg.norm(d, axis=1)
-    R = 95.0 * w; push = np.maximum(R - r, 0) * (1 + 0.5 * np.sin(r))
-    return p + d / np.maximum(r, 1e-6)[:, None] * push[:, None]
+    # the gas of the arm within 450 px gathers into a shell 95-160 px round the knot: the walls of its bubble
+    target = np.where(r < 450, 95.0 + 0.145 * r * (1 + 0.15 * np.sin(r)), r)
+    return CO.K() + d / np.maximum(r, 1e-6)[:, None] * (r + (target - r) * w)[:, None]
+
+
+def pushed(t):
+    """the galaxy glyphs that lie in the knot's bubble (their light becomes its walls)"""
+    if not (8.6 < t < 37.2): return None
+    from . import heavens
+    L = origin.layout(); p = origin.galaxy_pos(t)[0]
+    return (np.linalg.norm(p - CO.K(), axis=1) < 450.0) & heavens.parts()["gal"] & ~cluster_mask()
+
+
+@functools.lru_cache(maxsize=None)
+def cluster_mask():
+    m = np.zeros(origin.mat().n, bool); m[cluster_parts()["ids"]] = True; m[origin.readable()["special"]] = True
+    return m
 
 
 def frame(t):
@@ -51,9 +66,12 @@ def frame(t):
         fr.scale = (fr.scale * sc ** (0.78 * k)).astype(np.float32)      # they shrink as the camera does, and keep
         fr.emit = (fr.emit * sc ** (-0.75 * k)).astype(np.float32)       # most of their light
     if 8.4 < t < 11.4: clusters(t, fr)
+    from . import heavens
+    heavens.dress(t, fr, sc, pushed(t))
     for ch in chapters():
         if ch.active(t): ch.dress(t, fr)
     fr.look = look(t, fr.look)
+    fr.look.sky, fr.look.sky_tint = heavens.sky_look(t)
     if t > T_CRUNCH: crunch(t, fr)
     return fr
 

@@ -35,14 +35,14 @@ def atl():
 def altitude(u):
     """from inside the cloud deck to the height of an orbiting station, then a long fall toward the curtains"""
     up = 245.0 * np.exp(np.log(240000.0 / 245.0) * N.sss(u, 0.0, 3.2))
-    return float(up - 110000.0 * N.ss(u, 3.4, 4.8) ** 2)
+    return float(up - 110000.0 * N.sss(u, 3.4, 4.8) ** 2)
 
 
 def camera(u):
     """up through the deck to forty kilometres, levelling off toward the northern horizon, then the fall forward
     into the aurora: a rush of three hundred kilometres in a second and a half, the planet's lights streaking"""
     h = altitude(u)
-    dive = N.ss(u, 3.3, 4.8) ** 2.2
+    dive = N.sss(u, 3.3, 4.8) ** 2.2
     pitch = 40.0 * (1 - N.sss(u, 0.2, 2.6)) - 11.0 * N.sss(u, 0.2, 2.6) - 6.0 * N.sss(u, 3.4, 4.7)
     z = 620000.0 * dive
     return Camera(np.array([0.0, h, z]), -3.0 + 3.0 * N.sss(u, 3.4, 4.7), float(pitch), 0.0, 820.0)
@@ -85,12 +85,14 @@ def city_mask(x, z):
 
 def earth_glyphs(u, A):
     r, a, em = surface_slots()
+    a = a + 0.004 * u                                                   # the Earth turns beneath us
     P = on_sphere(r, a)
     x, z = r * np.sin(a), r * np.cos(a)
     cm = city_mask(x, z)
     spark = N.rand(len(r), 1804)
     lit = (spark < 0.55 * cm)
-    col = np.where(lit[:, None], CITY[None] * (8.0 + 14.0 * spark[:, None]), S.lin("#05070c")[None] * 0.3)
+    tw = 1 + 0.35 * N.vnoise2(np.arange(len(r)) * 0.013, np.full(len(r), u * 4.0), 1805)          # city lights twinkle
+    col = np.where(lit[:, None], CITY[None] * ((8.0 + 14.0 * spark) * tw)[:, None], S.lin("#05070c")[None] * 0.3)
     col = np.where((spark > 0.985)[:, None] & lit[:, None], CITY2[None] * 3.0, col)
     ch, _ = material.stream("world/above.py", A)
     em = np.where(lit, em * 0.35, em)                                    # a city is a point of light; land is dark ink
@@ -145,6 +147,9 @@ def limb_glyphs(u, cam, A):
     k = H_ / 110000.0
     col = (AIR[None] * np.exp(-k * 5.0)[:, None] * 1.1 + AIR2[None] * (np.exp(-((k - 0.35) / 0.2) ** 2) * 0.25)[:, None]
            + S.lin("#62ff9c")[None] * (np.exp(-((H_ - 95000.0) / 4000.0) ** 2) * 0.55)[:, None])   # the thin green airglow
+    # dawn is coming round the planet: a rim of warm light swelling on the limb to the east
+    dawn = np.exp(-((A_ - 0.42) / 0.30) ** 2) * np.exp(-k * 6.0) * float(N.ss(u, 1.5, 4.0))
+    col = col + S.lin("#ff9a4a")[None] * (2.2 * dawn)[:, None] + S.lin("#ffe0b0")[None] * (1.2 * dawn * np.exp(-k * 20.0))[:, None]
     dist = np.linalg.norm(P - np.asarray(cam.pos), axis=1)
     ch, _ = material.stream("world/above.py", A)
     return R.Glyphs(P, dist * 6.0 / cam.focal, (col * 0.8 * vis).astype(np.float32), np.ones(len(P), np.float32), np.full(len(P), 0.4),
@@ -178,6 +183,19 @@ def aurora_glyphs(u, A):
                     np.full(len(P), 0.6), np.concatenate(out_id), mode=1, u=U, vel=U * aurora.STREAM)
 
 
+def station(u, cam, A):
+    """a space station crossing below us, catching the dawn: a bright moving point with its panels"""
+    t0 = 1.7
+    if not (t0 < u < 3.6): return None
+    s = (u - t0) / 1.9
+    base = np.array([-3.0e5 + 6.0e5 * s, cam.pos[1] - 4.0e4, 6.0e5])
+    P = base[None] + np.array([[0, 0, 0], [3e3, 0, 0], [-3e3, 0, 0], [0, 600, 0]])
+    col = np.array([[160.0, 150.0, 130.0], [25.0, 28.0, 36.0], [25.0, 28.0, 36.0], [80.0, 80.0, 80.0]]) * np.sin(np.pi * s) ** 0.3
+    ch, _ = material.stream("world/above.py", A)
+    return R.Glyphs(P, np.full(4, 2.5e3), col.astype(np.float32), np.ones(4, np.float32), np.full(4, 1.0), ch[:4],
+                    vel=np.broadcast_to([6.0e5 / 1.9, 0, 0], (4, 3)))
+
+
 def hdr(u):
     A = atl()
     cam, cam0, cam1 = cams(u)
@@ -206,6 +224,10 @@ def hdr(u):
     R.draw(buf, R.project(eg.take(lit), cam, cam0, cam1, A), A)           # its cities, as light
     earth = buf[..., :3]
     img = img + earth + 0.8 * C.glow(earth, 1.0, 0.05)
+    st = station(u, cam, A)
+    if st is not None:
+        buf[:] = 0; R.draw(buf, R.project(st, cam, cam0, cam1, A), A, max_sub=48)
+        img = img + buf[..., :3] + C.glow(buf[..., :3], 1.0, 0.0)
     buf = R.new_buffer()
     cg = cloud_glyphs(u, A); cg.alpha = cg.alpha * float(1 - N.ss(cam.pos[1], 1500.0, 6000.0))
     R.draw(buf, R.project(cg, cam, cam0, cam1, A, near=2.0), A)

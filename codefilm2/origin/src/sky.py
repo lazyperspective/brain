@@ -109,10 +109,10 @@ def dress(t, fr):
     ccol = (np.array([0.92, 0.94, 1.0]) * (0.004 + 3.6 * sunlit)[:, None] + np.array([0.35, 0.45, 0.8]) * (0.12 * (1 - sunlit))[:, None] + np.array([1.0, 0.45, 0.15]) * (0.9 * dusk)[:, None]) * c[:, None]
     # lightning
     for tf, k in FLASHES:
-        p = float(F.pulse(t, tf, 0.008, 0.05)) + 0.5 * float(F.pulse(t, tf + 0.09, 0.008, 0.04))
+        p = float(F.pulse(t, tf, 0.04, 0.12)) + 0.5 * float(F.pulse(t, tf + 0.12, 0.04, 0.10))   # flickers, not cuts
         if p < 1e-3: continue
         ang = np.arccos(np.clip(cd @ P["st"][k], -1, 1))
-        ccol += np.array([0.65, 0.75, 1.0]) * (22.0 * p * np.exp(-(ang / 0.11) ** 2) * (0.15 + c))[:, None]
+        ccol += np.array([0.65, 0.75, 1.0]) * (12.0 * p * np.exp(-(ang / 0.11) ** 2) * (0.15 + c))[:, None]
     ccol[mu_c < -0.02] = 0
     # the air: a glow only where the line of sight grazes it
     mu_a = Wd.facing(ad, centre, cam, (R + 35) * CO.SIG_S * CO.SIG_P); la = ad @ LIGHT

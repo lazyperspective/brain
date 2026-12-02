@@ -16,7 +16,7 @@ from .engine import style as S, fields as F
 from . import cosmos as CO, world as Wd, lens
 
 T_IN, T_GATHER, T_IMPACT, T_RING, T_MOON = 8.0, 20.9, 22.35, 22.6, 24.2
-R_IMP, R_MOON, A_MOON = 210.0, 160.0, 1650.0
+R_IMP, R_MOON, A_MOON = 210.0, 160.0, 2500.0
 SHUT = 0.5 / S.FPS
 TAU = 2 * np.pi
 
@@ -48,14 +48,14 @@ def impact_glow(d, t):
     if t < T_IMPACT: return np.zeros(len(d))
     P = parts(); ang = np.arccos(np.clip(d @ P["hit"], -1, 1))
     tau = t - T_IMPACT; spread = 0.25 + 1.5 * tau
-    flash = 120.0 * np.exp(-tau / 0.25) * np.exp(-(ang / spread) ** 2)               # white-hot, spreading
+    flash = 120.0 * np.exp(-tau / 0.25) * F.ss(tau, 0.0, 0.12) * np.exp(-(ang / spread) ** 2)   # white-hot, spreading
     melt = 6.0 * np.exp(-tau / 1.4) * np.exp(-(ang / 0.75) ** 2)                      # the struck hemisphere, molten
     return flash + melt
 
 
 def moon_centre(t):
     """the moon's orbit: inclined like the ring, a slow turn"""
-    P = parts(); a = 2.3 + 0.07 * (t - T_MOON)
+    P = parts(); a = 0.2 + 0.07 * (t - T_MOON)                          # placed to be seen in the planet shots
     return (P["e1"] * np.cos(a) + P["e2"] * np.sin(a)) * A_MOON
 
 

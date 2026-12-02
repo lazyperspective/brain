@@ -135,6 +135,9 @@ def layout():
     # ---- the cosmos: the fastest part of the shell, which ends as the far starfield
     cz = P["cosmos"]; cdir = F.rand_dir(m, 32)
     cdist = 30000 + 40000 * u5
+    from . import heavens                                                  # a third of it: forty distant galaxies
+    members = cz & (R(90) < 0.35)
+    cdir, cdist, gidx, ghue, gcore = heavens.far_galaxies(cdir, cdist, members, np.random.default_rng(91))
     # ---- nebula: a thick shell of filaments.  Each glyph's direction from the centre is its galaxy angle unwound
     # (so the collapse swirls it home) at a random latitude, then drawn along the sphere onto the zero set of a noise:
     # on a sphere that zero set is a web of curves, the filaments of a supernova remnant.  Dust gets its own web.
@@ -219,6 +222,7 @@ def layout():
     col[hl] = C["old_star"]; br[hl] = 0.25 + 0.4 * u3[hl] ** 4; sc[hl] = 1.1
     cc = np.where(u3[cz, None] < 0.6, C["ice"], np.where(u3[cz, None] < 0.85, C["white_hot"], C["old_star"]))
     col[cz] = cc; br[cz] = (0.0015 + 0.6 * u4[cz] ** 30) * (cdist[cz] / 2400.0) ** 2; sc[cz] = 1.0; wt[cz] = 0.9
+    col[gidx] = heavens.GAL_COL[ghue] * (0.6 + 0.4 * gcore)[:, None]; br[gidx] = (0.25 + 2.5 * gcore) * (cdist[gidx] / 2400.0) ** 2 * 0.06
     col[caret] = C["white_hot"]; br[caret] = 9.0; sc[caret] = 2.0
     return dict(n=n, part=part, P=P, caret=caret, rG=rG, th=th, yG=yG, strand=strand, lat=lat, rN=rN, thN=thN,
                 q=q, pk=pk, ph=ph, pphi=pphi, prho=prho, pil_skin=pil_skin, pil_body=pil_body,

@@ -25,7 +25,8 @@ DUR = 40.0
 N = int(SR * DUR)
 T = np.arange(N) / SR
 RNG = np.random.default_rng(2026)
-SYNC = dict(rain=6.0, gates=7.0, lantern=13.9, moon=14.0, caravan=15.2, star=18.4, streams=20.9, first_wave=21.1,
+SYNC = dict(rain=6.0, gates=7.0, gust=9.85, bell=10.95, lantern=13.9, moon=14.0, caravan=15.2, star=18.15, avalanche=19.2,
+            star2=19.95, streams=20.9, first_wave=21.1, train=29.9, lightning=32.9, lightning2=34.05,
             big_wave=23.7, through_wave=27.9, windows=29.0, rise=31.0, clouds=34.8, space=36.4, tip=37.6, dive=38.6,
             home=39.97)                                  # the picture's events (film.py uses this same map)
 WAVES = [21.1, 23.7, 26.4]                                     # when the ocean's waves break on the bar (ocean.wave_state)
@@ -162,6 +163,9 @@ def render():
     out += pad([50, 57, 62, 65], 0.035, 1200) * window(7.0, 13.8, 0.6, 0.4)
     out += whoosh(13.3, 1.2, 0.20)
     out += bell(SYNC["lantern"], 81, 0.18, 2.5, 0.0)
+    # the gust through the gates, and the temple bell on the terrace
+    out += whoosh(SYNC["gust"] - 0.3, 1.6, 0.30) + wind(0.5) * window(SYNC["gust"] - 0.1, SYNC["gust"] + 0.9, 0.3, 0.8)
+    out += bell(SYNC["bell"], 43, 0.55, 4.0, -0.4) + bell(SYNC["bell"], 55, 0.25, 3.0, -0.4)
     # the desert
     drone = np.sin(2 * np.pi * hz(38) * T) + 0.6 * np.sin(2 * np.pi * hz(45) * T * 1.002) + 0.3 * np.sin(2 * np.pi * hz(50) * T * 0.998)
     out += pan(drone * 0.12 * window(14.0, 21.0, 0.6, 0.5), 0.0)
@@ -172,6 +176,10 @@ def render():
     star = np.zeros(N); star[ok] = np.sin(2 * np.pi * np.cumsum(hz(96 + 12 * g[ok])) / SR) * np.exp(-(T[ok] - SYNC["star"]) / 0.6)
     out += pan(star * 0.12, 0.5)
     out += whoosh(20.2, 1.4, 0.35)
+    out += pan(band(40, 400) * env(SYNC["avalanche"], 0.4, 1.0) * 0.6 + band(1500, 6000) * env(SYNC["avalanche"] + 0.2, 0.5, 0.8) * 0.15, 0.3)
+    g2 = np.clip((T - SYNC["star2"]) / 0.8, 0, 1); ok2 = (T > SYNC["star2"]) & (T < SYNC["star2"] + 1.6)
+    st2 = np.zeros(N); st2[ok2] = np.sin(2 * np.pi * np.cumsum(hz(98 + 12 * g2[ok2])) / SR) * np.exp(-(T[ok2] - SYNC["star2"]) / 0.6)
+    out += pan(st2 * 0.10, -0.5)
     # the ocean
     for t0 in WAVES:
         out += breaker(t0, 0.55)
@@ -179,6 +187,13 @@ def render():
     out += whoosh(27.4, 1.0, 0.45)
     # the city
     out += city_pulse() * 0.4
+    tr = band(50, 300) * window(SYNC["train"] - 0.4, SYNC["train"] + 1.3, 0.4, 0.5)
+    clack = np.zeros(N)
+    for k in range(14):
+        i = int((SYNC["train"] - 0.3 + 0.13 * k) * SR); clack[i:i + 600] += band(800, 3000, n=600) * np.exp(-np.arange(600) / 120.0)
+    out += pan(tr * 0.5 + clack * 0.5, 0.2)
+    for t0 in (SYNC["lightning"], SYNC["lightning2"]):
+        out += pan(band(30, 220) * env(t0 + 0.5, 0.3, 1.4) * 0.7, -0.3)          # thunder, far off, after the flash
     out += pad([50, 57, 62, 66, 69], 0.05, 1800) * window(28.2, 35.0, 0.5, 0.5)
     # above it all: the swell, the fall
     sw = window(34.8, 39.4, 1.2, 0.8) * np.clip((T - 34.0) / 3.5, 0, 1)

@@ -24,14 +24,15 @@ DURATION = NFRAMES / FPS
 LAST = (NFRAMES - 1) / FPS                        # the last frame is fjord time 0: frame 0 again
 
 #            name      module  local time = t - offset    on screen
-SCENES = [("fjord",   fjord,   0.0,                    (0.0, 7.0)),
-          ("kyoto",   kyoto,   6.4,                    (6.4, 14.2)),
-          ("desert",  desert,  13.6,                   (13.6, 21.2)),
-          ("ocean",   ocean,   20.6,                   (20.6, 28.2)),
-          ("city",    city,    27.6,                   (27.6, 35.2)),
-          ("above",   above,   34.6,                   (34.6, 39.3)),
-          ("return",  fjord,   LAST,                   (38.7, DURATION))]
-BRIDGES = [(6.4, 7.0), (13.6, 14.2), (20.6, 21.2), (27.6, 28.2), (34.6, 35.2), (38.7, 39.3)]
+SCENES = [("fjord",   fjord,   0.0,                    (0.0, 7.2)),
+          ("kyoto",   kyoto,   6.4,                    (6.2, 14.5)),
+          ("desert",  desert,  13.6,                   (13.3, 21.4)),
+          ("ocean",   ocean,   20.6,                   (20.4, 28.4)),
+          ("city",    city,    27.6,                   (27.4, 35.4)),
+          ("above",   above,   34.6,                   (34.4, 39.4)),
+          ("return",  fjord,   LAST,                   (38.6, DURATION))]
+# every hand-off is a smootherstep cross-dissolve of 1.0 to 1.2 s, inside light that fills the frame in both places
+BRIDGES = [(6.2, 7.2), (13.3, 14.5), (20.4, 21.4), (27.4, 28.4), (34.4, 35.4), (38.6, 39.4)]
 from .score import SYNC                           # one sync map for picture and sound
 
 

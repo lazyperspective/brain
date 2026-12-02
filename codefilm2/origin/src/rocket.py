@@ -96,7 +96,7 @@ def dress(t, fr):
         + np.array([0.5, 0.6, 0.8]) * (0.5 * np.exp(-age * 0.2))[:, None]
     col[~lit] = 0
     Wd.set_light(fr, tr, col.astype(np.float32), 1.0, absorb=0.0, weight=0.8, front=True)
-    ign = float(F.pulse(t, T_LAUNCH, 0.02, 0.25))
-    fcol = np.array([1.0, 0.85, 0.6]) * (40.0 + 300.0 * ign) * F.ss(t, T_LAUNCH - 0.05, T_LAUNCH)
+    ign = float(F.pulse(t, T_LAUNCH, 0.08, 0.35))
+    fcol = np.array([1.0, 0.85, 0.6]) * (40.0 + 120.0 * ign) * F.ss(t, T_LAUNCH - 0.25, T_LAUNCH)
     Wd.set_light(fr, fl, np.repeat(fcol[None], len(fl), 0).astype(np.float32), 1.0, absorb=0.0, weight=1.0, front=True)
     Wd.lay_roll(fr, tr, CO.S2G(CO.P2S(tan)) - CO.S2G(CO.P2S(np.zeros(3))), 1.0)

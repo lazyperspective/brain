@@ -61,6 +61,8 @@ class Look:
     ca: float = 0.0                         # lateral chromatic aberration at the frame's edge, in px
     grain: float = 0.0                      # film grain amplitude
     vignette: float = 0.25
+    sky: float = 0.0                        # unresolved starlight: far glyphs' light, blurred wide into a glow
+    sky_tint: np.ndarray = field(default_factory=lambda: np.array([1.0, 1.0, 1.0], np.float32))
     max_em: float = 700.0                   # glyphs bigger than this on screen (px em) fade out: no giant letters
     saturation: float = 1.0
     lift: np.ndarray = field(default_factory=lambda: np.array([0.0012, 0.0016, 0.0030], np.float32))   # blue-black floor
@@ -104,6 +106,7 @@ class Frame:
     look: Look
     t: float = 0.0
     front: np.ndarray = None                 # (N,) bool: emitters never hidden by dust (a surface's own light)
+    sky: np.ndarray = None                   # (N,) how much of each glyph's light also feeds the sky glow
     seed: int = None                         # grain seed (defaults to the frame index of t)
     u: np.ndarray = None                     # (N,3) for glyphs lying on a surface: baseline direction (NaN = billboard)
     v: np.ndarray = None                     # (N,3) their down direction
