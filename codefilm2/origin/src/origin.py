@@ -420,10 +420,10 @@ def camera_path(t):
 def camera(t):
     """the path, plus the last move: focus racks from the galaxy to the stream of code just in front of the lens"""
     cam = camera_path(t)
-    wb = float(F.ss(t, 0.62, 0.75) * (1 - F.ss(t, 1.5, 1.8)))             # hold the thrown lines in focus
+    wb = float(F.sss((t - 0.62) / 0.25) * (1 - F.sss((t - 1.4) / 0.6)))             # hold the thrown lines in focus
     if wb > 0:
         cam.focus = cam.focus * (1 - wb) + 0.55 * float((-cam.pos) @ cam.basis()[2]) * wb
-    wm = float(F.ss(t, 2.85 + DT, 3.1 + DT) * (1 - F.ss(t, 3.8 + DT, 4.05 + DT)))   # pull focus onto `def ignite`
+    wm = float(F.sss((t - 2.8 - DT) / 0.4) * (1 - F.sss((t - 3.75 - DT) / 0.4)))   # pull focus onto `def ignite`
     if wm > 0:
         z = 860 - 260 * np.clip((t - 3.0 - DT) / 0.95, 0, 1)
         cam.focus = cam.focus * (1 - wm) + z * wm
