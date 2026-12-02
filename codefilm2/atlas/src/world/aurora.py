@@ -81,7 +81,7 @@ class Corona(Curtain):
 
 CURTAINS = [Arc("arc", 820, 105 * KM, 1.15 * KM, 0.85, 501, 30.0, 0.05),
             Band("band", 760, 125 * KM, 0.80 * KM, 1.0, 502, 30.0, 0.12),
-            Corona("corona", 1000, 330 * KM, 0.95 * KM, 1.25, 503, 18.0, 0.10),
+            Corona("corona", 1000, 560 * KM, 0.95 * KM, 1.25, 503, 18.0, 0.10),
             South("south", 260, 110 * KM, 2.0 * KM, 1.1, 504, 30.0, 0.1)]
 
 
@@ -90,7 +90,7 @@ def colour(a, hem, decay=26.0):
     ak = a / KM
     green = np.exp(-np.maximum(ak, 0) / decay) * N.ss(ak, -1.2, 0.8)
     teal = 0.30 * np.exp(-((ak - 30) / 22) ** 2)
-    violet = 0.42 * np.exp(-((ak - 80) / 40) ** 2) + 0.16 * np.exp(-np.maximum(ak - 60, 0) / 160.0) * N.ss(ak, 40, 90)
+    violet = 0.42 * np.exp(-((ak - 80) / 40) ** 2) + 0.20 * np.exp(-np.maximum(ak - 60, 0) / 230.0) * N.ss(ak, 40, 90)
     red = 0.16 * np.exp(-((ak - 135) / 45) ** 2)
     pink = hem * 0.9 * np.exp(-((ak + 1.8) / 1.6) ** 2)
     c = (green[:, None] * S.AURORA_GREEN[None] + teal[:, None] * S.AURORA_TEAL[None] + violet[:, None] * S.AURORA_VIOLET[None]
@@ -127,7 +127,7 @@ def glyphs(t, atl):
         flick = 0.75 + 0.25 * N.vnoise2(s_r * 140.0, np.full(nr, t * 2.2), 610 + ci)
         # ray structure at three scales: bundles of tens of rays, groups of a few, single rays
         mid = np.clip(0.6 + 0.8 * N.vnoise2(s_r * nr * 0.08, np.full(nr, 0.35 * t + ci), 630 + ci), 0.15, 1.5)
-        one = 0.55 + 0.45 * np.clip(0.5 + N.vnoise2(s_r * nr * 0.45, np.full(nr, 0.6 * t + ci), 640 + ci), 0, 1)
+        one = (0.3 + 0.7 * np.clip(0.5 + 1.2 * N.vnoise2(s_r * nr * 0.45, np.full(nr, 0.6 * t + ci), 640 + ci), 0, 1)) ** 1.5
         fine = mid ** 1.5 * one
         env = N.ss(s_r, 0.0, 0.08) * N.ss(1 - s_r, 0.0, 0.08)
         if c.name == "corona":

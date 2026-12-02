@@ -155,7 +155,7 @@ def ripples(t, cam, atl):
         # needed spacing: rows a few pixels apart on screen, and no closer than the glyphs are tall
         def need(d):
             dist = np.hypot(d, h)
-            return np.maximum(3.2 * dist ** 2 / (f * h), 1.15 * 11.0 * dist / f)
+            return np.maximum(7.0 * dist ** 2 / (f * h), 1.15 * 15.0 * dist / f)
         ds = np.geomspace(d_near, d_far, 400); nd = need(ds)
         sel = nd < 2 * dz
         if not sel.any(): continue
@@ -172,7 +172,7 @@ def ripples(t, cam, atl):
         zr, d, alpha_r, jr = zr[keep], d[keep], alpha_r[keep], j[keep] * 2 ** L
         dist = np.hypot(d, h)
         # glyph size: about 11 px across, larger near the lens; two power-of-two levels cross-faded
-        em_need = 11.0 * dist / f * (1 + 1.6 * np.exp(-dist / 2.5))
+        em_need = 15.0 * dist / f * (1 + 0.8 * np.exp(-dist / 3.0))
         lg = np.log2(em_need / EM0); g0 = np.floor(lg).astype(int); fr = lg - g0
         half = np.tan(np.radians(31.0)) * dist + 2.0
         xc = o[0] + d * hfwd[0] / max(hfwd[1], 0.2)
@@ -199,7 +199,8 @@ def ripples(t, cam, atl):
     hs = _heights(waves(), P[:, 0], P[:, 2], t, em * 1.5)
     P[:, 1] = hs[:, 0]
     u = np.stack([np.ones(len(P)), hs[:, 1], np.zeros(len(P))], -1); u /= np.linalg.norm(u, axis=1, keepdims=True)
-    v = np.stack([np.zeros(len(P)), hs[:, 2], -np.ones(len(P))], -1); v /= np.linalg.norm(v, axis=1, keepdims=True)
+    # each glyph rides the face of its wave, the side turned toward us, so it leans up out of the flat
+    v = np.stack([np.zeros(len(P)), hs[:, 2] - 0.9, -np.ones(len(P))], -1); v /= np.linalg.norm(v, axis=1, keepdims=True)
     nrm = np.stack([-hs[:, 1], np.ones(len(P)), -hs[:, 2]], -1); nrm /= np.linalg.norm(nrm, axis=1, keepdims=True)
     return P, em, a, cid, u, v, nrm
 
@@ -213,7 +214,8 @@ def sample(img, x, y):
 
 
 def draw_ripples(img, t, cam, cam0, cam1, atl, ref):
-    """the rows of code, each glyph showing what its own tilted face reflects"""
+    """the rows of code, each glyph showing what its own tilted face reflects, and a sheen of the whole sky"""
+    sheen = cv2.resize(ref, (8, 8), interpolation=cv2.INTER_AREA).reshape(-1, 3).mean(0) * 2.0
     from ..engine import raster as R_
     P, em, a, cid, u, v, nrm = ripples(t, cam, atl)
     o = np.asarray(cam.pos)
@@ -224,14 +226,14 @@ def draw_ripples(img, t, cam, cam0, cam1, atl, ref):
     sx, sy, z = cam.project(o + r * 1e6)
     col = sample(ref, sx * 0.5 - 0.5, sy * 0.5 - 0.5)
     c = np.clip(-dn, 0, 1); F = fresnel(c)
-    col = col * (F * 1.5)[:, None] + BODY[None] * 0.5
+    col = col * (F * 1.5)[:, None] + BODY[None] * 0.5 + (F * 0.6)[:, None] * sheen[None]
     g = Glyphs(P, em, col.astype(np.float32), a, np.full(len(P), 0.45), cid, mode=2, u=u, v=v)
     s = R_.project(g, cam, cam0, cam1, atl)
     # near the lens the ripples fall out of focus (the lens is focused on the mountains)
-    s.soft = (1.0 + np.clip(2.2 / np.maximum(s.z, 0.05), 0, 3.0)).astype(np.float32)
+    s.soft = (1.0 + np.clip(6.0 / np.maximum(s.z, 0.05) - 0.6, 0, 7.0)).astype(np.float32)
     buf = R_.new_buffer()
     R_.draw(buf, s, atl, max_sub=20)
     cov = buf[..., 4:5]
     ink = buf[..., :3] / np.maximum(buf[..., 3:4], 1e-8) * np.minimum(cov, 1)
-    op = np.minimum(cov, 1) * 0.6
-    return img * (1 - op) + ink
+    op = np.minimum(cov, 1)
+    return img * (1 - 0.3 * op) + 0.9 * ink                         # glints: they show where they catch light

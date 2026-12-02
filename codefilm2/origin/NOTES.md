@@ -31,7 +31,7 @@
    - Glyphs with `albedo` (gas, dust) add back what falls on them, so gas beside the hot heart glows and dust lanes pick up a warm rim.
 6. **Participating medium.**
    - *In-scatter:* a multi-scale glow of the frame's light, weighted by a gas-density map, so the nebula is its own haze.
-   - *God rays:* the scene names its light-source glyphs (the hot heart, and every glyph during the flash). They are splatted into a quarter-resolution light buffer that is shadowed by the dust.
+   - *God rays:* shadowed along the whole ray: the dust optical depth is resampled into the same polar grid and its running sum attenuates each shaft. The scene names its light-source glyphs (the hot heart). They are splatted into a quarter-resolution light buffer that is shadowed by the dust.
    - The rays are true radial scattering: the buffer is resampled into polar coordinates around the source, given a decaying cumulative sum along every ray (`lfilter`) and mapped back. Dust lanes therefore cast dark shafts.
 7. **Lens:**
    - energy-conserving glare
@@ -45,22 +45,29 @@
    - a split-tone grade (warm highlights, teal shadows) and a blue-black floor
    - luminance-weighted **grain** with a little chroma, none in the black, fixed per frame and deterministic
 
-## The shot (`src/origin.py`)
-- **0–0.6 s:** a 50 px caret blinks in absolute black. It draws in and heats white on the key-click at 0.5 s.
-- **0.6 s:** the detonation is a point flash with an anamorphic bar. The shell races past the lens as motion-blurred, radially rolled code streaks, and huge letters fly by in the first frames.
-- **0.8–3.0 s:** the shell cools along a black-body ramp (white, gold, orange, deep red, violet), and the cooling rate varies cloud by cloud.
-  - Gas is drawn onto filaments: Newton steps onto the zero set of a noise on the sphere, which gives a supernova-remnant web.
-  - Gas gathers into clouds by importance sampling.
-  - Dust is 13 *ribbons*: pages of code, rows of consecutive glyphs, bent around the heart. They read as dark lanes, and the compact white-hot heart streams god rays through them.
-- **3.0–4.4 s:** gravity collapses the cloud from the inside out. Every glyph spirals home in cylindrical coordinates while the camera rises and rolls. Star formation runs outward a beat behind the collapse.
-- **4.4–5.0 s:** the hero holds while the galaxy turns on a flat rotation curve. It has:
-  - a golden-white bulge
-  - blue arms whose gas is lines of code laid along the log spiral, rolled to follow it
-  - dust lanes through the arms
-  - pink HII knots
-  - an old-star disc
-  - six foreground asterisks flaring across the lens
-- **Camera:** one Catmull-Rom move through six keys, with focus pulls on every key, a short shudder at the blast, real parallax throughout and roll on the rise.
+## The shot (`src/origin.py`), round 2
+At phone size it is now visibly made of code.
+
+- **0–0.6 s:** a 50 px caret blinks in absolute black, then draws in and heats white on the key-click at 0.5 s. It is the `|` in `origin.py`'s docstring.
+- **0.6 s, the bang:** a point flash with an anamorphic bar. The blast lights only coherent jets (a fixed noise over each glyph's direction): gold and orange streak lines with dark gaps around a blue-white core.
+- **0.7–1.9 s, lines of code thrown past the lens.** Fourteen real lines of `origin.py` (`L = layout(); …`, `rN = R_SHELL * …`, `grain=0.030, …`, `vignette=0.30, …`) ride the shock front.
+  - Each line lies *broadside* to the lens, across its own flight. Text flying along a ray foreshortens into a smear, so this orientation is what makes it readable: the motion blur runs across the letters, not along the line.
+  - Each line's path is set relative to the retreating camera, easing in, so it is readable while it grows and only whips past huge at the end.
+  - Focus is pulled onto the lines for the whole passage.
+- **1.3–3.0 s, pillars.** Five towering, leaning columns, each with a bulbous crown.
+  - The bodies are dust glyphs, opaque, with dark letters at their edges.
+  - Their skins are gas lit gold on the flank and crown that face the hot heart.
+  - Their radii billow with evolving noise.
+  - Behind them, a glowing wall of gas (gold near the heart, rose and violet below) has soft edges and a cloudy light.
+  - The camera tracks 2,600 px sideways through them, so the layers slide past each other with real parallax.
+  - God rays from the heart stream down between the pillars. They are shadowed along their whole path by the dust (new: transmittance accumulated along each ray in polar space).
+- **3.0–3.95 s, the "that's code" beat.** The line `def ignite(t, r):` sweeps right to left across the frame, large and glowing, while focus racks onto it. It is the real definition of the star-formation function, and its glyphs are that line of this file. Meanwhile the cloud collapses behind it.
+- **3.4–5.0 s, the galaxy.** As before, plus:
+  - A tidal stream of stars condenses in front of the lens: seven lines of the galaxy's own maths (`def omega(r):`, `"""the rotation curve: flat at large radius…`, `def galaxy_pos(t):` …).
+  - The camera pushes in and racks focus from the galaxy (about 5,600 px) to the stream (about 750 px), with the aperture opening 2.4 → 7. The code ends large, crisp and legible in the foreground while the galaxy goes soft behind it.
+  - The stream runs from sharp (near left) into soft (far right).
+- **Foreground stars:** three asterisks at three depths (230, 1,150 and 2,700 px at the end). The nearest is very bright: a big anamorphic flare and oval bokeh crossing the upper right as the camera pushes.
+- **Camera:** one Catmull-Rom move through seven keys, a shudder at the blast, three focus pulls (lines, macro, stream) and the end push.
 
 ## Sound (`audio/score.py`, numpy only)
 A near-silent 55 Hz hum leads to a double mechanical key-click at 0.50 s and a reversed-air inhale. The bang at 0.6 s is:
@@ -68,10 +75,10 @@ A near-silent 55 Hz hum leads to a double mechanical key-click at 0.50 s and a r
 - a saturated body thump and a noise crack
 - a band-swept whoosh panning left to right
 
-A dark drone and rumble follow. From 2.9 s a six-voice formant choir ("ah") on a D major add-9 swells, with a shimmer of high partials rising an octave. The master goes through a BS.1770 meter (in numpy) and a 4× oversampled true-peak limiter, and is checked with ffmpeg `ebur128`: −14.0 LUFS, −1.3 dBTP.
+Soft swishes follow as the code lines whip past (1.0–1.6 s), then a dark drone and rumble. A bright whoosh pans right to left with a glint as `def ignite` crosses (3.0–3.95 s). From 2.9 s a six-voice formant choir ("ah") on a D major add-9 swells, with a shimmer of high partials rising an octave. The master goes through a BS.1770 meter (in numpy) and a 4× oversampled true-peak limiter, and is checked with ffmpeg `ebur128`: −14.0 LUFS, −1.3 dBTP.
 
 ## Cost
-The final render ran on 2 workers at nice 10 (the 4 cores were shared with two other tests). It took **530 s wall for 150 frames** and averaged **6.6 s CPU per frame**, single-threaded numpy per worker.
+The final render ran on 2 workers at nice 10 (the 4 cores were shared with two other tests). Round 2 took **972 s wall for 150 frames** and averaged **8.8 s CPU per frame**, single-threaded numpy per worker. Round 1 was 530 s and 6.6 s; the extra cost is the pillars, the big readable letters and the wall.
 
 | part of the frame | CPU | notes |
 |---|---|---|
@@ -84,10 +91,10 @@ Typical frames:
 
 | frame | CPU |
 |---|---|
-| caret | 2.5 s |
-| bang | 9–13 s |
-| nebula | 5–9 s |
-| galaxy | 6–9 s |
+| caret | 2.4 s |
+| bang and thrown lines | 11–19 s |
+| pillars | 12–17 s |
+| galaxy with stream | 7–12 s |
 
 Disk: the folder is 383 MB, of which the glyph atlas cache is 328 MB. No frame sequences are kept; frames are piped straight to ffmpeg.
 

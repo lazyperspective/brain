@@ -17,7 +17,7 @@ from ..engine import noise as N, style as S, material, raster as R
 from ..engine.raster import Glyphs
 from . import path
 
-COUNT = 1100
+COUNT = 2000
 FOCUS, APERTURE = 3.0, 26.0                     # focal plane (m) and blur scale: coc(px) = A |1/d - 1/F|
 BINS = [(3.0, 1.0), (6.0, 1.0), (12.0, 0.5), (24.0, 0.5), (48.0, 0.25)]   # (coc radius px, layer scale)
 
@@ -25,15 +25,15 @@ BINS = [(3.0, 1.0), (6.0, 1.0), (12.0, 0.5), (24.0, 0.5), (48.0, 0.25)]   # (coc
 @functools.lru_cache(maxsize=1)
 def flakes():
     n = COUNT
-    tau = -0.4 + 5.8 * N.rand(n, 901)
-    fwd = 0.5 + 11.0 * N.rand(n, 902) ** 1.6
+    tau = -0.6 + 6.0 * N.rand(n, 901)
+    fwd = 0.35 + 7.0 * N.rand(n, 902) ** 1.5
     lat = (N.rand(n, 903) - 0.5) * 2 * (0.25 + 0.75 * fwd)
     ver = (N.rand(n, 904) - 0.5) * 2 * (0.4 + 1.1 * fwd)
     base = np.zeros((n, 3))
     for i in range(n):
         c = path.camera(tau[i]); B = c.basis()
         base[i] = c.pos + B[2] * fwd[i] + B[0] * lat[i] + B[1] * ver[i]
-    size = 0.010 + 0.018 * N.rand(n, 905) ** 2
+    size = 0.014 + 0.028 * N.rand(n, 905) ** 2
     return tau, base, size
 
 
@@ -59,7 +59,8 @@ def draw(img, t, cam, cam0, cam1, atl, lights):
     d = LP - cam.pos; r2 = (d ** 2).sum(1); up = np.clip(d[:, 1] / np.sqrt(r2), 0, 1)
     E = (LPhi * (up / r2)[:, None]).sum(0) * 1.5
     sparkle = 0.75 + 0.5 * np.clip(N.vnoise2(np.arange(n) * 0.31, np.full(n, t * 2.0), 921) + 0.5, 0, 1.5)
-    col = (S.SNOW * 0.9 * E / np.pi)[None] * sparkle[:, None] * 6.0 + 0.01
+    lit = 0.6 * E / np.pi + 0.4 * (E / np.pi).mean() * np.ones(3)          # snow is white: a little of the light's hue
+    col = (S.SNOW * lit)[None] * sparkle[:, None] * 9.0 + 0.015
     g = Glyphs(P, size, col.astype(np.float32), np.ones(n, np.float32), np.full(n, 0.55), ch[np.arange(n) % len(ch)], vel=vel)
     s = R.project(g, cam, cam0, cam1, atl, near=0.12)
     if s.n == 0: return img

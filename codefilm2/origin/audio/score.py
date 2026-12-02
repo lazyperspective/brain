@@ -87,6 +87,17 @@ rum = lp(RNG.standard_normal(N), 90, 4) * 3.0 * env(0.7, 2.8, 0.4, 0.8)
 drone = sum(np.sin(2 * np.pi * hz(m) * (1 + d) * t + RNG.random() * 6.3) * a
             for m, a in ((38, 0.5), (45, 0.3), (50, 0.25), (57, 0.12)) for d in (-0.002, 0.002))
 mix += pan(rum * 0.10, 0) + pan(lp(drone, 700) * 0.06 * env(0.9, 3.6, 0.8, 1.0), 0)
+# ---- lines of code whipping past the lens: short swishes, alternating sides
+for k, (tw, pn) in enumerate(((1.02, -0.7), (1.16, 0.6), (1.31, -0.4), (1.47, 0.8), (1.62, -0.8))):
+    n = int(0.22 * SR); tt = np.arange(n) / SR; i = int(tw * SR)
+    sw = tvbp(RNG.standard_normal(n), 900 + 5000 * (tt / 0.22) ** 1.5, 2.5) * np.sin(np.pi * tt / 0.22) ** 2
+    mix[:, i:i + n] += pan(sw * 0.10 * (1 - 0.1 * k), pn)
+# ---- `def ignite(t, r):` sweeps across the frame: a bright whoosh panning right to left, and a glint
+tw = np.clip((t - 3.0) / 0.95, 0, 1); wenv2 = np.sin(np.pi * tw) ** 2 * ((t > 3.0) & (t < 3.95))
+wh = tvbp(RNG.standard_normal(N), 1800 + 2600 * np.sin(np.pi * tw), 2.0) * wenv2
+mix += np.stack([wh * (0.3 + 0.7 * tw), wh * (1.0 - 0.7 * tw)]) * 0.10
+gl = np.sin(2 * np.pi * hz(93) * t) * np.exp(-np.clip(t - 3.42, 0, None) / 0.5) * (t >= 3.42)
+mix += pan(gl * 0.03, 0.0)
 # ---- the galaxy: a choir swelling, a shimmer rising
 def voice(m, t0, det, pn):
     f = hz(m) * (1 + det) * (1 + 0.004 * np.sin(2 * np.pi * (4.8 + det * 300) * t))     # vibrato

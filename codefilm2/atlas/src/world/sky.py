@@ -25,6 +25,7 @@ def _field():
     D = np.stack([r * np.sin(th), y, r * np.cos(th)], -1)
     m = N.rand(N_STARS, 13)
     b = 0.12 * (1.0 / np.maximum(m, 0.004)) ** 0.66  # a power law of brightness: few bright, many faint
+    b = np.where(m < 0.0022, b * 6.0, b)               # and some fifty first-magnitude stars, hot enough to flare
     warm = N.rand(N_STARS, 14)
     col = np.where(warm[:, None] < 0.25, S.STAR_WARM[None], S.STAR[None]) * (0.8 + 0.4 * N.rand(N_STARS, 15))[:, None]
     em_px = np.where(b > 1.2, 4.6, np.where(b > 0.4, 3.4, 2.2))

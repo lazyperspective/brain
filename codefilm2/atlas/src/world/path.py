@@ -1,6 +1,6 @@
 """path.py -- the one camera move of the shot.
 
-Five seconds, one take.  We open skimming a metre over black water at twenty metres a second, the fjord's walls
+Five seconds, one take.  We open skimming a metre over black water at ten metres a second, the fjord's walls
 streaming past; then the camera rises like a breath drawn in, slowing, climbing sixty metres, and tilts up as the
 aurora overhead surges into a corona, until the rays converge in the top of the frame above the peaks and their
 mirror image.  Every curve is a smootherstep or a polynomial, so position, velocity and acceleration are continuous.
@@ -23,7 +23,7 @@ def _ss(u):
 def camera(t):
     """the camera at time t (seconds; the shot runs 0..5 and the curves hold their ends outside it)"""
     u = t / S.DURATION
-    z = 19.0 * t - 0.75 * t * t                                   # forward, slowing from 19 m/s to 11.5 m/s
+    z = 10.0 * t + 0.2 * t * t                                    # forward: ten metres a second, easing up to twelve
     y = 0.85 + 58.0 * _sss((t - 0.35) / 4.65) ** 1.15             # skim low, then rise
     x = -1.5 * _ss(u)
     pitch = 2.0 + 31.0 * _sss((t - 0.6) / 4.4)                    # tilt up toward the corona

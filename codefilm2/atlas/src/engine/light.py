@@ -16,7 +16,7 @@ import math
 import numpy as np
 from numba import njit, prange
 
-MIST = (0.0006, 38.0)                            # density at the water (per metre) and scale height of the low mist
+MIST = (0.00045, 26.0)                           # density at the water (per metre) and scale height of the low mist
 HAZE = (0.000022, 900.0)                         # the valley's haze
 G_PHASE = 0.55                                   # forward scattering
 

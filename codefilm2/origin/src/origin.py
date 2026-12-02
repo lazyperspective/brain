@@ -36,6 +36,11 @@ T_REF = 4.4                                    # the galaxy's angles are given a
 C = S.COSMOS
 RAYCAP = 4.0
 
+# the pillars of the nebula, set out in the camera's frame at 2.2 s around the hot heart (x across, y down, z away):
+#  base x, base y, z, height, base radius
+PILLARS = [(-700, 3900, -300, 3000, 690), (620, 4200, 350, 3500, 830), (1750, 3700, 1500, 2300, 520),
+           (-2200, 4500, -2300, 3400, 900), (-80, 3500, 2100, 2000, 450)]
+
 # what each glyph becomes, as fractions of the material, assigned in contiguous blocks so runs of code stay together
 PARTS = [("bulge", 0.13), ("disk", 0.15), ("arm", 0.21), ("gas", 0.21), ("hii", 0.03), ("dust", 0.15),
          ("halo", 0.02), ("cosmos", 0.10)]
@@ -160,19 +165,20 @@ def layout():
     dF = np.where(((loose & ~du_) | bu_)[:, None], d0, dF)
     jitter = F.rand_sphere(m, 50) * np.where(du_, 0.012, 0.022)[:, None]       # filament thickness
     dF = dF + jitter; dF /= np.linalg.norm(dF, axis=1, keepdims=True)
-    fN = np.where(bu_, 0.03 + 0.20 * u1 ** 1.5, np.where(du_, 0.22 + 0.30 * u2, 0.78 + 0.22 * np.sqrt(u2)))
+    fN = np.where(bu_, 0.02 + 0.11 * u1 ** 1.5, np.where(du_, 0.22 + 0.30 * u2, 0.78 + 0.22 * np.sqrt(u2)))
     finger = 1 + 0.20 * F.noise(dF * 1000.0, 0.0, 700.0, 0.0, 64, 6)
     cloud = F.ss(F.noise(dF * 1000.0, 0.0, 900.0, 0.0, 67, 5), -0.15, 0.75) ** 1.5    # bright clouds and dark voids
     rN = R_SHELL * fN * np.where(bu_, 1.0, finger)
+    jets = 0.04 + 0.96 * F.ss(F.noise(dF * 1000.0, 0.0, 240.0, 0.0, 97, 6), 0.20, 0.60)   # the blast's bright jets
     # dust: a dozen ribbons wrapped around the hot heart, each a page of code (rows of consecutive glyphs) bent onto a
     # sphere.  Seen against the glow they are dark lanes; at their edges the dark letters can be read.
     pD = np.zeros((n, 3)); tanD = np.zeros((n, 3)); dg = np.random.default_rng(12)
-    dids = np.nonzero(du_)[0]; NR = 13; cuts = np.linspace(0, len(dids), NR + 1).astype(int)
+    dids = np.nonzero(du_)[0]; NR = 2; cuts = np.linspace(0, int(len(dids) * 0.10), NR + 1).astype(int)
     for k in range(NR):
         ids_k = dids[cuts[k]:cuts[k + 1]]; nk = len(ids_k)
-        rk = R_SHELL * (dg.uniform(0.08, 0.12) if k < 2 else dg.uniform(0.24, 0.55)); ax = dg.normal(size=3); ax /= np.linalg.norm(ax)
+        rk = R_SHELL * (dg.uniform(0.10, 0.14) if k < 2 else dg.uniform(0.24, 0.55)); ax = dg.normal(size=3); ax /= np.linalg.norm(ax)
         e1 = np.cross(ax, dg.normal(size=3)); e1 /= np.linalg.norm(e1); e2 = np.cross(ax, e1)
-        rows = int(dg.integers(4, 7)) if k < 2 else int(dg.integers(7, 15)); per = -(-nk // rows); j = np.arange(nk)
+        rows = 3 if k < 2 else int(dg.integers(7, 15)); per = -(-nk // rows); j = np.arange(nk)
         row, col = j // per, j % per
         adv = S.ADVANCE * S.FS * 2.4; rowh = S.FS * 2.4 * 1.25
         phi = dg.uniform(0, TAU) + (col - per / 2) * adv / rk + 0.25 * np.sin(row * 0.7 + dg.uniform(0, TAU))
@@ -180,6 +186,18 @@ def layout():
         rad = rk * (1 + 0.08 * np.sin(phi * 3.0 + k))
         pD[ids_k] = rad[:, None] * (np.cos(phi)[:, None] * e1 + np.sin(phi)[:, None] * e2) + wv[:, None] * ax
         tanD[ids_k] = -np.sin(phi)[:, None] * e1 + np.cos(phi)[:, None] * e2
+    # pillars: the rest of the dust, and a third of the gas as their lit skins (see pillar_state)
+    pil_body = du_.copy(); pil_body[dids[:cuts[-1]]] = False
+    pil_skin = P["gas"] & (u5 > 0.68)
+    vol = np.array([h * r * r for _, _, _, h, r in PILLARS]); area = np.array([h * r for _, _, _, h, r in PILLARS])
+    pk = np.full(n, -1, np.int16)
+    for mask, wts in ((pil_body, vol), (pil_skin, area)):
+        ids = np.nonzero(mask)[0]; c = np.r_[0, np.cumsum(wts / wts.sum())] * len(ids)
+        for k in range(len(PILLARS)): pk[ids[int(c[k]):int(c[k + 1])]] = k
+    # (independent randoms: pairs of hash streams are correlated and would draw lattice lines through a volume)
+    q = np.random.default_rng(77).random((n, 5))
+    ph = np.where(pil_skin, q[:, 0] ** 0.9, q[:, 0] ** 0.7)                    # height along the pillar, 0 base .. 1 tip
+    pphi = TAU * q[:, 1]; prho = np.where(pil_skin, 0.93 + 0.10 * q[:, 2], np.sqrt(q[:, 2]) * 0.95)
     tcool = np.where(bu_, 2.2, 0.17 + 0.8 * F.ss(F.noise(dF * 1000.0, 0.0, 800.0, 0.0, 66, 5), -0.4, 0.6) + 0.2 * u2)
     # ---- light in the galaxy (scene-linear colour, brightness, ink absorption, albedo, scale, weight)
     col = np.zeros((n, 3), np.float32); br = np.zeros(n, np.float32); ab = np.zeros(n, np.float32)
@@ -200,15 +218,125 @@ def layout():
     cc = np.where(u3[cz, None] < 0.6, C["ice"], np.where(u3[cz, None] < 0.85, C["white_hot"], C["old_star"]))
     col[cz] = cc; br[cz] = (0.0015 + 0.6 * u4[cz] ** 30) * (cdist[cz] / 2400.0) ** 2; sc[cz] = 1.0; wt[cz] = 0.9
     col[caret] = C["white_hot"]; br[caret] = 9.0; sc[caret] = 2.0
-    # ---- foreground stars: six of the asterisks in the code, set close beside the camera's final path so that
-    # they sweep across the lens as it moves
-    stars = np.nonzero((m.ch == "*") & P["halo"])[0][:6]
-    cam = camera(4.5); Rb = cam.basis()
-    spots = [(-0.30, -0.42, 1300), (0.36, 0.30, 1100), (-0.22, 0.47, 900), (0.20, -0.18, 2000), (0.42, -0.55, 1600), (-0.40, 0.10, 2400)]
-    fpos = np.array([cam.pos + Rb[2] * d + (Rb[0] * a * S.W + Rb[1] * b * S.H) * d / cam.focal for a, b, d in spots])
     return dict(n=n, part=part, P=P, caret=caret, rG=rG, th=th, yG=yG, strand=strand, lat=lat, rN=rN, thN=thN,
-                cdir=cdir, cdist=cdist, d0=d0, dF=dF, fN=fN, cloud=cloud, pD=pD, tanD=tanD, tcool=tcool, col=col, br=br, ab=ab, alb=alb, sc=sc, wt=wt, stars=stars, fpos=fpos,
+                q=q, pk=pk, ph=ph, pphi=pphi, prho=prho, pil_skin=pil_skin, pil_body=pil_body,
+                jets=jets, cdir=cdir, cdist=cdist, d0=d0, dF=dF, fN=fN, cloud=cloud, pD=pD, tanD=tanD, tcool=tcool, col=col, br=br, ab=ab, alb=alb, sc=sc, wt=wt,
                 u=(u1, u2, u3, u4, u5), syn=syn)
+
+
+# ------------------------------------------------------------------------------------------------- the pillars
+@functools.lru_cache(maxsize=None)
+def pillar_frame():
+    """the frame the pillars are composed in: the camera's basis at 2.2 s, centred on the hot heart"""
+    return camera_path(2.2).basis()
+
+
+@functools.lru_cache(maxsize=4)
+def pillar_state(t):
+    """pillar glyph positions at t, and how squarely each skin glyph faces the heart (its light).
+    Each pillar is a tapering, leaning column with a bulbous head, its radius lumpy with a slowly evolving noise:
+    the gas billows.  Dust fills the body (opaque, dark letters); a third of the gas is its skin, lit on the side
+    that faces the heart and brightest at the head, the way the famous pillars are lit by the stars above them."""
+    L = layout(); Rr, Dd, Ff = pillar_frame(); sel = L["pk"] >= 0; k = L["pk"][sel].astype(int)
+    pil = np.array(PILLARS, float); h = L["ph"][sel]; phi = L["pphi"][sel]; rho = L["prho"][sel]
+    bx, by, bz, hh, rb = (pil[k, j] for j in range(5))
+    lean = -np.sign(bx) * 0.07 * hh * h ** 2                                 # heads lean in toward the heart
+    sway = 0.45 * rb * np.sin(h * 3.2 + k * 1.7)
+    ax_x, ax_y, ax_z = bx + lean + sway, by - hh * h, bz
+    rad = rb * (1 - 0.55 * h) + 0.30 * rb * np.exp(-((h - 0.90) / 0.07) ** 2)
+    rad *= np.where(h > 0.97, np.sqrt(np.clip((1 - h) / 0.03, 0, 1)), 1)       # a rounded crown
+    axis = Rr[None] * ax_x[:, None] + Dd[None] * ax_y[:, None] + Ff[None] * ax_z[:, None]
+    dirv = Rr[None] * np.cos(phi)[:, None] + Ff[None] * np.sin(phi)[:, None]
+    surf = axis + dirv * rad[:, None]
+    lump = 1 + 0.30 * F.noise(surf, t, 380.0, 0.8, 91, 6) + 0.14 * F.noise(surf, t, 140.0, 1.3, 92, 5)   # billowing
+    p = axis + dirv * (rad * rho * lump)[:, None]
+    p = p + F.curl(p, t, 600.0, 0.7, 93, 4) * 45.0
+    to_heart = -p / np.maximum(np.linalg.norm(p, axis=1, keepdims=True), 1e-6)
+    th_ = to_heart - Dd[None] * (to_heart @ Dd)[:, None]; th_ /= np.maximum(np.linalg.norm(th_, axis=1, keepdims=True), 1e-6)
+    side = np.clip((dirv * th_).sum(1), 0, 1)                               # the flank that faces the heart
+    crown = F.ss(h, 0.78, 0.97)
+    lit = np.clip(side ** 1.3 * (0.25 + 0.75 * h) + 0.9 * crown * (0.4 + 0.6 * side), 0, 1) * np.where(L["pil_skin"][sel], 1.0, 0.6)
+    out = np.zeros((L["n"], 3)); out[sel] = p; lit_all = np.zeros(L["n"]); lit_all[sel] = lit
+    head = np.zeros(L["n"]); head[sel] = F.ss(h, 0.72, 0.98)
+    # the wall: the far side of the cloud, a billowing sheet of lit gas behind the pillars (the old disc's glyphs)
+    wl = L["P"]["disk"] | L["P"]["arm"]; wx = (L["q"][wl, 3] - 0.5) * 7600; wy = -3200 + 9000 * L["q"][wl, 4] ** 0.9
+    q = np.stack([wx, wy, np.zeros_like(wx)], -1)
+    wz = 2600 + 700 * F.noise(q, t, 1500.0, 0.25, 94, 5) + 250 * F.noise(q, t, 500.0, 0.4, 95, 5) + 300 * (L["q"][wl, 2] - 0.5)
+    out[wl] = Rr[None] * wx[:, None] + Dd[None] * wy[:, None] + Ff[None] * wz[:, None]
+    glow = F.ss(F.noise(q, t, 1100.0, 0.3, 96, 5), -0.35, 0.55)            # its cloudy light
+    edge = F.ss(wy, -3200, -1200) * F.ss(-np.abs(wx), -3800, -2600) * (1 - 0.8 * F.ss(wy, 4200, 5800))   # soft edges
+    lit_all[wl] = glow * edge * (0.35 + 0.65 * np.exp(-np.hypot(wx, wy + 300) / 3200.0))
+    return out, lit_all, head
+
+
+# ---------------------------------------------------------------------------------- code you can read
+def source_lines(pass_no, pick):
+    """whole lines of this very file, as glyph ids in reading order with their columns: [(ids, cols, text)].
+    pick(text) chooses which lines (text with its indentation)"""
+    m = mat(); fi = [i for i, f in enumerate(m.files) if f.endswith("src/origin.py")][0]
+    lines = m.texts[fi].split("\n"); ids = np.nonzero((m.file == fi) & (m.passno == pass_no))[0]; ln = m.line[ids]
+    out = []
+    for l in np.unique(ln):
+        if pick(lines[l - 1]):
+            g = ids[ln == l]; out.append((g, m.col[g], lines[l - 1]))
+    return out
+
+
+@functools.lru_cache(maxsize=None)
+def readable():
+    """the glyphs that are meant to be read, and where they go:
+      BANG    lines of origin.py thrown straight past the lens by the detonation, each along its own ray, letters
+              lying along the line so the smear runs with the text and it stays legible
+      MACRO   one line, `def ignite(t, r):`, that sweeps across the frame as the arms light: the "that's code" beat
+      STREAM  a tidal stream of stars in front of the lens at the end: lines of the galaxy's own maths, large and
+              sharp in the foreground while the galaxy racks out of focus behind them
+      STARS   three foreground stars (asterisks from the code) at three depths, the nearest crossing the lens"""
+    m = mat(); L = layout(); g = np.random.default_rng(31)
+    adv = lambda sc: S.ADVANCE * S.FS * sc
+    # ---- BANG
+    def ok(txt):
+        st = txt.strip(); return (26 <= len(st) <= 58 and not st.startswith(("#", '"')) and ("(" in st or "=" in st)
+                                  and sum(c.isalpha() for c in st) > 12)
+    lines = source_lines(0, ok)
+    lines = [lines[i] for i in np.linspace(0, len(lines) - 1, min(14, len(lines))).astype(int)]
+    b_ids, b_off, b_line = [], [], []
+    for j, (ids, cols, txt) in enumerate(lines):
+        b_ids.append(ids); b_off.append(cols - cols.min()); b_line.append(np.full(len(ids), j))
+    b_ids, b_off, b_line = np.concatenate(b_ids), np.concatenate(b_off).astype(float), np.concatenate(b_line)
+    nl = len(lines); ang = g.uniform(-0.75, 0.75, nl) + np.where(np.arange(nl) % 2 == 0, -np.pi / 2, np.pi / 2)   # up and down
+    rad = g.uniform(420, 760, nl); dur = 0.70 + 0.50 * g.permutation(nl) / nl  # each line's time to reach the lens
+    ox, oy = rad * np.cos(ang), rad * np.sin(ang) * 1.3
+    colmax = np.array([b_off[b_line == j].max() for j in range(nl)])
+    b_off = b_off - colmax[b_line] / 2                                   # each line centred on its own path
+    bang = dict(ids=b_ids, off=b_off * adv(5.0), line=b_line, ox=ox, oy=oy, dur=dur, scale=5.0)
+    # ---- MACRO
+    ids, cols, txt = source_lines(1, lambda x: x.startswith("def ignite("))[0]
+    macro = dict(ids=ids, off=(cols - cols.min() - (cols.max() - cols.min()) / 2) * adv(4.4), scale=4.4)
+    # ---- STREAM: the galaxy's own maths
+    want = ("def omega(r):", '    """the rotation curve', "    return 0.16 *", "def galaxy_pos(t):",
+            '    """every glyph at its place', "    L = layout(); thg", "    return np.stack([L[\"rG\"]")
+    rows = []
+    for w in want:
+        got = source_lines(2, lambda x, w=w: x.startswith(w))
+        if got: rows.append(got[0])
+    s_ids, s_x, s_row = [], [], []
+    for r, (ids, cols, txt) in enumerate(rows):
+        s_ids.append(ids); s_x.append(cols * adv(1.7)); s_row.append(np.full(len(ids), r))
+    stream = dict(ids=np.concatenate(s_ids), x=np.concatenate(s_x), row=np.concatenate(s_row).astype(float), scale=1.7)
+    # ---- STARS: asterisks, placed by where they should be on screen at the end, and how near
+    cam = camera_path(5.0); Rb = cam.basis(); f = cam.focal
+    st_ids = np.nonzero((m.ch == "*") & (m.passno >= 3) & ~L["P"]["bulge"])[0][-3:]   # three late asterisks
+    spots = [(1180, 760, 230), (110, 470, 1150), (860, 300, 2700)]      # screen x, y at 5.0 s, depth
+    st_pos = np.array([cam.pos + Rb[2] * d + Rb[0] * (x - S.W / 2) * d / f + Rb[1] * (y - S.H / 2) * d / f for x, y, d in spots])
+    stars = dict(ids=st_ids, pos=st_pos, power=np.array([700.0, 160.0, 90.0]))
+    # the stream's place: rows across the lower frame, the left end nearest, so it runs from sharp into soft
+    X = -380 + stream["x"]; Y = 105 + stream["row"] * 1.32 * S.FS * 1.7 + 0.00012 * (X - 200) ** 2
+    Z = 720 + 0.32 * X
+    stream_pos = cam.pos + Rb[0] * X[:, None] + Rb[1] * Y[:, None] + Rb[2] * Z[:, None]
+    special = np.zeros(L["n"], bool)
+    for ids in (b_ids, macro["ids"], stream["ids"], st_ids): special[ids] = True
+    return dict(bang=bang, macro=macro, stream=stream, stars=stars, special=special,
+                stream_pos=stream_pos, stream_drift=Rb[0] * 30.0, stream_up=-Rb[1], stream_tan=Rb[0])
 
 
 # ------------------------------------------------------------------------------------------------------- motion
@@ -229,7 +357,7 @@ def nebula_pos(t):
     """the cloud: the shell flying out of the caret and slowing, its glyphs drawn onto filaments as it goes"""
     L = layout(); e = expansion(t)
     tau = max(t - T_BANG, 0.0)
-    grow = F.ss(tau, 0.0, 0.55) ** 0.7                                        # the filaments condense
+    grow = F.ss(tau, -0.04, 0.14)                                           # the filaments are there from the start
     d = L["d0"] + (L["dF"] - L["d0"]) * grow; d /= np.linalg.norm(d, axis=1, keepdims=True)
     c, s_ = np.cos(0.08 * tau), np.sin(0.08 * tau)                           # the whole cloud turns, slowly
     d = np.stack([c * d[:, 0] - s_ * d[:, 2], d[:, 1], s_ * d[:, 0] + c * d[:, 2]], -1)
@@ -239,6 +367,13 @@ def nebula_pos(t):
     p[du] = np.stack([c * pd[:, 0] - s_ * pd[:, 2], pd[:, 1], s_ * pd[:, 0] + c * pd[:, 2]], -1)
     if grow > 0:                                                             # and churns
         p = p + F.curl(p, t, 1100, 0.4, 44, 4) * (120 * grow)
+    # the half of the shell that flew toward us keeps going, past and behind the lens: what is left is a backdrop
+    Ff = pillar_frame()[2]; front = F.ss(-(d * Ff).sum(1), 0.05, 0.45) * (~L["P"]["bulge"] & ~du)
+    p = p * (1 + 1.5 * front * F.ss(tau, 0.25, 1.3))[:, None]
+    # the pillars condense out of the cloud
+    sel = (L["pk"] >= 0) | L["P"]["disk"] | L["P"]["arm"]; wp = F.ss(tau, 0.35, 1.25)
+    if wp > 0:
+        pp = pillar_state(t)[0]; p[sel] = p[sel] * (1 - wp) + pp[sel] * wp
     cz = L["P"]["cosmos"]
     p[cz] = L["cdir"][cz] * (L["cdist"][cz] * (1 - np.exp(-tau / 0.30)))[:, None]
     return p
@@ -272,10 +407,11 @@ def positions(t):
 KEYS = [  # t, position, target, roll, focus, aperture
     (0.00, (0, 0, -1600), (0, 0, 0), 0.00, 1600, 2.5),
     (0.60, (0, 0, -1450), (0, 0, 0), 0.00, 1450, 2.5),
-    (1.40, (150, -420, -5300), (0, -80, 0), -0.06, 4600, 2.2),
-    (2.70, (420, -1150, -6600), (0, -150, 0), -0.12, 6000, 1.8),
+    (1.40, (-1400, 0, -5000), (0, 950, 0), -0.02, 4400, 2.0),
+    (2.70, (1200, -400, -4500), (100, 950, 0), -0.10, 4300, 2.0),
     (3.70, (650, -3500, -7200), (-100, 0, -600), -0.24, 5800, 2.4),
-    (5.00, (500, -3300, -5700), (-200, 0, -800), -0.30, 4300, 2.2),
+    (4.40, (540, -3330, -5900), (-180, 0, -800), -0.29, 5600, 2.4),
+    (5.00, (450, -3000, -5100), (-200, 0, -800), -0.32, 5000, 2.4),
 ]
 
 
@@ -292,21 +428,46 @@ def _hermite(t, keys, j):
     return h00 * vs[i] + h10 * m0 + h01 * vs[i + 1] + h11 * m1
 
 
-def camera(t):
+def camera_path(t):
+    """the move: one Catmull-Rom path through the keys, with a shudder when the blast reaches the lens"""
     pos = _hermite(t, KEYS, 1); tgt = _hermite(t, KEYS, 2)
     roll, focus, ap = (float(_hermite(t, KEYS, j)[0]) for j in (3, 4, 5))
     tau = t - T_BANG
-    if tau > 0:                                                         # the blast reaches the lens: a short shudder
+    if tau > 0:
         k = np.exp(-tau / 0.18) * 14.0
         pos = pos + k * np.array([np.sin(91 * tau), np.sin(73 * tau + 1.0), 0.3 * np.sin(57 * tau)])
     return Camera(pos=pos, target=tgt, roll=roll, focal=1500.0, focus=focus, aperture=ap, near=25.0)
 
 
+def camera(t):
+    """the path, plus the last move: focus racks from the galaxy to the stream of code just in front of the lens"""
+    cam = camera_path(t)
+    wb = float(F.ss(t, 0.62, 0.75) * (1 - F.ss(t, 1.5, 1.8)))             # hold the thrown lines in focus
+    if wb > 0:
+        cam.focus = cam.focus * (1 - wb) + 0.55 * float((-cam.pos) @ cam.basis()[2]) * wb
+    wm = float(F.ss(t, 2.85, 3.1) * (1 - F.ss(t, 3.8, 4.05)))             # pull focus onto `def ignite` as it passes
+    if wm > 0:
+        z = 860 - 260 * np.clip((t - 3.0) / 0.95, 0, 1)
+        cam.focus = cam.focus * (1 - wm) + z * wm
+    w = float(F.sss((t - 4.35) / 0.55))
+    if w > 0:
+        RD = readable(); c = RD["stream_pos"].mean(0) + RD["stream_drift"] * (t - 4.4)
+        d = float((c - cam.pos) @ cam.basis()[2])
+        cam.focus = cam.focus * (1 - w) + d * w; cam.aperture = cam.aperture * (1 - w) + 7.0 * w
+    return cam
+
+
 # -------------------------------------------------------------------------------------------------------- light
 def blackbody(T):
     """white-hot through gold, orange and deep red to the violet glow of the cooled gas, for T 1 .. 0"""
-    return F.ramp(T, [0.0, 0.12, 0.28, 0.46, 0.68, 1.0],
-                  [C["violet"], C["ember"], C["orange"] * 0.9, C["gold"], np.array([1.0, 0.86, 0.62]), C["white_hot"]])
+    return F.ramp(T, [0.0, 0.12, 0.28, 0.46, 0.68, 0.86, 1.0],
+                  [C["violet"], C["ember"], C["orange"] * 0.9, C["gold"], np.array([1.0, 0.86, 0.62]), C["white_hot"],
+                   np.array([0.50, 0.68, 1.0])])                               # hotter than white: blue-white
+
+
+def ignite(t, r):
+    """star formation, a beat behind the collapse: the arms light from the inside out"""
+    return F.sss((t - 3.25 - 0.9 * np.clip(r / RG, 0, 1) - 0.15 * layout()["u"][1]) / 0.6)
 
 
 def light(t):
@@ -325,10 +486,14 @@ def light(t):
     tau = t - T_BANG
     # ---- the cloud's light: black-body cooling, the flash on top
     T = np.exp(-tau / L["tcool"]) * (0.85 + 0.3 * u3)
-    T = np.clip(T, 0, 1)
-    flash = 12.0 * np.exp(-tau / 0.035) + 1.0 * np.exp(-tau / 0.15)
+    T = np.clip(np.where(L["P"]["bulge"], T * 1.25, T * 0.50), 0, 1)       # the core blue-white, the shell gold-orange
+    flash = 12.0 * np.exp(-tau / 0.035) + 0.6 * np.exp(-tau / 0.08)
     neb_col = blackbody(T) * 0.9 + L["syn"] * 0.10 * (1 - T[:, None])
     neb_br = (0.04 + 2.2 * L["cloud"]) * (0.5 + 0.7 * u4 ** 2) * (0.35 + 0.65 * F.ss(tau, 0.05, 0.9)) + 1.0 * T ** 2 + flash
+    early = 1 - F.ss(tau, 0.25, 0.6)                                            # in the blast, light only the filaments
+    neb_br = neb_br * (1 - early * (1 - L["jets"]))
+    back = F.ss((L["d0"] @ pillar_frame()[2]), -0.1, 0.5) * ~L["P"]["bulge"]   # the far wall of the cloud, behind the pillars
+    neb_br = neb_br + (0.5 + 1.2 * L["cloud"]) * back * F.ss(tau, 0.4, 1.2)
     heart = np.exp(-L["rN"] / 160.0)                                           # the proto-core: compact, white-hot
     neb_br = np.where(L["P"]["bulge"], 0.5 + 1.1 * T ** 2 + 14.0 * heart * F.ss(tau, 0.2, 0.8) + flash, neb_br)
     neb_col = np.where((L["P"]["bulge"] & (heart > 0.3))[:, None], C["white_hot"] * 0.7 + C["gold"] * 0.3, neb_col)
@@ -342,10 +507,29 @@ def light(t):
     neb_wt = np.where(du, 1.0, np.clip(0.3 + 0.7 * T, 0, 1))
     # the cosmos: hot streaks that end as far stars
     neb_col[cz] = (blackbody(T[cz]) * np.exp(-tau / 0.4) + L["col"][cz] * (1 - np.exp(-tau / 0.4)))
-    neb_br[cz] = L["br"][cz] * (0.2 + 0.8 * F.ss(tau, 0.2, 1.2)) + flash * 3
+    neb_br[cz] = L["br"][cz] * (0.2 + 0.8 * F.ss(tau, 0.2, 1.2)) + flash * 0.5 * (u4[cz] > 0.7)
+    # ---- the pillars: dark dust bodies, skins lit gold on the side that faces the heart, brightest at the head
+    pil = L["pk"] >= 0
+    if tau > 0.3:
+        _, lit, head = pillar_state(t); wp = F.ss(tau, 0.35, 1.25)
+        skin = L["pil_skin"]; body = L["pil_body"]
+        scol = F.ramp(lit, [0.0, 0.35, 0.7, 1.0], [C["violet"] * 0.5, C["ember"], C["orange"], np.array([1.0, 0.78, 0.45])])
+        sbr = 0.04 + 7.0 * lit ** 1.6 * (0.5 + 0.5 * head)
+        neb_col[skin] = neb_col[skin] * (1 - wp) + scol[skin] * wp; neb_br[skin] = neb_br[skin] * (1 - wp) + sbr[skin] * wp
+        neb_ab = np.where(body, (2.0 + 0.6 * u3) * F.ss(tau, 0.45, 1.2), neb_ab)
+        neb_br = np.where(body, neb_br * (1 - wp) + (0.02 + 0.35 * lit * head) * wp, neb_br)
+        neb_col[body] = C["dust"] * 0.8 + np.array([1.0, 0.5, 0.2]) * 0.2
+        neb_sc = np.where(body, 2.6, np.where(skin, 2.2, neb_sc))
+        neb_wt = np.where(skin, 0.55 + 0.45 * lit, neb_wt)
+        wl = L["P"]["disk"] | L["P"]["arm"]                               # the wall behind them
+        wcol = F.ramp(lit, [0.0, 0.3, 0.6, 1.0], [C["violet"] * 0.8, np.array([0.85, 0.18, 0.42]), C["orange"], np.array([1.0, 0.80, 0.50])])
+        neb_col[wl] = neb_col[wl] * (1 - wp) + wcol[wl] * wp
+        neb_br[wl] = neb_br[wl] * (1 - wp) + (0.10 + 2.0 * lit[wl] ** 1.2) * wp
+        neb_sc = np.where(wl, 2.5, neb_sc); neb_wt = np.where(wl, 0.75, neb_wt)
+        neb_alb = np.where(body, 0.05, np.where(skin, 0.12, neb_alb))
     # ---- into the galaxy: the collapse weight, star formation a beat behind it
     w = collapse_weight(t)
-    ign = F.sss((t - 3.25 - 0.9 * np.clip(L["rG"] / RG, 0, 1) - 0.15 * u2) / 0.6)
+    ign = ignite(t, L["rG"])
     gcol = L["col"]; gbr = L["br"] * (0.35 + 0.65 * ign)
     ww = w[:, None]
     col = neb_col * (1 - ww) + gcol * ww
@@ -358,31 +542,79 @@ def light(t):
     # the caret: the brightest thing in the universe, and then its centre
     br[caret] = 30 * np.exp(-tau / 0.2) + 9.0
     emit = (col * br[:, None]).astype(np.float32)
-    # foreground stars: they wake as the camera climbs toward them
-    st = L["stars"]
-    emit[st] = (np.array([1.0, 0.90, 0.80]) * 260.0 * F.ss(t, 3.2, 3.9))[None]
-    absorb[st] = 0; albedo[st] = 0; scale[st] = 1.3; weight[st] = 1.0
+    # ---- the glyphs meant to be read
+    RD = readable()
+    b = RD["bang"]["ids"]                                               # the lines thrown past the lens
+    wb = F.ss(tau, 0.0, 0.04) * (1 - F.ss(t, 1.7, 1.85))
+    back = F.ss(t, 2.3, 2.7)                                            # ... later, quietly, part of the cloud again
+    emit[b] = emit[b] * back + (np.array([1.0, 0.86, 0.62]) * 1.3 * wb)[None]
+    scale[b] = np.where(wb > 0, RD["bang"]["scale"], scale[b]); weight[b] = np.where(wb > 0, 0.5, weight[b])
+    absorb[b] *= back; albedo[b] *= back
+    mc = RD["macro"]["ids"]                                             # def ignite(t, r):
+    on = F.ss(t, 3.0, 3.08) * (1 - F.ss(t, 3.87, 3.95)); off = (1 - F.ss(t, 2.85, 3.0)) + F.ss(t, 4.3, 4.6)
+    emit[mc] = emit[mc] * min(off, 1) + (np.array([1.0, 0.88, 0.66]) * 2.8 * on)[None]
+    if on > 0: scale[mc] = RD["macro"]["scale"]; weight[mc] = 0.8; absorb[mc] = 0; albedo[mc] = 0
+    sm = RD["stream"]["ids"]; ws = float(F.sss((t - 3.55) / 0.85))      # the stream of the galaxy's own maths
+    if ws > 0:
+        scol = (C["ice"] * 0.55 + L["syn"][sm] * 0.45) * 2.6
+        emit[sm] = emit[sm] * (1 - ws) + scol * ws; scale[sm] = scale[sm] * (1 - ws) + RD["stream"]["scale"] * ws
+        weight[sm] = 0.6; absorb[sm] = 0; albedo[sm] = 0
+    st = RD["stars"]                                                    # three foreground stars, three depths
+    emit[st["ids"]] = np.array([1.0, 0.90, 0.80])[None] * (st["power"] * F.ss(t, 3.5, 4.1))[:, None]
+    absorb[st["ids"]] = 0; albedo[st["ids"]] = 0; scale[st["ids"]] = 1.4; weight[st["ids"]] = 1.0
     return emit, absorb, albedo, scale, weight
 
 
+def bang_pose(t):
+    """the thrown lines (positions, and the world direction each lies along).  They ride the shock front out with
+    the retreating lens: each starts at the caret on the lens axis and runs, easing in, to a point beside the lens,
+    so it grows slowly enough to be read and only whips past at the end."""
+    b = readable()["bang"]; j = b["line"]; cam = camera(t); Rb = cam.basis()
+    c0 = -cam.pos                                                        # the caret, seen from the lens
+    x = np.clip((t - T_BANG) / b["dur"][j], 0, None); s_ = x ** 1.5
+    aim = Rb[0][None] * b["ox"][j][:, None] + Rb[1][None] * b["oy"][j][:, None]
+    rel = c0[None] * (1 - s_)[:, None] + aim * s_[:, None]
+    # each line lies broadside to the lens, across its own direction of flight, reading left to right
+    sgn = np.where(b["oy"][j] < 0, 1.0, -1.0)[:, None]
+    d = (Rb[0][None] * (-b["oy"][j])[:, None] + Rb[1][None] * b["ox"][j][:, None]) * sgn
+    d /= np.linalg.norm(d, axis=1, keepdims=True)
+    grow = np.clip(s_ / 0.12, 0, 1)[:, None]                              # born as a point in the caret
+    return cam.pos[None] + rel + d * (b["off"][:, None] * grow), d
+
+
 def all_positions(t):
-    """positions, with the foreground stars placed near the camera's path"""
-    p = positions(t); L = layout()
-    p[L["stars"]] = L["fpos"]                                          # dark until they ignite
+    """positions, with the glyphs meant to be read put where they can be read"""
+    p = positions(t); RD = readable()
+    st = RD["stars"]; p[st["ids"]] = st["pos"]
+    b = RD["bang"]
+    if T_BANG <= t < 2.25:                                              # BANG: lines riding the shock front
+        w = 1 - F.ss(t, 1.9, 2.2)
+        p[b["ids"]] = p[b["ids"]] * (1 - w) + bang_pose(t)[0] * w
+    mc = RD["macro"]
+    if 3.0 <= t < 3.95:                                                 # MACRO: alongside the rising camera
+        cam = camera(t); Rb = cam.basis(); u = (t - 3.0) / 0.95
+        xs, ys, z = 1750 - 2550 * u, 650 - 90 * u, 860 - 260 * u
+        c = cam.pos + Rb[2] * z + Rb[0] * (xs - S.W / 2) * z / cam.focal + Rb[1] * (ys - S.H / 2) * z / cam.focal
+        p[mc["ids"]] = c[None] + Rb[0][None] * mc["off"][:, None]
+    sm = RD["stream"]; ws = float(F.sss((t - 3.55) / 0.85))
+    if ws > 0:                                                          # STREAM: in front of the lens at the end
+        tgt = RD["stream_pos"] + RD["stream_drift"][None] * (t - 4.4)
+        arc = np.sin(np.pi * ws) * 400.0
+        p[sm["ids"]] = p[sm["ids"]] * (1 - ws) + tgt * ws + RD["stream_up"][None] * arc
     return p
 
 
 def look(t):
     tau = t - T_BANG
-    lk = Look(exposure=1.0, haze=0.06, haze_gas=0.9, haze_color=np.array([1.0, 0.93, 0.88]), rays=0.0,
+    lk = Look(exposure=1.0, haze=0.06, haze_gas=1.1, ray_occlusion=0.004, haze_color=np.array([1.0, 0.93, 0.88]), rays=0.0,
               ray_decay=0.992, ray_threshold=RAYCAP, lights=[(np.zeros(3), 1.0)], irradiance=1.2, dust=1.0,
               glare=0.06, streak=0.10, streak_threshold=3.0, halation=0.10, halation_threshold=0.8, ca=1.6,
               grain=0.030, vignette=0.30, saturation=1.05, warm=0.6)
     if t < T_BANG:
         lk.haze = 0.0; lk.haze_gas = 0.0; lk.exposure = 1.0; lk.streak = 0.06; lk.streak_threshold = 1.5
         return lk
-    lk.rays = 0.25 + 1.95 * F.ss(tau, 0.9, 1.7)                          # the shafts arrive with the dust
-    lk.exposure = (0.75 + 1.25 * F.ss(tau, 0.6, 2.0)) * (1 - 0.94 * np.exp(-tau / 0.30))   # the iris clamps on the flash
+    lk.rays = 0.25 + 2.0 * F.ss(tau, 0.9, 1.7); lk.streak = 0.06                          # the shafts arrive with the dust
+    lk.exposure = (0.75 + 1.25 * F.ss(tau, 0.6, 2.0)) * (1 - 0.94 * np.exp(-tau / 0.30)) * (1 - 0.6 * np.exp(-tau / 0.07))   # the iris clamps on the flash
     lk.haze *= F.ss(tau, 0.1, 0.7); lk.haze_gas *= F.ss(tau, 0.1, 0.7)
     # the galaxy's own light: clear space, a thin haze about the core, long anamorphic streaks on the near stars
     gal = Look(exposure=1.0, haze=0.0, haze_gas=0.9, haze_color=np.array([1.0, 0.92, 0.85]), rays=0.25,
@@ -403,8 +635,8 @@ def frame(t):
     # once the shell has passed the lens, the gas right in front of it is kept dim: the eye goes through it
     wn = float(F.ss(t - T_BANG, 0.08, 0.35))
     if wn > 0:
-        dist = np.linalg.norm(pos - cam.pos, axis=1); near = 1 - wn * (1 - F.ss(dist, 700, 2800))
-        near[L["stars"]] = 1; emit = emit * near[:, None].astype(np.float32)
+        dist = np.linalg.norm(pos - cam.pos, axis=1); near = 1 - wn * (1 - F.ss(dist, 500, 2200))
+        near[readable()["special"]] = 1; emit = emit * near[:, None].astype(np.float32)
     # roll: in flight a glyph lies along its own streak; in the galaxy a strand's glyphs lie along the spiral
     x, y, _ = cam.project(pos); px, py, _ = pcam.project(prev)
     ang = np.arctan2(y - py, x - px); ang = (ang + np.pi / 2) % np.pi - np.pi / 2
@@ -425,9 +657,18 @@ def frame(t):
         sa = np.arctan2(y2 - y, x2 - x); sa = (sa + np.pi / 2) % np.pi - np.pi / 2
         ws = np.where(L["strand"], collapse_weight(t), 0.0)
         roll = roll * (1 - ws) + sa * ws
-    # the light sources of the god rays: the hot heart, and in the first instants everything (the flash)
-    ray = np.where(L["P"]["bulge"], np.exp(-np.sqrt(L["rG"] ** 2 + L["yG"] ** 2) / 300.0), 0.0)
-    ray = 40.0 * np.maximum(ray, np.exp(-max(t - T_BANG, 0) / 0.08) if t >= T_BANG else 0.0).astype(np.float32)
+    # the glyphs meant to be read lie along their own lines
+    RD = readable()
+    def lay(ids, tan, w):
+        x1, y1, _ = cam.project(pos[ids]); x2, y2, _ = cam.project(pos[ids] + tan * 20)
+        a = np.arctan2(y2 - y1, x2 - x1); a = (a + np.pi / 2) % np.pi - np.pi / 2
+        roll[ids] = roll[ids] * (1 - w) + a * w
+    if T_BANG <= t < 2.25: lay(RD["bang"]["ids"], bang_pose(t)[1], 1 - F.ss(t, 1.9, 2.2))
+    if 3.0 <= t < 3.95: lay(RD["macro"]["ids"], cam.basis()[0][None], 1.0)
+    ws = float(F.sss((t - 3.55) / 0.85))
+    if ws > 0: lay(RD["stream"]["ids"], RD["stream_tan"][None], ws)
+    # the light sources of the god rays: the hot heart
+    ray = (40.0 * np.where(L["P"]["bulge"], np.exp(-np.sqrt(L["rG"] ** 2 + L["yG"] ** 2) / 300.0), 0.0)).astype(np.float32)
     return Frame(ray=ray, pos=pos, prev=prev, emit=emit, absorb=absorb, albedo=albedo, weight=weight, scale=scale,
                  roll=roll.astype(np.float32), cid=atlas_ids(), italic=m.italic, hash=m.hash, camera=cam, prev_camera=pcam,
                  look=look(t), t=t)

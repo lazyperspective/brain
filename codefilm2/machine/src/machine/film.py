@@ -32,10 +32,10 @@ def bboxes(cam, PF, ANG, PT, order):
     return BB
 
 
-def trace(t, cam, flare=None, refine=True, rot=0.0):
+def trace(t, cam, flare=None, refine=True, rot=0.0, cam_el=40.0, cam_az=0.0):
     c = corpus.load(); A = glyphs.load()
     PT, PF, PI, ANG, order, eng, OCC = movement.arrays(t, SHUTTER)
-    LF = studio.lights(t, flare, rot)
+    LF = studio.lights(t, flare, rot, cam_el, cam_az)
     BB = bboxes(cam, PF, ANG, PT, order)
     w, h = cam.w, cam.h
     rgb = np.zeros((h, w, 3), np.float32); depth = np.zeros((h, w), np.float32); alpha = np.zeros((h, w), np.float32)
@@ -45,7 +45,7 @@ def trace(t, cam, flare=None, refine=True, rot=0.0):
     t1 = time.perf_counter()
     if refine:
         pix = detail(rgb, alpha)
-        if len(pix): T.refine(pix, *args, rgb, alpha)
+        if len(pix): T.refine(pix, *args[:-1], max(KMAX // 3, 4), rgb, alpha)
         PROFILE["refined"] = len(pix) / (w * h)
     PROFILE["trace"] = t1 - t0; PROFILE["refine"] = time.perf_counter() - t1
     return rgb, depth, alpha
@@ -68,7 +68,8 @@ def frame(t, scale=1.0, refine=True):
     """the finished picture at time t, uint8 (H, W, 3)"""
     from . import shot, lens
     cam = shot.camera(t, scale)
-    rgb, depth, alpha = trace(t, cam, flare=shot.flare(t), refine=refine, rot=shot.studio_turn(t))
+    rgb, depth, alpha = trace(t, cam, flare=shot.flare(t), refine=refine, rot=shot.studio_turn(t), cam_el=shot.rig(t)["el"],
+                              cam_az=shot.rig(t)["az"])
     t0 = time.perf_counter()
     img = lens.finish(rgb, depth, alpha, cam, seed=int(round(t * FPS)) + 1, exposure=shot.exposure(t),
                       aperture=cam.aperture * scale ** 0, focus=cam.focus)

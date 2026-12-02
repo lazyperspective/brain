@@ -40,7 +40,7 @@ SNOW = lin("#f2f6ff")                            # albedo colour of snow (lit on
 ROCK = lin("#3a4152")                            # albedo colour of wet dark gneiss
 TIMBER = lin("#5a3a26")                          # the cabin's logs
 WINDOW = lin("#ffb35a")                          # the one warm window: tungsten through old glass
-NIGHT_TOP, NIGHT_BOTTOM = lin("#020309"), lin("#04060d")   # what is left of the sky where nothing shines
+NIGHT_TOP, NIGHT_BOTTOM = lin("#03061a"), lin("#050914")   # what is left of the sky where nothing shines
 
 # ---- syntax: the editor's night theme survives as a whisper of hue in every glyph
 THEME = dict(kw=srgb("#bb9af7"), str=srgb("#9ece6a"), num=srgb("#ff9e64"), com=srgb("#5c6691"), op=srgb("#89ddff"),

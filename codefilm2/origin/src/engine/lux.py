@@ -289,7 +289,7 @@ def frame(fr, atl, profile=False):
             Lq = acc.reshape(3, PH >> 2, PW >> 2).astype(np.float32)
             if D is not None: Lq = Lq * np.exp(-_down(D[None], 2)[0])[None]
     T2 = time.perf_counter()
-    img = finish(E, fr, look, Lq)
+    img = finish(E, fr, look, Lq, None if D is None else gaussian_filter(_down(D[None], 2)[0], 1.0))
     T3 = time.perf_counter()
     if profile: PROFILE.update(prep=T1 - T0, raster=T2 - T1, post=T3 - T2, glyphs=int(on.sum()), **stats)
     return img
@@ -307,7 +307,7 @@ def _pyramid(img, levels, wts, sigma=1.2):
     return acc / sum(wts)
 
 
-def _rays(src, cx, cy, decay, nth=1440):
+def _rays(src, cx, cy, decay, occ=None, k_occ=0.0, nth=1440):
     """radial scattering in polar coordinates around (cx, cy): every pixel gathers the light between it and the source,
     falling off by `decay` per pixel.  src (3, h, w) -> (3, h, w)"""
     _, h, w = src.shape
@@ -318,6 +318,9 @@ def _rays(src, cx, cy, decay, nth=1440):
     P = np.stack([map_coordinates(c, [sy, sx], order=1, mode="constant") for c in src])     # (3, nth, nr)
     a = decay ** dr
     Y = lfilter([1 - a], [1, -a], P * dr, axis=-1).astype(np.float32)
+    if occ is not None and k_occ > 0:                                   # dust along the way shadows the shaft
+        O = map_coordinates(occ, [sy, sx], order=1, mode="constant")
+        Y = Y * np.exp(-k_occ * np.cumsum(O, axis=-1) * dr)[None].astype(np.float32)
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32) + 0.5
     ang = (np.arctan2(yy - cy, xx - cx) % (2 * np.pi)) / (2 * np.pi) * nth; rad = np.hypot(xx - cx, yy - cy) / dr - 0.5
     Yp = np.concatenate([Y, Y[:, :1]], 1)                                                  # wrap the angle
@@ -338,7 +341,7 @@ def _soft(x, k=0.86):
     return np.where(x < k, x, k + (1 - k) * (1 - np.exp(-(x - k) / (1 - k))))
 
 
-def finish(E, fr, look, Lq=None):
+def finish(E, fr, look, Lq=None, Dq=None):
     E = E[:, :H, :W].astype(np.float32)
     cam = fr.camera
     # ---- the medium: in-scatter glow, stronger where the gas is dense
@@ -356,7 +359,7 @@ def finish(E, fr, look, Lq=None):
         for P, wgt in look.lights:
             lx, ly, lz = cam.project(np.asarray(P, float)[None])
             if lz[0] <= cam.near: continue
-            Sx = Sx + look.rays * wgt * _rays(src, lx[0] / 4, ly[0] / 4, look.ray_decay) * np.asarray(look.haze_color, np.float32)[:, None, None]
+            Sx = Sx + look.rays * wgt * _rays(src, lx[0] / 4, ly[0] / 4, look.ray_decay, Dq, look.ray_occlusion) * np.asarray(look.haze_color, np.float32)[:, None, None]
     E = E + _up(Sx, 2)[:, :H, :W]
     # ---- lens: glare, anamorphic streaks, halation
     if look.glare > 0:

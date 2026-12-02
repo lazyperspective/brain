@@ -215,7 +215,7 @@ def _place():
             for a, b, c, d in zip((sx - hw)[ok], (sx + hw)[ok], (sy - hh)[ok], (sy + hh)[ok]):
                 occ[max(int(c) + 40, 0):max(int(d) + 41, 0), max(int(a) + 40, 0):max(int(b) + 41, 0)] = True
         for bi, (d0, d1, epx) in enumerate(BANDS):
-            cw, lh = 0.62 * epx, S.LINE * epx
+            cw, lh = 0.62 * epx, (S.LINE, 1.18, 1.05, 0.98)[bi] * epx    # far rows close up: texture, not text
             gx = np.arange(-0.06 * S.W, 1.06 * S.W, cw); gy = np.arange(-0.04 * S.H, 1.04 * S.H, lh)
             X, Y = np.meshgrid(gx, gy); col = np.broadcast_to(np.arange(len(gx)), X.shape); row = np.broadcast_to(np.arange(len(gy))[:, None], X.shape)
             X, Y, col, row = X.ravel(), Y.ravel(), col.ravel(), row.ravel()
@@ -270,8 +270,9 @@ def surface():
     hs = (vheight(P[:, 0] + e, P[:, 2]) + vheight(P[:, 0] - e, P[:, 2]) + vheight(P[:, 0], P[:, 2] + e) + vheight(P[:, 0], P[:, 2] - e)) / 4
     concave = (hs - vheight(P[:, 0], P[:, 2])) / e
     snow = np.maximum(snow, N.ss(concave + 0.05 * patch, 0.04, 0.14) * N.ss(h, 40, 250))
-    ledge = N.ss(np.sin(h / 19.0 + 3.0 * patch), 0.55, 0.9) * N.ss(ny, 0.18, 0.42) * N.ss(h, 60, 300)
-    snow = np.maximum(snow, 0.85 * ledge)
+    ledge = N.ss(np.sin(h / 13.0 + 9.0 * patch + 4.0 * fine), 0.6, 0.95) * N.ss(ny, 0.2, 0.45) * N.ss(h, 60, 300)
+    ledge *= N.ss(N.vnoise2(P[:, 0] / 70.0, P[:, 2] / 70.0, 303), 0.05, 0.35)          # broken into short shelves
+    snow = np.maximum(snow, 0.7 * ledge)
     snow = np.maximum(snow, N.ss(h + 260 * patch, 1350, 1700))                 # the summits are white
     snow = np.clip(snow, 0, 1)
     albedo = S.ROCK[None] * (0.30 + 0.25 * fine[:, None]) * (1 - snow[:, None]) + S.SNOW[None] * 0.92 * snow[:, None]

@@ -50,7 +50,7 @@ def main():
         out = a.out or os.path.join(HERE, "out", "machine_silent.mp4"); os.makedirs(os.path.dirname(out), exist_ok=True)
         k0, k1 = int(round(a.range[0] * FPS)), int(round(a.range[1] * FPS))
         cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "%dx%d" % (W, H), "-r", str(FPS),
-               "-i", "-", "-c:v", "libx264", "-crf", "18", "-preset", "slow", "-pix_fmt", "yuv420p", "-colorspace", "bt709",
+               "-i", "-", "-c:v", "libx264", "-threads", "2", "-crf", "18", "-preset", "slow", "-pix_fmt", "yuv420p", "-colorspace", "bt709",
                "-color_primaries", "bt709", "-color_trc", "bt709", "-movflags", "+faststart", out]
         ff = subprocess.Popen(cmd, stdin=subprocess.PIPE); T0 = time.time()
         for k in range(k0, k1):

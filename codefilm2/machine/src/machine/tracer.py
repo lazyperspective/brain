@@ -502,7 +502,7 @@ def set_metal(S, mat):
     elif mat == BLUED:
         S[2] = 0.05; S[3] = 0.16; S[4] = 0.62; S[5] = 0.10
     elif mat == PLATED:
-        S[2] = 0.72; S[3] = 0.73; S[4] = 0.76; S[5] = 0.30
+        S[2] = 0.40; S[3] = 0.42; S[4] = 0.46; S[5] = 0.30
     else:
         S[2] = 0.08; S[3] = 0.08; S[4] = 0.08; S[5] = 0.05
 
@@ -554,7 +554,7 @@ def surface(t, i, lx, ly, wx, wy, side, sd0, fp, aux, PF, PI, SD, GX, GY, TXT, C
             # each spot of the graining is a shallow dish, its brushing running round it
             bx, by = perlage_spot(lx, ly, PF[i, MR0])
             Rs = 0.72 * PF[i, MR0]
-            S[0] += -0.10 * bx / Rs; S[1] += -0.10 * by / Rs
+            S[0] += -0.07 * bx / Rs; S[1] += -0.07 * by / Rs
         if lay == LAY_STRIPES:
             al = PF[i, MR0]
             cacr = -wx * math.sin(al) + wy * math.cos(al)
@@ -774,9 +774,9 @@ def shade_jewel(i, px, py, pz, dx, dy, dz, nx, ny, nz, rloc, fp, glow, OCC, PT, 
     gl = glow * (0.25 + 1.6 * edge * edge)                    # light trapped by total internal reflection glows at the rim
     pivot = clamp01((rloc - 0.16 * a) / max(fp, 0.02 * a))     # the pivot hole: a dark eye at the centre
     core = 0.35 + 0.65 * clamp01((rloc / a - 0.2) / 0.6)       # the body darkens toward the deep centre
-    tr = (Lb[0] * 1.0 * ar * core + gl * 0.55) * pivot
-    tg = (Lb[1] * 1.0 * ag * core + gl * 0.008) * pivot
-    tb = (Lb[2] * 1.0 * ab * core + gl * 0.03) * pivot
+    tr = (Lb[0] * 0.8 * ar * core + gl * 0.42) * pivot
+    tg = (Lb[1] * 0.8 * ag * core + gl * 0.004) * pivot
+    tb = (Lb[2] * 0.8 * ab * core + gl * 0.05) * pivot
     out[0] = F * rr + (1 - F) * tr
     out[1] = F * rg + (1 - F) * tg
     out[2] = F * rb + (1 - F) * tb

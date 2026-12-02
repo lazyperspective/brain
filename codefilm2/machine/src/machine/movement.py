@@ -149,7 +149,7 @@ def calibre():
 
     plate = Part(T.PLATE, "plate", 0, 0, 0.0, 4.0, 15.05, T.PLATED, rough=0.26, aniso=0.6)
     plate.f[T.P0] = 15.0
-    add(plate.finish(T.LAY_PERLAGE, 0.024, 0.55, r0=0.37, off=0.0))
+    add(plate.finish(T.LAY_PERLAGE, 0.02, 0.5, r0=0.29, off=0.0))
     # the movement ring: one ring of code around the plate's edge, raised in gold
     ring = wheel("ring", 0, 0, 0.42, 0.42, 15.4, 0, 0, mat=T.GOLD, arbor=13.9, lay=T.LAY_RINGS, face_em=0.27, rel=1.0,
                  bevel=0.06, off=0.61)
@@ -187,7 +187,7 @@ def calibre():
                smooth=0.6, off=0.31))
     add(bridge("balance cock", [(13.4, -7.6, BAL[0], BAL[1], 1.05), (BAL[0], BAL[1], BAL[0] + 0.01, BAL[1], 1.32),
                                 (13.4, -7.6, 11.4, -10.2, 1.3)], [], 4.45, 0.42, smooth=0.4, off=0.45,
-               eng=(eng_cock[0], eng_cock[1], 10.6, -6.35, math.radians(-34.5), 0.17)))
+               eng=(eng_cock[0], eng_cock[1], 12.75, -7.05, math.radians(137.0), 0.16)))
 
     # ---- the balance and its hairspring
     bal = Part(T.BALANCE, "balance", *BAL, 3.55, 0.34, 4.5, T.GOLD, spin=balance_angle, bevel=0.035, rough=0.1, mstep=0.08)

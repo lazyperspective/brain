@@ -46,6 +46,7 @@ class Look:
     haze_color: np.ndarray = field(default_factory=lambda: np.array([1.0, 1.0, 1.0], np.float32))
     rays: float = 0.0                       # strength of the radial (god ray) scattering from the light sources
     ray_decay: float = 0.985                # per quarter-res px along a ray
+    ray_occlusion: float = 0.06             # how strongly dust along a ray shadows it (per quarter-res px)
     ray_threshold: float = 4.0              # soft cap on the ray source (light buffer units)
     lights: list = field(default_factory=list)   # [(world position (3,), weight)] the sources rays stream from
     irradiance: float = 0.0                 # how strongly glyphs light each other (times each glyph's albedo)

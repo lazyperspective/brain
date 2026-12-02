@@ -65,18 +65,19 @@ def sweep_pos(t, t0, t1):
     if t <= t0 or t >= t1: return None
     x = (t - t0) / (t1 - t0)
     x = x * x * (3 - 2 * x)
-    return -40.0 + 200.0 * x, x
+    return -26.0 + 52.0 * x, x                      # degrees either side of the point opposite the camera
 
 
-def lights(t, flare=None, rot=0.0):
+def lights(t, flare=None, rot=0.0, cam_el=40.0, cam_az=0.0):
     """the studio at time t, turned by `rot` degrees about the vertical (the rig turns the studio with the camera
-    a little, as a gaffer would).  The key light must be row 0: the shader casts its shadows."""
+    a little, as a gaffer would) and with its softbox hung just above the camera's mirror angle, so every flat polished
+    surface shows the softbox's soft lower edge as a gradient.  The key light must be row 0: it casts the shadows."""
     n = corpus.load().ids.shape[0]
     rows = [
-        rect(95, 60, 34, 13, 6.5, COOL, row_deg=2.6, off=int(0.11 * n), cols=80, base=0.45, fall=0.55, soft=0.06),  # key softbox, high behind
-        rect(90, 22, 55, 10, 1.1, COOL, row_deg=1.6, off=int(0.19 * n), cols=120, base=0.5, fall=0.9, soft=0.12),   # a low gradient panel
-        rect(8, 30, 2.6, 26, 11.0, NEUTRAL, row_deg=0.9, off=int(0.37 * n), cols=6, base=0.5, fall=0.2),            # right strip
-        rect(168, 26, 2.2, 22, 8.0, WARM, row_deg=0.9, off=int(0.53 * n), cols=6, base=0.5, fall=0.2),              # left strip, warm
+        rect(95, cam_el + 13, 34, 11, 6.5, COOL, row_deg=2.6, off=int(0.11 * n), cols=80, base=0.45, fall=0.55, soft=0.06),  # key softbox, high behind
+        rect(90, cam_el - 9, 55, 10, 0.55, COOL, row_deg=1.6, off=int(0.19 * n), cols=120, base=0.5, fall=0.9, soft=0.12),   # a low gradient panel
+        rect(8, 30, 1.6, 26, 22.0, NEUTRAL, row_deg=0.9, off=int(0.37 * n), cols=4, base=0.5, fall=0.2),            # right strip
+        rect(168, 26, 1.5, 22, 16.0, WARM, row_deg=0.9, off=int(0.53 * n), cols=4, base=0.5, fall=0.2),              # left strip, warm
         ring(26, 1.6, 4.5, NEUTRAL, off=int(0.71 * n), cols=600, base=0.4),                                          # ring around the zenith
         rect(268, 14, 36, 1.4, 3.0, WARM, row_deg=0.8, off=int(0.83 * n), cols=200, base=0.5, fall=0.0, soft=0.03),  # low kicker, front
     ]
@@ -85,7 +86,7 @@ def lights(t, flare=None, rot=0.0):
         for a in (1, 4, 7): L[a:a + 3] = R @ L[a:a + 3]
     if flare is not None:
         az, x = flare
-        I = 26.0 * math.sin(math.pi * x) ** 0.6
-        rows.append(rect(az, 40, 2.0, 34, I, (1.05, 0.98, 0.9), row_deg=0.8, off=int(0.27 * n), cols=5, base=0.6,
-                         fall=0.15, tail=0.1, soft=0.02))
+        I = 38.0 * math.sin(math.pi * x) ** 0.8
+        rows.append(rect(cam_az + 180.0 + az, cam_el + 1.0, 1.1, 14, I, (1.05, 0.98, 0.9), row_deg=0.8, off=int(0.27 * n), cols=3, base=0.6,
+                         fall=0.5, tail=0.015, soft=0.01, roll=12.0))
     return np.array(rows, np.float64)
