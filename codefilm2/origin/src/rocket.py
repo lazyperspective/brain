@@ -97,6 +97,8 @@ def dress(t, fr):
         + np.array([0.5, 0.6, 0.8]) * (0.5 * np.exp(-age * 0.2))[:, None]
     col[~lit] = 0
     col *= 1 - F.sss((t - 35.9) / 0.7)                                   # the trail thins as we pull away
+    gap = np.linalg.norm(CO.P2G(tp) - fr.camera.pos, axis=1) / (CO.SIG_S * CO.SIG_P)
+    col *= F.ss(gap, 120.0, 520.0)[:, None]                              # and no letter is ever drawn on the lens
     Wd.set_light(fr, tr, col.astype(np.float32), 1.0, absorb=0.0, weight=0.8, front=True)
     ign = float(F.pulse(t, T_LAUNCH, 0.08, 0.35))
     fcol = np.array([1.0, 0.85, 0.6]) * (40.0 + 120.0 * ign) * F.ss(t, T_LAUNCH - 0.25, T_LAUNCH)

@@ -156,6 +156,7 @@ def dress(t, fr):
         sun = sun * (1 - far) + np.outer(14.0 + 8.0 * hot, [1.0, 0.93, 0.80]) * far
         c = c * (1 - on_surf) + sun * on_surf
         c = c + np.array([0.85, 0.9, 1.0]) * flash * np.where(t > T_IGNITE + 0.3, mu > 0, 1.0)[:, None]
+    c = c * limb_extinction(fr.camera, t)                                 # rising over the planet's limb
     Wd.set_light(fr, sp, c.astype(np.float32), win[:ns] * F.ss(win[:ns], 0.6, 1.0), absorb=0.0, weight=np.where(fall > 0.5, 1.0, 0.45))
     if t > T_IGNITE and fr.front is None: fr.front = np.zeros(len(fr.pos), bool)
     if t > T_IGNITE: fr.front[sp] = t < 17.5              # (once we leave it, the planet may hide it)
@@ -172,12 +173,28 @@ def dress(t, fr):
     prom[big] *= (1 - F.ss(t, T_FLARE + 0.6, T_FLARE + 1.6))
     cl = pinkl * (1 - np.maximum(wj, wl))[:, None] + jetc * wj[:, None] + prom * wl[:, None]
     cl = cl + np.array([0.85, 0.9, 1.0]) * flash * 0.2
+    cl = cl * limb_extinction(fr.camera, t)
     Wd.set_light(fr, lo, cl.astype(np.float32), win[ns:] * F.ss(win[ns:], 0.6, 1.0), absorb=0.0, weight=0.75)
     # code along its own line: jets along the pole, loops along their arcs
     tan = lp - lpp; nrm = np.linalg.norm(tan, axis=1, keepdims=True)
     tg = np.where(nrm > 1e-6, tan / np.maximum(nrm, 1e-9), np.array([0, 1.0, 0]))
     Wd.lay_roll(fr, lo, tg, np.maximum(wj, wl))
     fr.ray[sp] = 25.0 * on_surf * (np.linalg.norm(P["d"], axis=1) > 0) + 60.0 * (t >= T_IGNITE) * np.exp(-max(t - T_IGNITE, 0) / 0.3)
+
+
+def limb_extinction(cam, t):
+    """seen from near the planet, the sun dims and reddens as it sinks into the planet's limb, and comes back as it
+    rises: a sunrise takes a few frames, never one"""
+    if t < 19.0: return 1.0
+    from . import planet
+    sunG, plG = CO.S2G(np.zeros(3)), CO.P2G(np.zeros(3))
+    a, b = sunG - cam.pos, plG - cam.pos; da, db = np.linalg.norm(a), np.linalg.norm(b)
+    rp = planet.world_radius(t) * CO.SIG_S * CO.SIG_P * 1.05                    # with its air
+    if db <= rp: return 0.0
+    sep = np.arccos(np.clip(a @ b / (da * db), -1, 1)) - np.arcsin(rp / db)
+    if da < db: return 1.0                                                      # the sun is in front of the planet
+    k = float(F.ss(sep, -0.012, 0.05))
+    return np.array([1.0, 0.55 + 0.45 * k, 0.25 + 0.75 * k]) * k
 
 
 def spots(d):

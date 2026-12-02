@@ -68,7 +68,7 @@ def merged(t):
 
 def world_radius(t):
     """the growing world: its radius follows the mass that has landed"""
-    P = parts(); f = np.mean(t >= P["tm"][P["rock"]])
+    f = float(np.mean(merged(t)))                                         # (smoothly: each strike settles in)
     return R * max(f, 0.08) ** (1 / 3)
 
 

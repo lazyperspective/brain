@@ -50,7 +50,7 @@ KEYS = [
     (24.0, "P", (-1300, -1100, -1700), (0, -200, 0), -0.10, 2000, 2.0),
     (25.5, "P", (-500, -1050, -1050), (0, -350, 0), -0.04, 1100, 2.0),
     (27.2, "P", (-1500, -700, -1700), (0, 0, 0), 0.02, 2300, 2.0),
-    (28.4, "P", (400, -1450, -600), (0, -100, 0), 0.05, 1900, 2.0),
+    (28.4, "P", (800, -300, -900), (0, -100, 0), 0.04, 1900, 2.0),       # round the limb, the sun kept behind it
     (29.6, "P", (1375, -380, 458), (0, -80, 0), 0.0, 1450, 2.0),
     (30.8, "P", (1375, -662, 458), (0, -80, 0), 0.0, 1450, 2.0),
     (31.6, "P", (1050, -480, 1500), (60, -60, 90), 0.02, 1750, 2.0),
@@ -60,12 +60,12 @@ KEYS = [
     (36.0, "P", (900, -700, 1300), (150, -150, 300), -0.03, 1600, 2.0),
     # ---- the return: back up through the levels (36.0 -> 38.4) and home to the caret's pose
     (37.3, "S", (5700, -4400, 8250), (0, 0, 0), -0.02, 11000, 2.0),      # straight back the way it is looking
-    (38.6, "G", (6000, -17000, 12000), (0, 0, 0), 0.0, 22000, 2.0),     # the whole galaxy, from above
-    (39.3, "G", (2400, -3600, -2000), (0, 0, 0), 0.0, 4800, 2.5),          # in to the point of light ...
+    (38.9, "G", (-3500, -17000, -12500), (0, 0, 0), 0.0, 22000, 2.0),   # swinging over the galaxy as we leave it     # the whole galaxy, from above
+    (39.4, "G", (-500, -2800, -3600), (0, 0, 0), 0.0, 4600, 2.5),          # in to the point of light ...
     (39.75, "G", (0, 0, -1600), (0, 0, 0), 0.0, 1600, 2.5),
     (40.0, "G", (0, 0, -1600), (0, 0, 0), 0.0, 1600, 2.5),
 ]
-DIVE, WIND, RETURN = (7.8, 11.0), (16.5, 19.4), (36.0, 38.6)
+DIVE, WIND, RETURN = (7.8, 11.0), (16.5, 19.4), (36.0, 38.9)
 
 
 def level(t):
@@ -89,13 +89,22 @@ def splines():
     ts = np.array([k[0] for k in KEYS])
     col = lambda j: np.array([np.atleast_1d(np.asarray(k[j], float)) for k in KEYS])
     cs = lambda y: CubicSpline(ts, y, bc_type="clamped", axis=0)
-    return dict(off=cs(col(2)), aim=cs(col(3)), roll=cs(col(4)[:, 0]), focus=cs(np.log(col(5)[:, 0])), ap=cs(col(6)[:, 0]))
+    off = col(2); dist = np.linalg.norm(off, axis=1)
+    # the offset is splined as a log-distance and a direction: a pull-back by a factor of ten is then as smooth as a
+    # drift, and the spline cannot dip toward the subject before it (no overshoot, no reversal)
+    return dict(logd=cs(np.log(dist)), dir=cs(off / dist[:, None]), aim=cs(col(3)), roll=cs(col(4)[:, 0]),
+                focus=cs(np.log(col(5)[:, 0])), ap=cs(col(6)[:, 0]))
+
+
+def offset(t):
+    sp = splines(); d = sp["dir"](t); d = d / np.linalg.norm(d)
+    return d * np.exp(sp["logd"](t))
 
 
 def path(t):
     """(pos, target, roll, focus, aperture, scale) of the camera at film time t, all in G"""
     sp = splines(); lv = float(level(t)); sc = np.exp(-lv); c = centre(t)
-    return (c + sp["off"](t) * sc, c + sp["aim"](t) * sc, float(sp["roll"](t)), float(np.exp(sp["focus"](t))) * sc,
+    return (c + offset(t) * sc, c + sp["aim"](t) * sc, float(sp["roll"](t)), float(np.exp(sp["focus"](t))) * sc,
             float(sp["ap"](t)), sc)
 
 
