@@ -1,0 +1,35 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+html,body{margin:0;background:#07051a;overflow:hidden}
+#c{display:block}
+.hud{position:absolute;inset:0;pointer-events:none;font-family:Inter,"Inter Display",system-ui,sans-serif;color:#fff}
+.bar{position:absolute;top:34px;width:640px;height:26px;border-radius:13px;background:rgba(10,8,30,.7);box-shadow:0 0 0 2px rgba(255,255,255,.18),0 0 24px rgba(255,80,200,.25);overflow:hidden}
+.bar.l{left:56px}.bar.r{right:56px}
+.bar i{position:absolute;top:0;bottom:0;border-radius:13px}
+.bar.l .lag{left:0;width:86%;background:#fff;opacity:.9}
+.bar.l .hp{left:0;width:78%;background:linear-gradient(90deg,#ff9b6e,#d97757 60%,#ffb48c)}
+.bar.r .lag{right:0;width:41%;background:#fff;opacity:.9}
+.bar.r .hp{right:0;width:27%;background:linear-gradient(270deg,#ff4fd8,#7a3cff)}
+.name{position:absolute;top:70px;font-weight:800;letter-spacing:.14em;font-size:22px;text-shadow:0 0 12px rgba(255,120,220,.6)}
+.name.l{left:60px;color:#ffc2a6}.name.r{right:60px;color:#ff9cf0;text-align:right}
+.timer{position:absolute;top:22px;left:50%;transform:translateX(-50%);font-weight:900;font-size:52px;letter-spacing:.02em;text-shadow:0 0 18px #ff5ad8,0 0 4px #fff}
+.combo{position:absolute;left:70px;top:150px;transform:rotate(-6deg);font-weight:900;font-style:italic}
+.combo b{display:block;font-size:110px;line-height:.9;background:linear-gradient(180deg,#fff,#ffd08a 45%,#ff6a3d);-webkit-background-clip:text;color:transparent;filter:drop-shadow(0 0 18px rgba(255,140,60,.7))}
+.combo span{font-size:30px;letter-spacing:.3em;color:#ffe3c7;text-shadow:0 0 10px #ff7a3d}
+.pop{position:absolute;left:1180px;top:268px;transform:rotate(-8deg);font-weight:900;font-style:italic;font-size:86px;letter-spacing:.02em;color:#fff;
+ text-shadow:-4px 0 0 #ff2a6d,4px 0 0 #18e6ff,0 0 30px rgba(255,255,255,.8)}
+</style></head>
+<body>
+<canvas id="c"></canvas>
+<div class="hud">
+ <div class="bar l"><i class="lag"></i><i class="hp"></i></div>
+ <div class="bar r"><i class="lag"></i><i class="hp"></i></div>
+ <div class="name l">FABLE</div><div class="name r">GLITCH</div>
+ <div class="timer">47</div>
+ <div class="combo"><b>12</b><span>HIT COMBO</span></div>
+ <div class="pop">CRUSH!</div>
+</div>
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
+<script type="module" src="scene.js"></script>
+</body></html>
