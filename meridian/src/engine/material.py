@@ -1,4 +1,4 @@
-"""material.py -- the only image data this film has: its own source code.
+"""material.py -- the only image data MERIDIAN has: its own source code.
 
 Every .py file under src/ is read at runtime and classified character by character by Python's own tokenizer.  The
 world asks for text in two forms:
@@ -17,7 +17,7 @@ import io, os, glob, keyword, builtins, tokenize, functools
 import numpy as np
 from . import style as S
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))          # .../atlas/src
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))          # .../meridian/src
 MODULES = {"np", "math", "os", "sys", "io", "re", "json", "glob", "tokenize", "keyword", "builtins", "subprocess", "functools",
            "hashlib", "scipy", "PIL", "Image", "ImageDraw", "ImageFont", "cv2", "numba", "time", "wave", "string"}
 
@@ -107,3 +107,17 @@ def stream(start, atl):
 def syntax_rgb():
     """(10, 3) display colours of the syntax classes"""
     return np.stack([S.THEME[c] for c in S.CLASSES]).astype(np.float32)
+
+
+def line(name, contains, atl):
+    """one line of one file, exactly as written (leading indent dropped, spaces kept as -1): the hero lines that the
+    camera comes close enough to read.  Returns (character ids, syntax classes, text)."""
+    C = corpus(); fi = C.index_of(name)
+    for s, c in zip(C.lines[fi], C.cls[fi]):
+        if contains in s:
+            code = s.split("  #")[0] if "  #" in s else s                     # the code, not its comment
+            body = code.strip(); lead = len(s) - len(s.lstrip())
+            ids = np.array([-1 if ch == " " else atl.index[ch] for ch in body], np.int32)
+            cl = np.array([S.CLASSES.index(c[lead + k]) for k in range(len(body))], np.int16)
+            return ids, cl, body
+    raise KeyError("no line containing %r in %s" % (contains, name))

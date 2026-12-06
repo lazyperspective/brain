@@ -1,22 +1,24 @@
-"""raster.py -- glyphs to light: projection, level of detail, motion blur and the compiled sampling loop.
+"""raster.py -- glyphs to light: projection, level of detail, visibility, motion blur and the compiled sampling loop.
 
 A world element hands over a Glyphs record: each glyph's world position, em size in metres, colour (linear HDR
 radiance), opacity, weight, character, and how it is oriented:
   * a billboard faces the camera (optionally rolled in the picture plane);
-  * a STRAND glyph has a world baseline direction `u` and faces the camera across it, so a line of code can run up an
-    auroral ray and converge with all the others in perspective;
-  * a SURFACE glyph has world baseline `u` and down `v` and lies in that plane (ripples on the water).
-Its world velocity `vel` and the camera's own motion give each glyph a motion vector over the open shutter.
+  * a STRAND glyph has a world baseline direction `u` and faces the camera across it (a line of code running up a
+    beam of light or a kelp stalk converges in perspective with all the others);
+  * a SURFACE glyph has world baseline `u` and down `v` and lies in that plane (ice, rock, water, facades).
+Solid glyphs also carry a surface normal: they are SURFELS.  zsplat() draws every solid glyph into a quarter-size
+depth buffer as a small disc lying in its own tangent plane, so the buffer holds the true depth of the nearest
+surface at every cell, even where a surface is seen edge-on; visible() then keeps the glyphs that are that surface.
+Once hidden glyphs are gone, everything left simply adds as light, and the depth buffer serves the haze and the lens.
+Each glyph's world velocity `vel` and the camera's own motion give it a motion vector over the open shutter.
 
-project() turns that into screen-space affine maps.  raster() then draws every glyph into a layer buffer with five
-channels (colour * w, w, coverage), choosing for each one of three paths:
-  * SPLAT  -- under 2.6 px em a glyph is a point of light carrying exactly its ink (atlas.area): the cheap far LOD;
+raster() draws every glyph into a five-channel buffer (colour * w, w, coverage), choosing for each one of two paths:
+  * SPLAT  -- under 2.6 px em a glyph is a point of light carrying exactly its ink (atlas.area): the far LOD;
   * GLYPH  -- otherwise every covered pixel samples the atlas level just above its size through the inverse affine,
-              bilinearly; a `soft` factor > 1 samples a coarser level, magnified, which is how mild defocus is drawn;
-  * both are drawn several times along their motion vector (one sub-sample per pixel of travel), which is real
-    per-glyph motion blur: streaking snowflakes, rays streaming upward, stars sliding as the camera tilts.
-A reflection is the same world drawn mirrored in the water plane: positions mirrored, and every glyph's down vector
-flipped so its letters are mirror images, as they would be in a real reflection.
+              bilinearly; a `soft` factor > 1 samples a coarser level, magnified: mild defocus at no extra cost;
+both drawn several times along the motion vector (one sub-sample per pixel of travel): per-glyph motion blur.
+A reflection is the same world drawn mirrored in the water plane, every glyph's down vector flipped so its letters
+are mirror images, as they would be in a real reflection.
 """
 import math
 import numpy as np
@@ -27,33 +29,57 @@ SPLAT = 2.6                                     # em size in px below which a gl
 
 
 class Glyphs:
-    """a bag of glyphs from one element of the world; arrays of length n.  mode: 0 billboard, 1 strand, 2 surface"""
+    """a bag of glyphs from one element of the world; arrays of length n.  mode: 0 billboard, 1 strand, 2 surface.
+    nrm: surface normals (solid glyphs); target: the em in full-frame px this glyph was typeset for (level of
+    detail: it fades out when the camera has made it much larger or smaller than that)"""
 
-    def __init__(self, pos, em, color, alpha, weight, cid, mode=0, u=None, v=None, roll=None, vel=None, coc=None):
+    def __init__(self, pos, em, color, alpha, weight, cid, mode=0, u=None, v=None, roll=None, vel=None, nrm=None,
+                 target=None):
         n = len(pos)
-        self.pos = np.asarray(pos, np.float64); self.em = np.asarray(em, np.float64)
-        self.color = np.asarray(color, np.float32); self.alpha = np.asarray(alpha, np.float32)
-        self.weight = np.asarray(weight, np.float32); self.cid = np.asarray(cid, np.int32)
+        self.pos = np.asarray(pos, np.float64); self.em = np.broadcast_to(np.asarray(em, np.float64), (n,))
+        self.color = np.asarray(color, np.float32); self.alpha = np.broadcast_to(np.asarray(alpha, np.float32), (n,))
+        self.weight = np.broadcast_to(np.asarray(weight, np.float32), (n,)); self.cid = np.asarray(cid, np.int32)
         self.mode, self.u, self.v, self.roll = mode, u, v, roll
-        self.vel = np.zeros((n, 3)) if vel is None else np.asarray(vel, np.float64)
-        self.coc = coc                                       # optional per-glyph circle of confusion (px), see snow
+        self.vel = None if vel is None else np.broadcast_to(np.asarray(vel, np.float64), (n, 3))
+        self.nrm, self.target = nrm, target
+        self.flip = False
         self.n = n
 
     def take(self, k):
         s = lambda a: None if a is None else a[k]
         g = Glyphs(self.pos[k], self.em[k], self.color[k], self.alpha[k], self.weight[k], self.cid[k], self.mode,
-                   s(self.u), s(self.v), s(self.roll), self.vel[k], s(self.coc))
+                   s(self.u), s(self.v), s(self.roll), s(self.vel), s(self.nrm), s(self.target))
+        g.flip = self.flip
         return g
 
-    def mirrored(self):
-        """the reflection: every position, direction and velocity mirrored in the plane y = 0"""
+    def mirrored(self, y0=0.0):
+        """the reflection: every position, direction and velocity mirrored in the plane y = y0"""
         f = np.array([1.0, -1.0, 1.0])
-        g = Glyphs(self.pos * f, self.em, self.color, self.alpha, self.weight, self.cid, self.mode,
+        P = self.pos * f; P[:, 1] += 2 * y0
+        g = Glyphs(P, self.em, self.color, self.alpha, self.weight, self.cid, self.mode,
                    None if self.u is None else self.u * f, None if self.v is None else self.v * f,
-                   None if self.roll is None else -self.roll,
-                   self.vel * f, self.coc)
-        g.flip = True
+                   None if self.roll is None else -self.roll, None if self.vel is None else self.vel * f,
+                   None if self.nrm is None else self.nrm * f, self.target)
+        g.flip = not self.flip
         return g
+
+
+def concat(gs):
+    """one Glyphs from several of the same mode (absent optional fields are filled with defaults)"""
+    gs = [g for g in gs if g is not None and g.n > 0]
+    if not gs: return None
+    if len(gs) == 1: return gs[0]
+    def cat(name, default):
+        if all(getattr(g, name) is None for g in gs): return None
+        return np.concatenate([getattr(g, name) if getattr(g, name) is not None else default(g) for g in gs])
+    out = Glyphs(np.concatenate([g.pos for g in gs]), np.concatenate([g.em for g in gs]),
+                 np.concatenate([g.color for g in gs]), np.concatenate([g.alpha for g in gs]),
+                 np.concatenate([g.weight for g in gs]), np.concatenate([g.cid for g in gs]), gs[0].mode,
+                 cat("u", lambda g: np.tile([1.0, 0, 0], (g.n, 1))), cat("v", lambda g: np.tile([0, -1.0, 0], (g.n, 1))),
+                 cat("roll", lambda g: np.zeros(g.n)), cat("vel", lambda g: np.zeros((g.n, 3))),
+                 cat("nrm", lambda g: np.full((g.n, 3), np.nan)), cat("target", lambda g: np.zeros(g.n)))
+    out.flip = gs[0].flip
+    return out
 
 
 class Screen:
@@ -66,60 +92,141 @@ class Screen:
         d["n"] = len(d["x"]); return Screen(**d)
 
 
-def project(g, cam, cam0, cam1, atl, scale=1.0, near=0.08, margin=60):
-    """world glyphs -> screen glyphs.  cam is the camera at t; cam0 and cam1 at the shutter's opening and closing."""
-    flip = getattr(g, "flip", False)
-    sx, sy, z = cam.project(g.pos)
-    f = cam.focal
+def project(g, cam, cam0, cam1, atl, scale=1.0, near=0.05, margin=60, lod=True):
+    """world glyphs -> screen glyphs at the render's resolution times `scale`.  cam is the camera at t; cam0 and cam1
+    at the shutter's opening and closing.  Typeset glyphs fade by level of detail."""
+    if g is None or g.n == 0: return None
+    sc = S.SCALE * scale
+    sx, sy, z = cam.project(g.pos, sc)
+    f = cam.focal * sc
     zs = np.maximum(z, 1e-6)
     k = f * g.em / zs                                        # em size in px for a glyph facing the camera
     if g.mode == 0:
         if g.roll is None: b = np.stack([k, 0 * k], -1); d = np.stack([0 * k, k], -1)
         else:
             c, s = np.cos(g.roll), np.sin(g.roll); b = np.stack([k * c, k * s], -1); d = np.stack([-k * s, k * c], -1)
-        if flip: d = -d
+        if g.flip: d = -d
     elif g.mode == 1:                                        # strand: baseline along u, facing the camera across it
-        ex, ey, _ = cam.project(g.pos + g.u * g.em[:, None])
+        ex, ey, _ = cam.project(g.pos + g.u * g.em[:, None], sc)
         b = np.stack([ex - sx, ey - sy], -1)
         bl = np.maximum(np.linalg.norm(b, axis=1), 1e-9)
         d = np.stack([-b[:, 1], b[:, 0]], -1) / bl[:, None] * k[:, None]
-        if flip: d = -d
+        if g.flip: d = -d
     else:                                                    # surface: both directions in the world
-        ex, ey, _ = cam.project(g.pos + g.u * g.em[:, None]); fx, fy, _ = cam.project(g.pos + g.v * g.em[:, None])
+        ex, ey, _ = cam.project(g.pos + g.u * g.em[:, None], sc); fx, fy, _ = cam.project(g.pos + g.v * g.em[:, None], sc)
         b = np.stack([ex - sx, ey - sy], -1); d = np.stack([fx - sx, fy - sy], -1)
     # motion over the shutter: the glyph's own velocity and the camera's
     dt = 0.5 * S.SHUTTER / S.FPS
-    x0, y0, _ = cam0.project(g.pos - g.vel * dt); x1, y1, _ = cam1.project(g.pos + g.vel * dt)
+    if g.vel is None:
+        x0, y0, _ = cam0.project(g.pos, sc); x1, y1, _ = cam1.project(g.pos, sc)
+    else:
+        x0, y0, _ = cam0.project(g.pos - g.vel * dt, sc); x1, y1, _ = cam1.project(g.pos + g.vel * dt, sc)
     mvx, mvy = x1 - x0, y1 - y0
     em_px = np.sqrt(np.maximum((b ** 2).sum(1), (d ** 2).sum(1)))
-    vis = (z > near) & (g.alpha > 1e-4) & (g.cid >= 0) & ~atl.empty[np.clip(g.weight * 6.999, 0, 6).astype(np.int32), np.maximum(g.cid, 0)]
-    vis &= (sx > -margin - 2 * em_px) & (sx < S.W + margin + 2 * em_px) & (sy > -margin - 2 * em_px) & (sy < S.H + margin + 2 * em_px)
-    vis &= em_px < 1400
-    vis &= np.isfinite(mvx) & np.isfinite(mvy) & (np.abs(mvx) < 4000) & (np.abs(mvy) < 4000)
+    alpha = np.asarray(g.alpha, np.float32).copy()
+    if lod and g.target is not None:                         # level of detail: fade when far from the typeset size
+        r = (k / sc) / np.maximum(g.target, 1e-6)
+        alpha *= np.clip((r - 0.42) / 0.2, 0, 1) * np.clip((2.3 - r) / 0.6, 0, 1)
+    W, H = S.W * scale, S.H * scale
+    mg = margin * sc
+    wi = np.clip(np.asarray(g.weight) * 6.999, 0, 6).astype(np.int32)
+    vis = (z > near) & (alpha > 2e-3) & (g.cid >= 0) & ~atl.empty[wi, np.maximum(g.cid, 0)]
+    vis &= (sx > -mg - 2 * em_px) & (sx < W + mg + 2 * em_px) & (sy > -mg - 2 * em_px) & (sy < H + mg + 2 * em_px)
+    vis &= em_px < 900 * sc
+    vis &= np.isfinite(mvx) & np.isfinite(mvy) & (np.abs(mvx) < 3000 * sc) & (np.abs(mvy) < 3000 * sc)
     i = np.nonzero(vis)[0]
-    var = np.clip((g.weight[i] * 6.999).astype(np.int32), 0, 6)
-    coc = np.zeros(len(i), np.float32) if g.coc is None else np.asarray(g.coc, np.float32)[i]
-    return Screen(n=len(i), idx=i, x=(sx[i] * scale).astype(np.float32), y=(sy[i] * scale).astype(np.float32),
-                  m00=(b[i, 0] * scale).astype(np.float32), m10=(b[i, 1] * scale).astype(np.float32),
-                  m01=(d[i, 0] * scale).astype(np.float32), m11=(d[i, 1] * scale).astype(np.float32),
-                  mvx=(mvx[i] * scale).astype(np.float32), mvy=(mvy[i] * scale).astype(np.float32),
-                  z=z[i].astype(np.float32), var=var, cid=g.cid[i].astype(np.int32),
-                  color=np.ascontiguousarray(g.color[i], np.float32), alpha=g.alpha[i].astype(np.float32),
-                  em_px=(em_px[i] * scale).astype(np.float32), coc=coc * scale,
-                  soft=np.ones(len(i), np.float32), occw=np.ones(len(i), np.float32))
+    nrm = np.full((len(i), 3), np.nan, np.float32) if g.nrm is None else np.asarray(g.nrm, np.float32)[i]
+    return Screen(n=len(i), idx=i, x=sx[i].astype(np.float32), y=sy[i].astype(np.float32),
+                  m00=b[i, 0].astype(np.float32), m10=b[i, 1].astype(np.float32),
+                  m01=d[i, 0].astype(np.float32), m11=d[i, 1].astype(np.float32),
+                  mvx=mvx[i].astype(np.float32), mvy=mvy[i].astype(np.float32),
+                  z=z[i].astype(np.float32), var=wi[i], cid=g.cid[i].astype(np.int32),
+                  color=np.ascontiguousarray(g.color[i], np.float32), alpha=alpha[i],
+                  em_px=em_px[i].astype(np.float32), pos=g.pos[i], nrm=nrm, wem=np.asarray(g.em)[i].astype(np.float32),
+                  soft=np.ones(len(i), np.float32), occw=np.ones(len(i), np.float32), scale=scale)
 
 
 def new_buffer(scale=1.0):
     return np.zeros((int(round(S.H * scale)), int(round(S.W * scale)), 5), np.float32)
 
 
-def draw(buf, s, atl, max_sub=48):
+def draw(buf, s, atl, max_sub=32):
     """rasterise screen glyphs s into buf (in place)"""
-    if s.n == 0: return buf
+    if s is None or s.n == 0: return buf
     flat, base, cw, chh, ax, ay, sizes, ink, area = atl.tables()
     _raster(buf, s.x, s.y, s.m00, s.m01, s.m10, s.m11, s.var, s.cid, s.color, s.alpha, s.occw, s.mvx, s.mvy, s.soft,
             flat, base, cw, chh, ax, ay, sizes, ink, area, max_sub)
     return buf
+
+
+# ---- visibility: surfels into a quarter-size depth buffer ------------------------------------------------------
+ZQ = 4                                          # depth-buffer cell, in render pixels
+
+
+def zbuffer_shape(scale=1.0):
+    return (int(math.ceil(S.H * scale / ZQ)), int(math.ceil(S.W * scale / ZQ)))
+
+
+@njit(cache=True, fastmath=True)
+def zsplat(zb, x, y, z, em_px, P, Nn, o, R, f, W, H, rad):
+    """each solid glyph writes the depth of its tangent plane over a disc of radius rad*em_px around its centre"""
+    h, w = zb.shape
+    for g in range(x.shape[0]):
+        nx, ny, nz = Nn[g, 0], Nn[g, 1], Nn[g, 2]
+        if nx != nx:                                         # no normal: not a surfel
+            continue
+        qx = P[g, 0] - o[0]; qy = P[g, 1] - o[1]; qz = P[g, 2] - o[2]
+        npq = nx * qx + ny * qy + nz * qz
+        if npq > 0.0:                                        # seen from behind
+            continue
+        r = rad * em_px[g] / ZQ
+        if r < 0.5: r = 0.5
+        cx = x[g] / ZQ; cy = y[g] / ZQ
+        i0 = int(math.floor(cx - r)); i1 = int(math.floor(cx + r)); j0 = int(math.floor(cy - r)); j1 = int(math.floor(cy + r))
+        if i0 < 0: i0 = 0
+        if j0 < 0: j0 = 0
+        if i1 > w - 1: i1 = w - 1
+        if j1 > h - 1: j1 = h - 1
+        zg = z[g]
+        for j in range(j0, j1 + 1):
+            for i in range(i0, i1 + 1):
+                px = (i + 0.5) * ZQ - W * 0.5; py = (j + 0.5) * ZQ - H * 0.5
+                dx = px * R[0, 0] - py * R[1, 0] + f * R[2, 0]
+                dy = px * R[0, 1] - py * R[1, 1] + f * R[2, 1]
+                dz = px * R[0, 2] - py * R[1, 2] + f * R[2, 2]
+                den = nx * dx + ny * dy + nz * dz
+                if den > -1e-6:
+                    d = zg
+                else:
+                    d = npq / den * f                        # depth along the view axis (d is scaled by f)
+                    if d < 0.6 * zg: d = 0.6 * zg
+                    if d > 1.6 * zg: d = 1.6 * zg
+                if d < zb[j, i]: zb[j, i] = d
+    return zb
+
+
+@njit(cache=True, fastmath=True)
+def visible(zb, x, y, z, em_px, tol):
+    """fraction of each glyph not hidden by a nearer surface: five depth tests around its centre"""
+    h, w = zb.shape
+    out = np.empty(x.shape[0], np.float32)
+    for g in range(x.shape[0]):
+        r = 0.3 * em_px[g]
+        vis = 0.0
+        for k in range(5):
+            ox = 0.0; oy = 0.0
+            if k == 1: ox = r
+            elif k == 2: ox = -r
+            elif k == 3: oy = r
+            elif k == 4: oy = -r
+            i = int((x[g] + ox) / ZQ); j = int((y[g] + oy) / ZQ)
+            if i < 0 or j < 0 or i >= w or j >= h:
+                vis += 1.0
+                continue
+            if z[g] <= zb[j, i] * (1.0 + tol) + 0.002:
+                vis += 1.0
+        out[g] = vis / 5.0
+    return out
 
 
 @njit(cache=True, fastmath=True, nogil=True)

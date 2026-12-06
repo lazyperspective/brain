@@ -1,13 +1,18 @@
-"""style.py -- the frame, the type and the palette of SOURCE II: ATLAS.
+"""style.py -- the frame, the type and the shared palette of MERIDIAN.
 
-The frame is 1080 x 1920, vertical, thirty frames a second.  All colours here are LINEAR light (the renderer works in
-scene-referred HDR and only the filmic grade at the very end turns light into display values), so a colour is written
-as the sRGB hex an artist would pick and converted once with lin().
+The frame is 1080 x 1920, vertical, thirty frames a second, sixty seconds.  Previews render the same film at a
+fraction of the size (MERIDIAN_SCALE=0.5 gives 540 x 960): every length in pixels anywhere in the engine is written
+for the full frame and multiplied by SCALE, so a preview is the same picture, only smaller.
+All colours are LINEAR light; a colour is written as the sRGB hex an artist would pick and converted once with lin().
 """
+import os
 import numpy as np
 
-W, H, FPS = 1080, 1920, 30                       # the frame: 9:16 portrait
-DURATION = 5.0                                   # the look test: one continuous shot of five seconds
+SCALE = float(os.environ.get("MERIDIAN_SCALE", "1.0"))
+W0, H0 = 1080, 1920                              # the delivery frame
+W, H = int(round(W0 * SCALE)), int(round(H0 * SCALE))
+FPS = 30
+NFRAMES = 1800
 SHUTTER = 0.5                                    # 180-degree shutter: each frame integrates 1/60 s of motion
 
 FONT_DIR = "/usr/share/fonts/truetype/jetbrains-mono/"
@@ -15,6 +20,11 @@ WEIGHT_NAMES = ["ExtraLight", "Light", "Regular", "Medium", "SemiBold", "Bold", 
 REGULAR, BOLD = 2 / 6, 5 / 6
 ASCENT, DESCENT, ADVANCE, MIDLINE = 1.02, 0.30, 0.60, 0.36   # JetBrains Mono metrics in em
 LINE = 1.30                                      # line height in em when code is typeset in rows
+
+
+def px(v):
+    """a length written in full-frame pixels, at this render's scale"""
+    return v * SCALE
 
 
 def srgb(h):
@@ -27,23 +37,7 @@ def lin(h):
     c = srgb(h); return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4).astype(np.float32)
 
 
-# ---- the light of the night: every emitter and every surface draws from these
-AURORA_GREEN = lin("#3dff8a")                    # oxygen 557.7 nm: the body of every curtain
-AURORA_TEAL = lin("#2ee6c8")                     # where green thins into the upper rays
-AURORA_VIOLET = lin("#8a5cff")                   # nitrogen blue-violet at the tops of sunlit rays
-AURORA_PINK = lin("#ff3d9a")                     # the nitrogen hem along the lower edge when the curtain surges
-AURORA_RED = lin("#ff3050")                      # high oxygen red, faint, above everything
-STAR = lin("#dfe8ff")
-STAR_WARM = lin("#ffe2c4")
-MILKY = lin("#aab8e0")
-SNOW = lin("#f2f6ff")                            # albedo colour of snow (lit only by what the sky gives it)
-ROCK = lin("#3a4152")                            # albedo colour of wet dark gneiss
-TIMBER = lin("#5a3a26")                          # the cabin's logs
-WINDOW = lin("#ffb35a")                          # the one warm window: tungsten through old glass
-SKYFILL = lin("#9db4ff") / lin("#9db4ff").mean()  # hue of the night sky's fill light (unit mean)
-NIGHT_TOP, NIGHT_BOTTOM = lin("#03061a"), lin("#050914")   # what is left of the sky where nothing shines
-
-# ---- syntax: the editor's night theme survives as a whisper of hue in every glyph
+# ---- syntax: the editor's theme survives as a whisper of hue in every glyph
 THEME = dict(kw=srgb("#bb9af7"), str=srgb("#9ece6a"), num=srgb("#ff9e64"), com=srgb("#5c6691"), op=srgb("#89ddff"),
              bi=srgb("#7aa2f7"), fn=srgb("#7dcfff"), name=srgb("#c0caf5"), deco=srgb("#e0af68"), self=srgb("#f7768e"))
 CLASSES = list(THEME)
