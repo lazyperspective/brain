@@ -25,7 +25,7 @@ A peacock in profile on true black. Its fanned train is a two-armed spiral galax
 - **Head.** The head turns: its yaw foreshortens the beak and head, the eye shifts, and the crest follows a slight nod. The neck sways and the body breathes.
 - **Stardust.** Particles leave the dissolving rim and drift outward on spiral paths, recycling every loop.
 - **Light that travels.** A two-armed spiral band of brightness sweeps outward through the arms twice per loop. It boosts both the gas and the glitter probability.
-- **Surreal turn (blinking).** The eyespots blink one by one in a wave that runs outward along the spiral, over drawings 20–58. In each eye, an almond aperture closes over the iris and leaves a green lid with a glowing seam. It reopens over about 5 drawings, and the eye then flashes brighter with a hero flare. The blink timing depends on an eye's current position, not its index, so it stays loop-safe while the tail rotates.
+- **Surreal turn (blinking).** The eyespots blink one by one in a wave that runs outward along the spiral, over roughly drawings 20–58. In each eye, an almond aperture closes over the iris and leaves a green lid with a glowing seam. It reopens over about 5 drawings, and the eye then flashes brighter with a hero flare. The blink timing depends on an eye's current position, not its index, so it stays loop-safe while the tail rotates.
 - **Boil (per drawing).** Glitter is re-seeded, the far stars twinkle, a smooth displacement of about 0.7 px jitters every edge, eye hues and shapes drift slightly, and the dissolve grain moves.
 
 ## Critique rounds
@@ -36,7 +36,11 @@ A peacock in profile on true black. Its fanned train is a two-armed spiral galax
 5. **Animation check (r8–r9).** Consecutive drawings confirmed the boil and the sweep. A numeric check showed blinks in drawings 20–58, and the closed lids read clearly. The sweep frames blew out, so I lowered the sweep and flash gains and raised the bloom threshold.
 
 ## Render
-RENDER_TIME
+- One process with 2 numba threads, under `nice`, peak RSS about 0.4 GB. A drawing takes about 6.5 s (tail kernel about 3 s, bird about 2.3 s, glitter about 0.4 s, post about 0.8 s). The 60 drawings take **389 s**, plus about 2 s to encode.
+- Loop check: the mean absolute difference between blurred consecutive drawings is 4.10 at the 59→0 seam and 4.10 as the median across the loop, so the seam is invisible under the boil. My first full render had a seam jump (8.2) because the arm field was tied to eye indices and snapped back by one feather step. I fixed it by making the arms stationary density waves that the rotating feathers pass through, as they do in real galaxies, and I verified that every per-eye attribute wraps exactly (max error 1e-8).
+- I also filtered out a few hero flares that fired on eyes beyond the dissolved rim, where they floated in the black, and re-rendered the 20 affected drawings.
+- Outputs: `out/clip.mp4` (H.264 CRF 18, yuv420p, faststart, 1080×1350, 30 fps, 120 frames, each drawing held for 2 frames, no audio) and `out/still.png` (drawing 36, mid blink wave).
+- Reproduce: `python render.py frames 0 60`, then `ffmpeg -framerate 15 -i work/frames/d_%03d.png -vf fps=30 -c:v libx264 -crf 18 -pix_fmt yuv420p -movflags +faststart -an out/clip.mp4`.
 
 ## Honest weaknesses
 - The bird is the least convincing element. It reads as a peacock, but it is still an SDF model with a slightly CG-toy feel: a smooth silhouette, and plumage that is a sequinned texture, not real feather structure. The legs nearly vanish against the fan.
@@ -44,4 +48,5 @@ RENDER_TIME
 - The bright arm under the bird is busy, and the lower body merges into it.
 - The bokeh discs work as depth, but in the empty black they still look a little like bubbles.
 - The blink wave covers only about two thirds of the loop. Eyes in the dim inter-arm regions blink too, as faint green lids that are easy to miss.
-- At 15 drawings per second, the rotation (about 10.6° per loop) and the shiver are subtle beneath the boil.
+- At 15 drawings per second, the rotation (about 10.6° per loop) and the shiver are subtle beneath the boil. The arms are stationary density waves, so the "galaxy rotation" reads as feathers flowing through the arms, not as the whole spiral turning.
+- The head turn is small: a yaw foreshortening, not a true 3D turn.
