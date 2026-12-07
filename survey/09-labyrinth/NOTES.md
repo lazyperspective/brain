@@ -90,9 +90,6 @@ white / grey / saturated blue.
    white instead of flat white silhouettes. Optic 1 was redesigned as a low chase camera ahead of
    Theseus, so we see his face lit by his own torch, then his cloak as he hurries back.
 
-## Render time
-See the bottom of this file (filled in after the final render).
-
 ## Honest weaknesses
 - In the main view the figures are what the brief asks for, *tiny*: Theseus is a white torch-lit fleck
   with a cloak, the Minotaur a grey mass with horns that only really read in the optics. The sculpture
@@ -105,3 +102,14 @@ See the bottom of this file (filled in after the final render).
   pointed backward. The RESCAN at the seam is the in-story excuse.
 - Wall faces in shadow use a single cyan ink family, so very distant corridors merge into a texture
   rather than reading wall by wall.
+
+## Render time (final)
+- 240 frames in 1344 s (22.4 min) at 1080×1350, one process with 2 numba threads under `nice`.
+  That is about 3.2 s per frame on an idle machine and 6–7 s per frame while the other agents
+  were rendering.
+- Per frame: the main view (432×540 rays), two optics (126×126 rays each), dither, particles and the
+  HUD composite. Peak RAM about 0.8 GB.
+- Encoded with H.264 at CRF 18, yuv420p and +faststart, with no audio. The seam frame difference
+  (frame 239 to frame 0) equals a typical neighbouring-frame difference.
+- `out/still.png` is frame 138 (t = 4.60 s): TARGET MOVING, red eyes in OPTIC 2, the re-route
+  wave spreading.
