@@ -889,6 +889,9 @@ def render_drawing(i, boil_seed=None):
     splat(gimg, stardust_streams(rng, t, ea['rot']))
     # catch-lights of eyes that are mid-flash: hero flares
     fl = ea['flash'] * (ea['br'] > 0.5) * (np.arange(NJ)[:, None] > 4)
+    eth_ = ea['eth']
+    er_ = EDGE[0] + EDGE[1] * np.cos(eth_ - EDGE[2]) + EDGE[3] * np.cos(2 * (eth_ - EDGE[2]))
+    fl = fl * (ea['uj'] < np.log(er_) - 0.12)          # only eyes still inside the dissolving rim
     jj, kk = np.nonzero(fl > 0.35)
     if len(jj):
         ux = ea['uj'][jj, kk]
