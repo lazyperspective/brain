@@ -31,7 +31,7 @@ def kernels(sdf):
         n = D.shape[0]; out = np.empty(n)
         for i in prange(n):
             t = t0[i]; hit = -1.0
-            for s in range(600):
+            for s in range(2400):                    # grazing rays over a flat floor need many steps
                 d = sdf(o[0] + D[i, 0] * t, o[1] + D[i, 1] * t, o[2] + D[i, 2] * t)
                 if d < eps * t + 1e-4:
                     hit = t; break

@@ -224,7 +224,9 @@ def sky_shade(D, t):
     low = S.lin("#3a2a50")[None] * (0.6 + 0.6 * (1 - y))[:, None] * 0.25
     high = S.lin("#0a1030")[None] * (0.3 + 0.8 * (1 - y) ** 3)[:, None] * 0.3
     stars = (np.mod(np.sin(D[:, 0] * 912.9 + D[:, 2] * 381.7) * 43758.5, 1.0) > 0.996)[:, None] * 0.8
-    return low * (1 - above) + (high + stars * N.ss(y, 0.1, 0.4)[:, None]) * above
+    # above the deck the aurora of space.py is already waiting overhead (the hand-off)
+    aur = S.lin("#3aff9a")[None] * (0.05 * N.ss(y, 0.35, 0.95) * (0.7 + 0.3 * np.sin(D[:, 0] * 9.0 + t * 0.8)))[:, None]
+    return low * (1 - above) + (high + stars * N.ss(y, 0.1, 0.4)[:, None] + aur) * above
 
 
 def fog(t):
@@ -248,7 +250,7 @@ def draw(fr, t, cam, A, mirrored=False):
     fr.add(f(neon_glyphs(t, cam, A)), solid=False, max_sub=10)
     fr.add(f(train(t, cam, A)), solid=True, max_sub=24)
     fr.add(f(traffic(t, cam, A)), solid=False, max_sub=16)
-    if abs(t - T_MACRO) < 2.5: fr.add(f(sign(t)), solid=True, max_sub=16)
+    if abs(t - T_MACRO) < 1.0: fr.add(f(kit.fade(sign(t), t, T_MACRO, 0.95, 0.55)), solid=False, max_sub=16)   # gone before it leaves the frame
     sky = dome.glyphs(cam, A, FILE, sky_shade, t, em_px=6.0, el_min=-0.05)
     if sky is not None: fr.add(f(sky), solid=False, fogged=False, max_sub=6)
 

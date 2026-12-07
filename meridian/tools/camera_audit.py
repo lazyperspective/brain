@@ -1,60 +1,49 @@
 #!/usr/bin/env python3
-"""camera_audit.py -- every camera move of the film, measured: speed, acceleration and jerk, and the angular rates.
+"""camera_audit.py -- the one camera, plotted: orientation, turn rate, and every world's speed, acceleration and jerk.
 
-  python tools/camera_audit.py            -> work/camera_audit.png, and a list of suspicious moments
-Each place's camera is sampled at 240 Hz over its time on screen (bridges included).  Position speed is in m/s on a
-log scale (the film's speeds run from walking pace to orbital falls); angles in degrees per second.  A good move is
-one smooth hump: no reversals, no wobbles, no spikes in jerk.
+  python tools/camera_audit.py     -> work/camera_audit.png and a summary of the peaks
 """
 import os, sys
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, HERE)
 import numpy as np
-import matplotlib; matplotlib.use("Agg")
-import matplotlib.pyplot as plt
-from src import film
+import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
+from src import journey as J, film
+
+t = np.arange(0, 60.0, 1 / 240.0)
+ori = {k: J.ORIENT[k](t) for k in ("yaw", "pitch", "roll", "focal")}
+dt = t[1] - t[0]
+rate = {k: np.gradient(v, dt) for k, v in ori.items()}
+turn = np.sqrt(rate["yaw"] ** 2 + rate["pitch"] ** 2 + rate["roll"] ** 2)
+acc_turn = np.gradient(turn, dt)
+# per-world flight: the active scene's path, speed normalised by the world's scale (km for space)
+def own_speed(name, mod, ti):
+    """the speed of a world's own flight, in its own units (metres; kilometres at the edge of space)"""
+    if name in ("glacier", "return", "volcano"):
+        from src.world import glacier as G
+        tl = G.local(ti) if name != "volcano" else ti; f = G.PATH
+    else:
+        tl = ti; f = mod.PATH
+    return np.linalg.norm((f(tl + 1e-3) - f(tl - 1e-3)) / 2e-3)
 
 
-def sample(mod, off, a, b, hz=240):
-    t = np.arange(a, b, 1 / hz)
-    cams = [mod.camera(x - off) if mod is not film.fjord else mod.path.camera(x - off) for x in t]
-    P = np.array([c.pos for c in cams]); A = np.array([[c.yaw, c.pitch, c.roll, c.focal] for c in cams])
-    dt = 1 / hz
-    v = np.gradient(P, dt, axis=0); acc = np.gradient(v, dt, axis=0); jerk = np.gradient(acc, dt, axis=0)
-    w = np.gradient(A[:, :3], dt, axis=0); wa = np.gradient(w, dt, axis=0)
-    return t, np.linalg.norm(v, axis=1), np.linalg.norm(acc, axis=1), np.linalg.norm(jerk, axis=1), w, wa, A[:, 3]
-
-
-def main():
-    fig, ax = plt.subplots(5, 1, figsize=(16, 15), sharex=True)
-    notes = []
-    for name, mod, off, (a, b) in film.SCENES:
-        t, sp, ac, jk, w, wa, f = sample(mod, off, a, b)
-        ax[0].semilogy(t, np.maximum(sp, 1e-3), label=name); ax[1].semilogy(t, np.maximum(ac, 1e-3))
-        ax[2].semilogy(t, np.maximum(jk, 1e-3))
-        for k, lab in enumerate(("yaw", "pitch", "roll")):
-            ax[3].plot(t, w[:, k], label="%s %s" % (name, lab) if name == "fjord" else None)
-        ax[4].semilogy(t, f)
-        # suspicious: reversals of angular velocity (wobble), and jerk spikes against its local median
-        for k, lab in enumerate(("yaw", "pitch", "roll")):
-            big = np.abs(w[:, k]) > 2.0
-            flips = np.nonzero(big[1:] & big[:-1] & (np.sign(w[1:, k]) != np.sign(w[:-1, k])))[0]
-            for i in flips: notes.append("%5.2f s  %s  %s rate reverses" % (t[i], name, lab))
-        # a break in acceleration (not C2) shows as a jerk spike far above the jerk around it (+-0.25 s), above a floor
-        # that scales with the move's own speed
-        floor = 0.5 + 0.05 * np.percentile(sp, 90)
-        for i in range(60, len(jk) - 60, 6):
-            loc = np.median(np.r_[jk[i - 60:i - 3], jk[i + 4:i + 60]])
-            if jk[i] > floor * 10 and jk[i] > 25 * (loc + floor):
-                notes.append("%5.2f s  %s  acceleration break (jerk %.3g vs %.3g around it)" % (t[i], name, jk[i], loc))
-    for x in film.BRIDGES:
-        for a_ in ax: a_.axvspan(x[0], x[1], color="0.85", zorder=0)
-    ax[0].set_ylabel("speed m/s"); ax[1].set_ylabel("accel m/s2"); ax[2].set_ylabel("jerk m/s3")
-    ax[3].set_ylabel("deg/s"); ax[4].set_ylabel("focal px"); ax[4].set_xlabel("film time (s); grey = bridges")
-    ax[0].legend(loc="upper right", ncol=7); ax[3].legend(loc="upper right", ncol=3)
-    ax[0].set_title("SOURCE II: ATLAS -- camera audit")
-    out = os.path.join(HERE, "work", "camera_audit.png"); fig.tight_layout(); fig.savefig(out, dpi=70)
-    print(out); print("\n".join(notes) if notes else "no reversals or jerk spikes found")
-
-
-if __name__ == "__main__":
-    main()
+lsp = np.zeros_like(t)
+for i, ti in enumerate(t):
+    lsp[i] = sum(w * np.log10(max(own_speed(n, m, ti), 0.1)) for n, m, w in film.active(ti))
+sp = 10 ** lsp
+acc = np.gradient(lsp, dt); jerk = np.gradient(acc, dt)
+fig, ax = plt.subplots(6, 1, figsize=(16, 15), sharex=True)
+for k in ("yaw", "pitch", "roll"): ax[0].plot(t, ori[k], label=k)
+ax[0].legend(); ax[0].set_ylabel("deg")
+ax[1].plot(t, ori["focal"]); ax[1].set_ylabel("focal px")
+ax[2].plot(t, turn, label="turn rate"); ax[2].plot(t, rate["focal"] / 10, label="zoom rate / 10"); ax[2].legend(); ax[2].set_ylabel("deg/s")
+ax[3].plot(t, sp); ax[3].set_yscale("log"); ax[3].set_ylabel("speed, own units/s (log, mixed by weight)")
+ax[4].plot(t, acc); ax[4].set_ylabel("d log10 v / dt")
+ax[5].plot(t, jerk); ax[5].set_ylabel("d2 log10 v / dt2")
+for a in ax:
+    for b in film.BRIDGES: a.axvspan(b[0], b[1], color="0.9")
+ax[5].set_xlabel("film time (s)")
+fig.tight_layout(); fig.savefig(os.path.join(HERE, "work", "camera_audit.png"), dpi=70)
+print("peak turn rate %.1f deg/s at %.2f s; peak |d log v| %.2f /s at %.2f s; peak |jerk| %.1f at %.2f s"
+      % (turn.max(), t[turn.argmax()], np.abs(acc).max(), t[np.abs(acc).argmax()], np.abs(jerk).max(), t[np.abs(jerk).argmax()]))
+for k in ("yaw", "pitch", "roll", "focal"):
+    print("  %s: start %.3f end %.3f" % (k, ori[k][0], J.ORIENT[k](J.LAST)))

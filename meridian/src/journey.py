@@ -81,14 +81,14 @@ ORIENT = dict(
         (25.4, 27.4, 18.0),     # following the flamingos up
         (27.8, 29.4, -4.0),     # into the canyon
         (29.6, 31.4, 8.0),      # up at the beams
-        (32.6, 35.0, 64.0),     # the rush: up through the opening into the blinding sky
+        (32.2, 35.2, 64.0),     # the rush: up through the opening into the blinding sky
         (35.0, 37.6, -78.0),    # the sky is water: the camera tips back down into the kelp forest
         (40.6, 43.0, 52.0),     # following the bubbles up
         (43.0, 45.6, -48.0),    # the bubbles are city lights: down to the street
         (46.6, 48.0, -26.0),    # the dive between the towers
         (48.0, 50.6, 64.0),     # and the climb, up into the clouds
-        (50.8, 53.0, -40.0),    # above the clouds: level with the curve of the Earth
-        (54.6, 56.6, -6.0),     # the dawn line races toward us
+        (50.8, 53.0, -50.0),    # above the clouds: level with the curve of the Earth
+        (54.6, 56.6, 4.0),      # lifting a little as the dawn line races toward us
         (56.6, 58.4, -42.0),    # the descent into the dawn light, through the clouds
         (58.4, 59.95, 38.0),    # pulling out of the dive into the cave
         ]),

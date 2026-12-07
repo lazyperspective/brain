@@ -18,7 +18,7 @@ from .. import journey as J
 
 FILE = "world/space.py"
 Y0 = 58.0
-R = 6371.0
+R = 1500.0                                         # a small planet (km): its curve reads from sixty kilometres up
 T_MACRO = 53.0
 T_DAWN = 56.0                                      # the sun breaks the limb
 OCEAN = S.lin("#0a2a5a"); LAND = S.lin("#3a5a3a"); CLOUDC = S.lin("#e8eef8"); CITY = S.lin("#ffb24a")
@@ -40,7 +40,7 @@ def camera(t):
 
 def sun_dir(t):
     """the sun climbs from below the limb ahead of us to just above it"""
-    e = math.radians(-9.0 + 10.5 * float(N.sss(t, 52.0, 57.0)))
+    e = math.radians(-24.0 + 20.0 * float(N.sss(t, 53.5, 58.0)))     # the limb is 16 degrees down: it breaks at ~55.6 s
     az = math.radians(J.ORIENT["yaw"](56.0) - Y0)
     return np.array([math.sin(az) * math.cos(e), math.sin(e), math.cos(az) * math.cos(e)])
 
@@ -64,8 +64,9 @@ def earth():
     P = T["P"].astype(np.float64)
     T["land"] = N.ss(N.vfbm3(P[:, 0] * 0.0012, P[:, 1] * 0.0012, P[:, 2] * 0.0012, 5, 6101), 0.02, 0.08).astype(np.float32)
     T["cloud"] = N.ss(N.vfbm3(P[:, 0] * 0.004, P[:, 1] * 0.004 + 3, P[:, 2] * 0.004, 5, 6102), 0.05, 0.35).astype(np.float32)
-    cty = N.vfbm3(P[:, 0] * 0.02, P[:, 1] * 0.02, P[:, 2] * 0.02, 3, 6103)
-    T["city"] = (N.ss(cty, 0.06, 0.2) * T["land"]).astype(np.float32)
+    cty = N.vfbm3(P[:, 0] * 0.09, P[:, 1] * 0.09, P[:, 2] * 0.09, 3, 6103)
+    coast = np.exp(-((N.vfbm3(P[:, 0] * 0.0012, P[:, 1] * 0.0012, P[:, 2] * 0.0012, 5, 6101) - 0.05) / 0.02) ** 2)
+    T["city"] = (N.ss(cty, 0.12, 0.3) * T["land"] * (0.3 + 0.7 * coast)).astype(np.float32)
     return T
 
 
@@ -82,10 +83,19 @@ def earth_glyphs(t, cam):
     term = np.exp(-((c - 0.02) / 0.05) ** 2)[:, None]
     alb = OCEAN[None] * (1 - land) + LAND[None] * land
     alb = alb * (1 - cl) + CLOUDC[None] * cl
-    rad = alb * day * 1.4 + DAWN[None] * term * (0.03 + 0.6 * cl) + alb * 0.006
+    moon = S.lin("#6a8ac8")[None] * (0.16 + 0.75 * cl)                          # moonlight on the night side: the clouds show the sphere
+    rad = alb * day * 1.4 + DAWN[None] * term * (0.03 + 0.6 * cl) + moon * (1 - day)
     lights = city * (1 - N.ss(c, -0.05, 0.05)) * (1 - 0.7 * T["cloud"][idx])
     tw = 0.85 + 0.15 * np.sin(t * 3 + idx * 0.7)
-    rad = rad + CITY[None] * (lights * 1.8 * tw)[:, None]
+    rad = rad + CITY[None] * (lights * 5.0 * tw)[:, None]
+    # the aurora lights the cloud tops beneath it green
+    foot = curtain_line(np.linspace(0, 1, 40), t)
+    ctr = np.array([0.0, -R, 0.0]); foot = ctr[None] + (foot - ctr[None]) * (R / (R + 100.0))   # beneath the curtain
+    P = T["P"][idx]
+    d2 = np.full(len(idx), np.inf)
+    for q in foot: d2 = np.minimum(d2, ((P - q[None]) ** 2).sum(1))
+    fade = 1 - N.ss(t, T_DAWN - 1.0, T_DAWN + 1.0) * 0.7
+    rad = rad + AUR[None] * (0.6 * np.exp(-d2 / (130.0 ** 2)) * (0.25 + 0.75 * T["cloud"][idx]) * fade)[:, None]
     return kit.surface(T, idx, rad, "space", FILE, wlo=-2.6, whi=0.3, tint=0.12)
 
 
@@ -129,7 +139,7 @@ def hero_glyphs(t, cam):
     c = PATH(T_MACRO); yaw = math.radians(J.ORIENT["yaw"](T_MACRO) - Y0)
     f = np.array([math.sin(yaw), 0, math.cos(yaw)]); side = np.array([f[2], 0, -f[0]])
     up = (foot + np.array([0, R, 0])) / np.linalg.norm(foot + np.array([0, R, 0]))
-    g = kit.hero(FILE, "k = np.exp(-hh * 3.0) * (0.3 + 0.7 * ray)", foot + up * 6.0, side, -up, 5.0, AUR * 2.0)
+    g = kit.hero(FILE, "k = np.exp(-hh * 3.0) * (0.3 + 0.7 * ray)", foot + up * 5.0, side, -up, 3.6, AUR * 2.2)
     return g
 
 
@@ -142,8 +152,11 @@ def sky_shade(D, t):
     a = el - dip
     L = sun_dir(t); c = D @ L
     dawn = float(N.ss(t, T_DAWN - 2.5, T_DAWN + 0.5))
-    limb = np.exp(-np.maximum(a, 0) / 0.012) * N.ss(a, -0.004, 0.002)
-    col = LIMB[None] * (limb * (0.25 + 0.8 * dawn))[:, None]
+    limb = np.exp(-np.maximum(a, 0) / 0.022) * N.ss(a, -0.004, 0.002)
+    col = LIMB[None] * (limb * (1.6 + 1.2 * dawn))[:, None]
+    # airglow: a thin green shell just above the limb, the night side's own light, drawing the planet's curve
+    glow = np.exp(-((a - 0.020) / 0.009) ** 2) * (1 - 0.6 * dawn)
+    col += S.lin("#5aff8a")[None] * (0.5 * glow)[:, None]
     col += DAWN[None] * (limb * np.exp((c - 1) * 6) * (0.5 + 3.0 * dawn))[:, None]
     col += S.lin("#fff2d0")[None] * (np.exp((c - 1) * 2000) * 60 * dawn)[:, None] + DAWN[None] * (np.exp((c - 1) * 150) * 0.6 * dawn)[:, None]
     stars = (np.mod(np.sin(D[:, 0] * 1912.9 + D[:, 1] * 771.3 + D[:, 2] * 381.7) * 43758.5, 1.0) > 0.994)
@@ -183,7 +196,7 @@ def hdr(t):
     fr = Frame(cam, cam0, cam1, A)
     fr.add(earth_glyphs(t, cam), solid=True, max_sub=8)
     fr.add(aurora(t, cam, A), solid=False, max_sub=8)
-    if abs(t - T_MACRO) < 2.4: fr.add(hero_glyphs(t, cam), solid=False, max_sub=12)
+    if abs(t - T_MACRO) < 2.4: fr.add(kit.fade(hero_glyphs(t, cam), t, T_MACRO, 2.4, 0.8), solid=False, max_sub=12)
     if t > 56.0: fr.add(clouds(t, cam, A), solid=False, max_sub=6, gas=20.0)
     fr.add(dome.glyphs(cam, A, FILE, sky_shade, t, em_px=6.0, el_min=-0.4), solid=False, fogged=False, max_sub=6)
     img, zb = fr.render(body=0.2)

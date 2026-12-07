@@ -26,8 +26,8 @@ NFRAMES = S.NFRAMES
 LAST = J.LAST
 
 #            name         module      on screen
-SCENES = [("glacier",   glacier,   (0.0, 7.6)),
-          ("volcano",   volcano,   (7.6, 14.6)),
+SCENES = [("glacier",   glacier,   (0.0, 8.2)),
+          ("volcano",   volcano,   (7.0, 14.6)),
           ("terraces",  terraces,  (13.4, 21.6)),
           ("saltflat",  saltflat,  (20.4, 28.6)),
           ("canyon",    canyon,    (27.4, 35.6)),
@@ -35,9 +35,9 @@ SCENES = [("glacier",   glacier,   (0.0, 7.6)),
           ("city",      city,      (42.4, 51.6)),
           ("space",     space,     (50.4, 58.0)),
           ("return",    glacier,   (56.8, LAST + 1.0))]
-BRIDGES = [(13.4, 14.6), (20.4, 21.6), (27.4, 28.6), (34.4, 35.6), (42.4, 43.6), (50.4, 51.6), (56.8, 58.0)]
-PORTAL = (4.0, 7.6)                                # the coast seen through the cave's mouth
-EXIT = (6.0, 7.6)                                  # the look passes from the cave's to the coast's as we fly out
+BRIDGES = [(7.0, 8.2), (13.4, 14.6), (20.4, 21.6), (27.4, 28.6), (34.4, 35.6), (42.4, 43.6), (50.4, 51.6), (56.8, 58.0)]
+PORTAL = (3.4, 4.6)                                # the coast fades up in the cave's mouth as the sun rises
+EXIT = (6.0, 8.2)                                  # the look passes from the cave's to the coast's as we fly out
 WORLDS = [glacier, volcano, terraces, saltflat, canyon, kelp, city, space]
 
 
@@ -75,6 +75,14 @@ def look(t):
     return {k: (tuple(v.tolist()) if np.ndim(v) else float(v)) for k, v in L.items()}
 
 
+_COAST = {}
+def _coast(t):
+    """the coast's picture at t (used twice during the walk out of the cave: once through the mouth, once alone)"""
+    if t not in _COAST:
+        _COAST.clear(); _COAST[t] = volcano.hdr(t)
+    return _COAST[t]
+
+
 def hdr(t):
     """the scenes' light, each already multiplied by its own exposure"""
     img = None
@@ -84,8 +92,11 @@ def hdr(t):
         if name == "glacier" and t >= EXIT[0]:
             k = sss((t - EXIT[0]) / (EXIT[1] - EXIT[0]))
             e = glacier.look(t)["exposure"] * (1 - k) + volcano.look(t)["exposure"] * k
-        if name == "glacier" and PORTAL[0] <= t < PORTAL[1] + 1:
-            x = glacier.hdr(t, outside=volcano.hdr(t) * (volcano.look(t)["exposure"] / e))
+        if name == "glacier" and t >= PORTAL[0] and t < 40:
+            k = sss((t - PORTAL[0]) / (PORTAL[1] - PORTAL[0]))
+            x = glacier.hdr(t, outside=_coast(t) * (k * volcano.look(t)["exposure"] / e))
+        elif name == "volcano":
+            x = _coast(t)
         else:
             x = mod.hdr(t)
         if isinstance(x, tuple): x = x[0]

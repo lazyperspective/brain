@@ -1,206 +1,250 @@
-"""score.py -- forty seconds of sound for SOURCE II: ATLAS, synthesised in numpy and nothing else.
+"""score.py -- sixty seconds of sound for MERIDIAN, synthesised in numpy and nothing else.
 
-The score follows the picture's sync map (film.SYNC): every cue below is placed on an event the picture also uses.
+One theme (D, F#, A, E, then down to B and up to D: a rising sixth and a fall) is passed from instrument to instrument
+as the camera passes from world to world, and every hero event has its sound on the frame the picture shows it.
 
-  0 -  7  THE FJORD   cold wind in gusts with a whistle, water lapping, a deep warm pad in D, a distant creak of ice;
-                      a high chime climbs as the corona blooms; from 5.6 s the rain comes in
-  7 - 14  KYOTO       rain on stone and on paper, and a koto (plucked strings, Karplus-Strong) walking up the
-                      in-scale (D Eb G A Bb) gate by gate; at the lantern a swell of light
- 14 - 21  THE DESERT  a drone on D and A, slowly beating; dry wind; the caravan's bells; the falling star a rising
-                      glass tone; the sand-wind gusting into the spray
- 21 - 28  THE OCEAN   waves breaking on their frames, each with its shimmer (the living light), the hiss of the swash
- 28 - 35  THE CITY    a pulse at 120 beats a minute under a sidechained pad, rain, and key clicks as the windows type
- 35 - 40  ABOVE       a soaring swell on D major, strings of sine rising; the fall; and the fjord's wind again,
-                      resolving into the first second, so the film loops in sound as it does in picture
+  0 -  7  GLACIER   glass harmonica (sine partials, slow bowed attack, beating) over a cold low air; drips;
+                    the sunrise a rising shimmer
+  7 - 14  VOLCANO   deep brass swelling on D and A, taiko as the wave strikes the lava, the hiss of steam, surf
+ 14 - 21  TERRACES  bamboo flute (breathy sine with vibrato) playing the theme over monsoon rain, rising as the sun
+                    breaks through; a distant train
+ 21 - 28  SALT      a solo voice (a sawtooth through vowel formants), the flamingos' wings and splashes
+ 28 - 35  CANYON    hand drum and wind in the slot; trickling sand; the rush up is a rising whoosh into a bright chord
+ 35 - 43  KELP      underwater rumble, a whale-like cello (portamento) as the shark passes, bubbles
+ 43 - 51  CITY      a pulsing synth at 120 bpm, rain, neon hum at the sign, the train, the dive and the climb
+ 51 - 60  SPACE     full choir on D major, swelling at the dawn; the fall; and the glass harmonica again, resolving
+                    into the first second so the film loops in sound as it does in picture
 Everything goes through one circular convolution reverb (its tail wraps round to the start, so the loop is seamless),
 and the mix is set to -14 LUFS integrated (BS.1770) with true peak held under -1 dBTP by a look-ahead limiter.
 """
 import os, wave, json, math
 import numpy as np
 from scipy import signal
-from numba import njit
 
 SR = 48000
-DUR = 40.0
+DUR = 60.0
 N = int(SR * DUR)
 T = np.arange(N) / SR
 RNG = np.random.default_rng(2026)
-SYNC = dict(rain=6.0, gates=7.0, gust=9.85, bell=10.95, lantern=13.9, moon=14.0, caravan=15.2, star=18.15, avalanche=19.2,
-            star2=19.95, streams=20.9, first_wave=21.1, train=29.9, lightning=32.9, lightning2=34.05,
-            big_wave=23.7, through_wave=27.9, windows=29.0, rise=31.0, clouds=34.8, space=36.4, tip=37.6, dive=38.6,
-            home=39.97)                                  # the picture's events (film.py uses this same map)
-WAVES = [21.1, 23.7, 26.4]                                     # when the ocean's waves break on the bar (ocean.wave_state)
+SYNC = dict(glacier_macro=2.05, sunrise=2.6, mouth=6.8, wave_macro=8.9, strike=11.9, terrace_macro=16.2, sun_break=17.4,
+            salt_macro=22.5, flamingos=24.4, canyon_macro=30.5, rush=33.2, sky=34.9, kelp_macro=37.0, shark=39.8,
+            bubbles=40.6, sign=45.5, dive=46.8, train=47.6, climb=48.4, clouds=50.8, aurora=53.0, dawn=56.0, fall=56.6,
+            home=59.97)
+THEME = [62, 66, 69, 64, 59, 62]                  # D F# A E B D
 
 
 def hz(m): return 440.0 * 2 ** ((np.asarray(m, float) - 69) / 12)
 
 
+def seg(t0, dur):
+    i0 = max(int(t0 * SR), 0); i1 = min(int((t0 + dur) * SR), N)
+    return i0, i1, (np.arange(i0, i1) / SR) - t0
+
+
+def add(out, i0, i1, x, p=0.0):
+    """mix a mono segment into the stereo bed at pan p (-1 .. 1), wrapping round the loop"""
+    g = np.array([math.cos((p + 1) * math.pi / 4), math.sin((p + 1) * math.pi / 4)]) * math.sqrt(2)
+    idx = np.arange(i0, i1) % N
+    out[0, idx] += x * g[0]; out[1, idx] += x * g[1]
+
+
 def window(a, b, fa=0.5, fb=0.5):
-    """1 between a and b with soft ramps; wraps round the loop"""
     w = np.clip((T - a + fa) / fa, 0, 1) * np.clip((b + fb - T) / fb, 0, 1)
     return w * w * (3 - 2 * w)
 
 
-def env(t0, a, d):
-    x = T - t0
-    return np.where(x < 0, 0, np.where(x < a, x / max(a, 1e-4), np.exp(-(x - a) / d)))
-
-
-def band(lo, hi, order=2, n=N):
+def noise(lo, hi, n=N, order=2):
     b, a = signal.butter(order, [lo / (SR / 2), hi / (SR / 2)], "band")
     return signal.lfilter(b, a, RNG.standard_normal(n))
 
 
-def pan(x, p):
-    return np.stack([x * np.cos((p + 1) * np.pi / 4), x * np.sin((p + 1) * np.pi / 4)]) * np.sqrt(2)
+def adsr(x, a, r, dur):
+    return np.clip(x / max(a, 1e-4), 0, 1) * np.clip((dur - x) / max(r, 1e-4), 0, 1)
 
 
-def wind(level):
-    g = np.interp(T, np.linspace(0, DUR, 41), 0.55 + 0.45 * RNG.random(41))
-    g = signal.fftconvolve(g, np.hanning(SR // 2) / (SR / 4), "same")
-    out = np.stack([band(200, 900) * 0.6 + band(700, 2400) * 0.3, band(220, 950) * 0.6 + band(650, 2200) * 0.3])
-    return out * g * level
+# ---- instruments ---------------------------------------------------------------------------------------------------
+def harmonica(out, t0, m, dur, amp, p=0.0):
+    """glass harmonica: a wet rim bowed into a nearly pure tone, slow attack, slight beating"""
+    i0, i1, x = seg(t0, dur + 1.5)
+    f = hz(m)
+    s = np.sin(2 * np.pi * f * x + 0.002 * np.sin(2 * np.pi * 5 * x)) + 0.25 * np.sin(2 * np.pi * f * 2.001 * x) \
+        + 0.08 * np.sin(2 * np.pi * f * 3.003 * x) + 0.3 * np.sin(2 * np.pi * (f + 1.3) * x)
+    e = np.clip(x / 0.35, 0, 1) ** 2 * np.where(x < dur, 1.0, np.exp(-(x - dur) / 0.5))
+    add(out, i0, i1, s * e * amp * 0.5, p)
 
 
-def pad(notes, level, cutoff=900.0):
-    x = np.zeros((2, N))
-    for i, m in enumerate(notes):
-        for ch in range(2):
-            for det in (-0.07, 0.0, 0.06):
-                f = hz(m + det + 0.02 * ch); ph = RNG.random()
-                x[ch] += (2 * ((f * T + ph) % 1.0) - 1) / 3 * (0.9 if i < 2 else 0.55)
-    b, a = signal.butter(2, cutoff / (SR / 2))
-    return signal.lfilter(b, a, x) * level
+def brass(out, t0, m, dur, amp, p=0.0):
+    i0, i1, x = seg(t0, dur + 1.0)
+    f = hz(m); s = np.zeros_like(x)
+    for d in (-0.08, 0.0, 0.07):
+        s += 2 * ((f * 2 ** (d / 12) * x + RNG.random()) % 1.0) - 1
+    e = adsr(x, dur * 0.4, 1.0, dur + 1.0)
+    cut = 250 + 900 * e
+    b, a = signal.butter(2, 1200 / (SR / 2)); s = signal.lfilter(b, a, s) * (0.4 + 0.6 * cut / 1150)
+    add(out, i0, i1, s * e * amp / 3, p)
 
 
-def bell(t0, m, amp, dec=1.2, p=0.0):
-    x = T - t0; ok = x >= 0; s = np.zeros(N); f = hz(m)
-    for r, a, d in ((1.0, 1.0, dec), (2.76, 0.45, dec * 0.45), (5.4, 0.25, dec * 0.22), (8.93, 0.12, dec * 0.11)):
-        s[ok] += a * np.sin(2 * np.pi * f * r * x[ok]) * np.exp(-x[ok] / d)
-    s[ok] *= np.clip(x[ok] / 0.003, 0, 1)
-    return pan(s * amp, p)
+def taiko(out, t0, amp, p=0.0, f0=62.0):
+    i0, i1, x = seg(t0, 2.5)
+    f = f0 * (1 + 0.6 * np.exp(-x / 0.04))
+    s = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-x / 0.55) + noise(60, 800, len(x)) * np.exp(-x / 0.05) * 0.5
+    add(out, i0, i1, s * amp, p)
 
 
-@njit(cache=True)
-def _ks(n, period, damp, seed):
-    """Karplus-Strong: a burst of noise circulating in a delay line, averaged a little each pass (a plucked string)"""
-    out = np.zeros(n); buf = np.zeros(period)
-    s = seed
-    for i in range(period):
-        s = (s * 1103515245 + 12345) % 2147483648
-        buf[i] = (s / 1073741824.0) - 1.0
-    j = 0
-    for i in range(n):
-        a = buf[j]; b = buf[(j + 1) % period]
-        out[i] = a
-        buf[j] = damp * 0.5 * (a + b)
-        j = (j + 1) % period
-    return out
+def flute(out, t0, m, dur, amp, p=0.0):
+    i0, i1, x = seg(t0, dur + 0.4)
+    f = hz(m) * (1 + 0.006 * np.sin(2 * np.pi * 5.2 * x) * np.clip(x / 0.5, 0, 1))
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    s = np.sin(ph) + 0.12 * np.sin(2 * ph) + 0.4 * noise(hz(m) * 0.9, min(hz(m) * 3, 20000), len(x)) * 0.08
+    e = adsr(x, 0.12, 0.35, dur + 0.4)
+    add(out, i0, i1, s * e * amp, p)
 
 
-def koto(t0, m, amp, p=0.0):
-    n = int(SR * 2.5); period = int(round(SR / hz(m)))
-    s = _ks(n, period, 0.996, int(t0 * 1000) + int(m))
-    b, a = signal.butter(2, [hz(m) * 0.8 / (SR / 2), min(9000, hz(m) * 9) / (SR / 2)], "band"); s = signal.lfilter(b, a, s)
-    x = np.zeros(N); i = int(t0 * SR); k = min(n, N - i); x[i:i + k] = s[:k] * np.exp(-np.arange(k) / SR / 1.1)
-    return pan(x * amp, p)
+FORMANTS = dict(a=((800, 1.0), (1150, 0.5), (2900, 0.25)), o=((450, 1.0), (800, 0.4), (2830, 0.15)),
+                u=((325, 1.0), (700, 0.2), (2530, 0.1)))
 
 
-def rain(level):
-    hiss = np.stack([band(2500, 9000), band(2600, 9500)]) * 0.5
-    drops = np.zeros((2, N))
-    idx = RNG.integers(0, N, 2600)
-    for c in range(2):
-        d = np.zeros(N); d[idx[c::2]] = RNG.random(len(idx[c::2])) * 0.8
-        b, a = signal.butter(2, [1800 / (SR / 2), 6000 / (SR / 2)], "band")
-        drops[c] = signal.lfilter(b, a, d) * 6
-    return (hiss + drops) * level
+def voice(out, t0, m, dur, amp, p=0.0, vowel="a", vib=0.012):
+    i0, i1, x = seg(t0, dur + 0.6)
+    f = hz(m) * (1 + vib * np.sin(2 * np.pi * 5.5 * x + RNG.random() * 6) * np.clip(x / 0.6, 0, 1))
+    src = 2 * ((np.cumsum(f) / SR) % 1.0) - 1
+    s = np.zeros_like(x)
+    for fc, g in FORMANTS[vowel]:
+        b, a = signal.butter(2, [fc * 0.85 / (SR / 2), fc * 1.15 / (SR / 2)], "band")
+        s += signal.lfilter(b, a, src) * g
+    e = adsr(x, 0.3, 0.6, dur + 0.6)
+    add(out, i0, i1, s * e * amp, p)
 
 
-def whoosh(t0, length, amp, up=True):
-    w = np.clip((T - t0) / length, 0, 1); shape = np.sin(np.pi * w) ** 2 * (w < 1)
-    x = band(300, 6000) * shape
-    return np.stack([x, np.roll(x, 400)]) * amp
+def hand_drum(out, t0, amp, p=0.0, high=False):
+    i0, i1, x = seg(t0, 0.8)
+    f = (190.0 if high else 95.0) * (1 + 0.3 * np.exp(-x / 0.02))
+    s = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-x / (0.09 if high else 0.22)) + noise(800, 5000, len(x)) * np.exp(-x / 0.01) * 0.4
+    add(out, i0, i1, s * amp, p)
 
 
-def breaker(t0, amp):
-    x = (band(80, 700) * env(t0, 0.25, 0.9) + band(900, 5000) * env(t0 + 0.05, 0.1, 1.6) * 0.5)
-    sh = np.zeros(N)
-    for k in range(10):
-        sh += np.sin(2 * np.pi * hz(86 + [0, 2, 4, 7, 9, 12, 14, 16, 19, 21][k]) * T) * env(t0 + 0.1 + 0.07 * k, 0.02, 0.7) * 0.08
-    return pan(x * amp, -0.2) + pan(sh * amp, 0.3)
+def cello(out, t0, m0, m1, dur, amp, p=0.0):
+    """a whale-like cello: a bowed low string gliding between notes"""
+    i0, i1, x = seg(t0, dur + 0.8)
+    m = m0 + (m1 - m0) * np.clip(x / dur, 0, 1) ** 2 * (3 - 2 * np.clip(x / dur, 0, 1))
+    f = hz(m) * (1 + 0.004 * np.sin(2 * np.pi * 4.8 * x))
+    src = 2 * ((np.cumsum(f) / SR) % 1.0) - 1
+    b, a = signal.butter(2, [hz(m0) * 0.6 / (SR / 2), 1800 / (SR / 2)], "band")
+    s = signal.lfilter(b, a, src)
+    e = adsr(x, 0.6, 0.8, dur + 0.8)
+    add(out, i0, i1, s * e * amp, p)
 
 
-def city_pulse():
-    out = np.zeros((2, N)); beat = 0.5
-    kick = np.zeros(N); duck = np.ones(N)
-    for k in range(int(28.0 / beat), int(35.0 / beat)):
-        t0 = k * beat; x = T - t0; ok = (x >= 0) & (x < 0.4)
-        kick[ok] += np.sin(2 * np.pi * (45 * x[ok] + 1.8 * (1 - np.exp(-x[ok] / 0.03)))) * np.exp(-x[ok] / 0.18)   # a falling thud
-        duck[ok] = np.minimum(duck[ok], 0.35 + 0.65 * np.clip(x[ok] / 0.25, 0, 1))
-    bass = np.sin(2 * np.pi * hz(38) * T) * 0.6 + np.sin(2 * np.pi * hz(50) * T) * 0.3
-    clicks = np.zeros(N)
-    for t0 in np.sort(28.6 + 5.8 * RNG.random(70)):
-        i = int(t0 * SR); clicks[i:i + 300] += band(2000, 7000, n=300) * np.exp(-np.arange(300) / 60.0) * 0.6
-    w = window(28.0, 35.0, 0.5, 0.6)
-    return (pan(kick * 0.9, 0) + pan(bass * duck * 0.25, 0) + np.stack([clicks, np.roll(clicks, 900)])) * w
+def synth_pulse(out, t0, t1, notes, amp):
+    """the city: a filtered saw chord gated in sixteenths at 120 bpm, a kick on the beat ducking it"""
+    i0, i1, x = seg(t0, t1 - t0)
+    s = np.zeros_like(x)
+    for m in notes:
+        for d in (-0.06, 0.06):
+            s += 2 * ((hz(m + d) * x + RNG.random()) % 1.0) - 1
+    step = 0.125
+    gate = np.exp(-(x % step) / 0.05)
+    duck = 1 - 0.7 * np.exp(-(x % 0.5) / 0.12)
+    sweep = 400 + 2200 * (0.5 + 0.5 * np.sin(2 * np.pi * x / 8))
+    b, a = signal.butter(2, 1400 / (SR / 2)); s = signal.lfilter(b, a, s)
+    e = np.clip(x / 0.8, 0, 1) * np.clip((t1 - t0 - x) / 1.0, 0, 1)
+    add(out, i0, i1, s * gate * duck * e * amp / len(notes), 0.0)
+    for k in np.arange(t0, t1, 0.5):
+        j0, j1, y = seg(k, 0.4)
+        add(out, j0, j1, np.sin(2 * np.pi * 52 * y * (1 + 2 * np.exp(-y / 0.03))) * np.exp(-y / 0.12) * amp * 1.6 * np.interp(k, [t0, t0 + 0.8, t1 - 1, t1], [0, 1, 1, 0]))
 
 
+def choir(out, t0, dur, chord, amp):
+    for m in chord:
+        for k in range(4):
+            voice(out, t0 + 0.05 * k, m + 0.04 * (k - 1.5), dur, amp / 4, p=-0.7 + 0.45 * k, vowel="o" if m < 60 else "a", vib=0.008)
+
+
+def whoosh(out, t0, dur, amp, rise=True):
+    i0, i1, x = seg(t0, dur)
+    w = x / dur; shape = np.sin(np.pi * w) ** 2
+    s = noise(300, 7000, len(x)) * shape
+    b, a = signal.butter(1, (800 + 5000 * (w.mean() if rise else 0.5)) / (SR / 2))
+    add(out, i0, i1, signal.lfilter(b, a, s) * amp, 0.0)
+
+
+def bed(lo, hi, level, env_):
+    return np.stack([noise(lo, hi), noise(lo, hi)]) * level * env_[None]
+
+
+# ---- the score -----------------------------------------------------------------------------------------------------
 def render():
     out = np.zeros((2, N))
-    # the fjord, at the start and at the close of the loop
-    fj = window(0.0, 6.6, 0.01, 0.8) + window(38.8, 40.0, 0.6, 0.01)
-    out += wind(0.55) * (0.35 + 0.65 * fj) * (1 - 0.6 * window(28.0, 35.0))
-    out += pad([38, 45, 50, 54, 57, 64], 0.06, 700) * np.clip(fj + 0.25, 0, 1)
-    for k, m in enumerate([86, 88, 90, 93, 95, 98, 100, 102]):
-        out += bell(2.2 + 0.42 * k ** 1.15, m, 0.10 + 0.03 * k, 1.4, -0.4 + 0.1 * k)
-    out += pan(band(60, 220) * env(1.5, 0.05, 0.6) * 0.4, 0.4)                       # the ice
-    out += rain(0.17) * (window(5.8, 14.0, 0.8, 0.4) + 0.7 * window(28.0, 35.0, 0.3, 0.4))
-    # Kyoto: the koto walks up the gates
-    insen = [62, 63, 67, 69, 70, 74, 75, 79]
+    w = window
+    # air of each world: ice air, surf, monsoon rain, wind on the flat, canyon wind, the sea, city rain, the void
+    out += bed(150, 900, 0.05, w(-1.0, 7.0, 1.0, 1.0) + w(57.0, 61.0, 1.0, 1.0))
+    out += bed(80, 1500, 0.10, w(7.0, 14.2, 0.8, 1.0) * (0.6 + 0.4 * np.sin(2 * np.pi * T / 5.5) ** 2))
+    out += bed(2500, 9000, 0.07, w(13.6, 21.2, 1.2, 1.0))
+    out += bed(200, 1200, 0.04, w(20.8, 28.2, 1.0, 1.0))
+    out += bed(300, 2200, 0.05, w(27.8, 34.8, 1.0, 0.6))
+    out += bed(40, 300, 0.10, w(35.0, 43.0, 1.0, 1.0))
+    out += bed(2500, 9000, 0.06, w(43.0, 51.0, 1.0, 1.0))
+    # GLACIER: the theme on glass harmonica; drips; the sunrise shimmer
+    for k, m in enumerate(THEME):
+        harmonica(out, 0.2 + 1.05 * k, m + 12, 1.4, 0.10, p=-0.3 + 0.12 * k)
+    harmonica(out, SYNC["sunrise"], 74, 3.5, 0.06, 0.4); harmonica(out, SYNC["sunrise"] + 0.4, 78, 3.0, 0.05, -0.4)
+    harmonica(out, SYNC["sunrise"] + 0.8, 81, 2.6, 0.05, 0.1)
     for k in range(14):
-        out += koto(7.2 + 0.47 * k, insen[(k * 3) % len(insen)] - (12 if k % 4 == 0 else 0), 0.55, -0.5 + (k % 5) * 0.25)
-    out += pad([50, 57, 62, 65], 0.035, 1200) * window(7.0, 13.8, 0.6, 0.4)
-    out += whoosh(13.3, 1.2, 0.20)
-    out += bell(SYNC["lantern"], 81, 0.18, 2.5, 0.0)
-    # the gust through the gates, and the temple bell on the terrace
-    out += whoosh(SYNC["gust"] - 0.3, 1.6, 0.30) + wind(0.5) * window(SYNC["gust"] - 0.1, SYNC["gust"] + 0.9, 0.3, 0.8)
-    out += bell(SYNC["bell"], 43, 0.55, 4.0, -0.4) + bell(SYNC["bell"], 55, 0.25, 3.0, -0.4)
-    # the desert
-    drone = np.sin(2 * np.pi * hz(38) * T) + 0.6 * np.sin(2 * np.pi * hz(45) * T * 1.002) + 0.3 * np.sin(2 * np.pi * hz(50) * T * 0.998)
-    out += pan(drone * 0.12 * window(14.0, 21.0, 0.6, 0.5), 0.0)
-    out += wind(0.35) * window(14.0, 21.0, 0.6, 0.5)
-    for k in range(9):
-        out += bell(SYNC["caravan"] + 0.55 * k, 83 + (k % 3) * 2, 0.05, 0.5, 0.6)
-    g = np.clip((T - SYNC["star"]) / 0.8, 0, 1); ok = (T > SYNC["star"]) & (T < SYNC["star"] + 1.6)
-    star = np.zeros(N); star[ok] = np.sin(2 * np.pi * np.cumsum(hz(96 + 12 * g[ok])) / SR) * np.exp(-(T[ok] - SYNC["star"]) / 0.6)
-    out += pan(star * 0.12, 0.5)
-    out += whoosh(20.2, 1.4, 0.35)
-    out += pan(band(40, 400) * env(SYNC["avalanche"], 0.4, 1.0) * 0.6 + band(1500, 6000) * env(SYNC["avalanche"] + 0.2, 0.5, 0.8) * 0.15, 0.3)
-    g2 = np.clip((T - SYNC["star2"]) / 0.8, 0, 1); ok2 = (T > SYNC["star2"]) & (T < SYNC["star2"] + 1.6)
-    st2 = np.zeros(N); st2[ok2] = np.sin(2 * np.pi * np.cumsum(hz(98 + 12 * g2[ok2])) / SR) * np.exp(-(T[ok2] - SYNC["star2"]) / 0.6)
-    out += pan(st2 * 0.10, -0.5)
-    # the ocean
-    for t0 in WAVES:
-        out += breaker(t0, 0.55)
-    out += np.stack([band(150, 1200), band(160, 1300)]) * 0.28 * window(21.0, 28.0, 0.5, 0.4)
-    out += whoosh(27.4, 1.0, 0.45)
-    # the city
-    out += city_pulse() * 0.4
-    tr = band(50, 300) * window(SYNC["train"] - 0.4, SYNC["train"] + 1.3, 0.4, 0.5)
-    clack = np.zeros(N)
-    for k in range(14):
-        i = int((SYNC["train"] - 0.3 + 0.13 * k) * SR); clack[i:i + 600] += band(800, 3000, n=600) * np.exp(-np.arange(600) / 120.0)
-    out += pan(tr * 0.5 + clack * 0.5, 0.2)
-    for t0 in (SYNC["lightning"], SYNC["lightning2"]):
-        out += pan(band(30, 220) * env(t0 + 0.5, 0.3, 1.4) * 0.7, -0.3)          # thunder, far off, after the flash
-    out += pad([50, 57, 62, 66, 69], 0.05, 1800) * window(28.2, 35.0, 0.5, 0.5)
-    # above it all: the swell, the fall
-    sw = window(34.8, 39.4, 1.2, 0.8) * np.clip((T - 34.0) / 3.5, 0, 1)
-    out += pad([38, 50, 54, 57, 62, 66, 69, 74], 0.09, 2600) * sw
-    for k, m in enumerate([74, 78, 81, 86, 90, 93]):
-        out += bell(35.4 + 0.5 * k, m, 0.08, 2.2, -0.5 + 0.2 * k)
-    out += whoosh(SYNC["dive"] - 0.4, 1.4, 0.45)
+        tk = 0.3 + 0.5 * k + 0.2 * RNG.random()
+        if tk > 7: break
+        i0, i1, x = seg(tk, 0.25)
+        add(out, i0, i1, np.sin(2 * np.pi * (1800 + 900 * RNG.random()) * x * (1 + 2 * x)) * np.exp(-x / 0.03) * 0.05, RNG.uniform(-0.8, 0.8))
+    # VOLCANO: deep brass, the crest, the strike
+    brass(out, 6.6, 38, 7.4, 0.22, -0.2); brass(out, 7.4, 45, 6.6, 0.16, 0.2); brass(out, 10.8, 50, 3.6, 0.12, 0.0)
+    whoosh(out, SYNC["wave_macro"] - 1.2, 2.4, 0.10)
+    taiko(out, SYNC["strike"], 0.9); taiko(out, SYNC["strike"] + 0.42, 0.5, 0.3); taiko(out, SYNC["strike"] - 1.0, 0.35, -0.3, 80)
+    i0, i1, x = seg(SYNC["strike"], 3.0)
+    add(out, i0, i1, noise(1500, 9000, len(x)) * np.clip(x / 0.05, 0, 1) * np.exp(-x / 1.1) * 0.35, 0.1)
+    # TERRACES: bamboo flute and the theme, rising at the sun break
+    for k, m in enumerate(THEME):
+        flute(out, 14.4 + 0.55 * k, m + 12, 0.6, 0.12, 0.2)
+    for k, m in enumerate([74, 76, 78, 81, 83, 86]):
+        flute(out, SYNC["sun_break"] + 0.35 * k, m, 0.5 if k < 5 else 2.2, 0.11, 0.1 - 0.05 * k)
+    flute(out, 19.4, 81, 1.6, 0.08, 0.0); flute(out, 20.4, 78, 1.4, 0.07, 0.0)
+    # SALT: the solo voice; wings and splashes at the take-off
+    voice(out, 21.2, 62, 2.4, 0.16, -0.1); voice(out, 23.6, 69, 1.4, 0.15, 0.0); voice(out, 25.0, 74, 2.2, 0.14, 0.1)
+    voice(out, 27.2, 71, 1.4, 0.11, 0.0, "o")
+    for k in range(40):
+        tk = SYNC["flamingos"] + 0.05 * k + 0.03 * RNG.random()
+        i0, i1, x = seg(tk, 0.2)
+        add(out, i0, i1, noise(400, 3000, len(x)) * np.exp(-x / 0.05) * 0.06 * (1 - k / 45), RNG.uniform(-0.6, 0.6))
+    # CANYON: hand drum and wind; the rush up into a bright chord
+    for k, tk in enumerate(np.arange(28.4, 34.0, 0.25)):
+        if k % 8 in (0, 3, 6) or (tk > 32.0 and k % 2 == 0): hand_drum(out, tk, 0.25, -0.2, high=k % 8 == 3)
+        if k % 8 == 5: hand_drum(out, tk, 0.15, 0.3, high=True)
+    harmonica(out, SYNC["canyon_macro"] - 0.3, 69, 1.8, 0.05, 0.2)
+    whoosh(out, SYNC["rush"] - 0.4, 2.2, 0.28)
+    for m in (62, 66, 69, 74, 78):
+        voice(out, SYNC["sky"] - 0.3, m, 1.2, 0.035, 0.0, "a", 0.004)
+    # KELP: the whale-like cello as the shark passes; bubbles
+    cello(out, 35.8, 38, 43, 2.6, 0.14, -0.2); cello(out, SYNC["shark"] - 1.3, 50, 45, 2.4, 0.16, 0.2)
+    cello(out, SYNC["shark"] + 1.2, 43, 50, 2.2, 0.12, 0.0); cello(out, 41.8, 45, 54, 1.5, 0.08, 0.0)
+    harmonica(out, SYNC["kelp_macro"] - 0.2, 66, 1.6, 0.04, -0.2)
+    for k in range(60):
+        tk = SYNC["bubbles"] + 0.05 * k + 0.02 * RNG.random()
+        i0, i1, x = seg(tk, 0.08)
+        add(out, i0, i1, np.sin(2 * np.pi * (500 + 1200 * RNG.random()) * x * (1 + 6 * x)) * np.exp(-x / 0.015) * 0.05, RNG.uniform(-0.7, 0.7))
+    # CITY: the pulse, the hum of the sign, the dive, the train, the climb
+    synth_pulse(out, 43.0, 51.2, [50, 57, 62, 66], 0.16)
+    i0, i1, x = seg(SYNC["sign"] - 1.2, 2.4)
+    add(out, i0, i1, (np.sin(2 * np.pi * 120 * x) + 0.5 * np.sin(2 * np.pi * 240 * x)) * np.sin(np.pi * x / 2.4) ** 2 * 0.05, 0.2)
+    whoosh(out, SYNC["dive"] - 0.4, 1.4, 0.22)
+    i0, i1, x = seg(SYNC["train"] - 1.0, 2.4)
+    add(out, i0, i1, noise(40, 400, len(x)) * np.sin(np.pi * x / 2.4) ** 2 * 0.25, 0.0)
+    whoosh(out, SYNC["climb"], 2.6, 0.18)
+    # SPACE: the choir, the dawn, the fall, the glass harmonica again
+    choir(out, 51.0, 4.6, [50, 57, 62, 66], 0.10)
+    choir(out, 55.0, 2.4, [50, 57, 62, 69], 0.12)
+    choir(out, SYNC["dawn"] - 0.2, 2.0, [54, 62, 66, 74], 0.13)
+    harmonica(out, SYNC["aurora"] - 0.2, 78, 2.4, 0.04, 0.3)
+    whoosh(out, SYNC["fall"], 2.0, 0.22)
+    for k, m in enumerate([74, 69, 66]):
+        harmonica(out, 57.6 + 0.7 * k, m, 1.4, 0.08, 0.2 - 0.2 * k)
     return out
 
 
@@ -257,7 +301,7 @@ def write(path):
     with wave.open(path, "wb") as w:
         w.setnchannels(2); w.setsampwidth(3); w.setframerate(SR); w.writeframes(raw.tobytes())
     with open(os.path.join(os.path.dirname(path), "sync.json"), "w") as f:
-        json.dump(dict(fps=30, events=SYNC, waves=WAVES), f, indent=1)
+        json.dump(dict(fps=30, events=SYNC), f, indent=1)
     print("score: %s  %.2f LUFS  %.2f dBTP" % (path, lufs(x), true_peak(x)))
     return path
 

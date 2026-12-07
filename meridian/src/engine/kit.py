@@ -90,3 +90,12 @@ def surface(T, idx, rad, key, name, alpha=1.0, wlo=-2.4, whi=0.3, tint=0.15, P=N
 def lit(Nn, L, vis=1.0):
     """the cosine law toward a unit light direction, with a shadow factor"""
     return np.clip(Nn @ np.asarray(L, np.float64), 0, 1) * vis
+
+
+def fade(g, t, tc, half, ramp=0.6):
+    """a hero set faded in and out over `ramp` seconds at the ends of its window |t - tc| < half (no pops)"""
+    if g is None: return None
+    k = float(N.ss(half - abs(t - tc), 0.0, ramp))
+    g = g.take(np.arange(g.n))                       # a copy: hero sets are often cached
+    g.color = (g.color * k).astype(np.float32); g.alpha = (np.asarray(g.alpha) * k).astype(np.float32)
+    return g

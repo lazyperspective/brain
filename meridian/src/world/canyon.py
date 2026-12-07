@@ -27,7 +27,7 @@ ROCK = S.lin("#d8643a"); ROCK_DEEP = S.lin("#6a1c16"); ROCK_GLOW = S.lin("#ff9a4
 SUNC = S.lin("#fff0d4"); SKYC = S.lin("#7fb8ff"); SAND = S.lin("#f0b070")
 SUN_DIR = np.array([0.03, 1.0, 0.05]); SUN_DIR /= np.linalg.norm(SUN_DIR)
 
-SPEED = J.Track(5.0, [(28.8, 29.9, -3.0), (30.7, 31.7, 5.0), (31.8, 33.2, 8.0), (33.4, 34.6, 5.0)])
+SPEED = J.Track(5.0, [(28.8, 29.9, -3.0), (30.7, 31.7, 5.0), (31.8, 33.2, 6.0), (33.4, 34.6, 2.0)])
 GLANCE = [(29.3, 30.3, 22.0), (30.7, 31.6, -22.0)]          # the look at the wall turns the eye, not the flight
 HYAW = J.Track(J.ORIENT["yaw"](27.0) - Y0, [s for s in J.ORIENT["yaw"].steps if 26.0 <= s[0] and s[1] <= 36.0 and s not in GLANCE])
 HPITCH = J.Track(0.0, [(32.9, 34.7, 84.0)])
@@ -234,10 +234,10 @@ def beams(t, cam, A):
 def sky_shade(D, t):
     """noon: deep blue overhead, white round the sun, blinding as we rise into it"""
     y = np.clip(D[:, 1], -0.2, 1); c = D @ SUN_DIR
-    up = float(N.ss(t, 33.6, 35.2))
-    col = SKYC[None] * (0.12 + 0.2 * (1 - y))[:, None] * (1.0 + 12.0 * up)
+    up = float(N.sss(t, 32.8, 35.4))
+    col = SKYC[None] * (0.12 + 0.2 * (1 - y))[:, None] * (1.0 + 3.5 * up)
     col += SUNC[None] * (np.exp((c - 1) * 30) * 8 + np.exp((c - 1) * 4) * 0.4)[:, None] * (1 + 3 * up)
-    col += SUNC[None] * 3.0 * up
+    col += SUNC[None] * 1.2 * up
     return col
 
 
@@ -247,8 +247,8 @@ def fog(t):
 
 
 def look(t):
-    up = float(N.ss(t, 33.8, 35.4))
-    return dict(exposure=3.0 + 0.9 * up, bloom=0.08 + 0.08 * up, halation=0.10, streaks=0.05, sat=1.12, contrast=1.08,
+    up = float(N.sss(t, 33.0, 35.6))
+    return dict(exposure=3.0 + 0.1 * up, bloom=0.08 + 0.08 * up, halation=0.10, streaks=0.05, sat=1.12, contrast=1.08,
                 tint=(1.04, 0.99, 0.96), shadows=(1.0, 0.92, 1.04), highlights=(1.02, 1.0, 0.96), vignette=0.34,
                 hal_threshold=1.0)
 
@@ -258,10 +258,19 @@ def hdr(t):
     cam, cam0, cam1 = kit.shutter(camera, t)
     fg = fog(t)
     fr = Frame(cam, cam0, cam1, A, fog=fg)
-    fr.add(wall_glyphs(t, cam), solid=True, max_sub=12)
+    wg = wall_glyphs(t, cam)
+    gone = float(N.sss(t, 33.0, 34.6))                 # the rim dissolves into the light as we rise out of the slot:
+    if gone > 0:                                       # glyph by glyph (a faded solid would still black out the sky)
+        P = wg.pos
+        hsh = np.mod(np.sin(P[:, 0] * 12.9898 + P[:, 1] * 78.233 + P[:, 2] * 37.719) * 43758.5453, 1.0)
+        keep = hsh > gone
+        edge = np.clip((hsh - gone) / 0.08, 0, 1).astype(np.float32)    # the last glyphs to go flare as they go
+        wg.color = wg.color * (1 + 2.0 * (1 - edge) * gone)[:, None].astype(np.float32)
+        wg = wg.take(np.nonzero(keep)[0])
+    fr.add(wg, solid=True, max_sub=12)
     if abs(t - T_MACRO) < 2.5:
-        fr.add(hero_now(t), solid=True, max_sub=16)
-        fr.add(hero_beam(t, cam, A), solid=False, max_sub=8)
+        fr.add(kit.fade(hero_now(t), t, T_MACRO, 2.5), solid=True, max_sub=16)
+        fr.add(kit.fade(hero_beam(t, cam, A), t, T_MACRO, 2.5), solid=False, max_sub=8)
     fr.add(motes(t, cam, A), solid=False, max_sub=12)
     fr.add(beams(t, cam, A), solid=False, max_sub=6, gas=10.0)
     fr.add(sand(t, cam, A), solid=False, max_sub=24)

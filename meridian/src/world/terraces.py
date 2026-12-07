@@ -26,7 +26,7 @@ from .. import journey as J
 FILE = "world/terraces.py"
 Y0 = 43.8                                          # the camera's yaw at the macro: this world's +z
 T_MACRO = 16.2
-T_SUN = 17.4                                       # the sun breaks through
+T_SUN = 17.1                                       # the sun breaks through
 STEP = 1.6                                         # height of one terrace (m)
 TEA = S.lin("#1fa85a"); TEA_DARK = S.lin("#0b4a2c"); TEA_LIT = S.lin("#a8ff6a")
 EARTH = S.lin("#4a3424"); STONE = S.lin("#8a8a84"); SKY = S.lin("#9fb6b0")
@@ -40,7 +40,9 @@ PATH = J.Path(12.8, 22.4, T_MACRO, (0.0, 2.4, 0.0), SPEED, HYAW, HPITCH)
 
 def camera(t):
     near = math.exp(-((t - T_MACRO) / 0.8) ** 2)
-    return J.camera(PATH, t, t, focus=40.0 * (1 - near) + 3.3 * near, aperture=2.0 + 6.0 * near, yaw_offset=-Y0)
+    hold = math.exp(-((t - T_MACRO) / 1.3) ** 2)                 # focus racks out slowly, following the hedge away
+    tight = math.exp(-((t - T_MACRO) / 0.45) ** 2)               # the shallow focus lets go quickly on the pull-back
+    return J.camera(PATH, t, t, focus=40.0 * (1 - hold) + 3.3 * hold, aperture=0.8 + 7.2 * tight, yaw_offset=-Y0)
 
 
 # the hill is shaped round the flight: under the camera's path the hedges pass just below the lens at the macro
@@ -68,7 +70,7 @@ def base(x, z):
     h = max(h, -70.0 + 1.0 * N.noise2(x * 0.02, z * 0.02, 73))    # the valley floor: flooded paddies
     far = z - 135.0
     if far > 0.0:                                                 # the far slope, terraced too
-        h = max(h, -70.0 + 0.8 * far + 14.0 * N.noise2(x * 0.008, z * 0.008, 74))
+        h = max(h, -70.0 + 0.8 * far + 0.0011 * far * far + 14.0 * N.noise2(x * 0.008, z * 0.008, 74))   # closing in a peak
     return h
 
 
@@ -155,8 +157,8 @@ def hill_glyphs(t, cam):
     P = T["P"][idx].astype(np.float64); Nn = T["N"][idx]; ao = T["ao"][idx]; f = T["frac"][idx]
     stone = T["stone"][idx]; paddy = T["paddy"][idx]
     hedge = np.exp(-((f - 0.42) / 0.2) ** 2) * (1 - stone) * (1 - paddy)
-    alb = (TEA[None] * hedge[:, None] + EARTH[None] * (1 - hedge)[:, None] * 0.7) * (1 - stone)[:, None] + STONE[None] * 0.5 * stone[:, None]
-    sky = (0.55 + 0.45 * Nn[:, 1:2]) * ao[:, None] * SKY[None] * 0.6
+    alb = (TEA[None] * hedge[:, None] * 1.3 + EARTH[None] * (1 - hedge)[:, None] * 0.45)   # bright rows, dark risers: lines of text * (1 - stone)[:, None] + STONE[None] * 0.5 * stone[:, None]
+    sky = (0.55 + 0.45 * Nn[:, 1:2]) * ao[:, None] * SKY[None] * 1.9
     lit = sunlight(T["row"][idx], t, P)[:, None]
     sun = kit.lit(Nn, SUN_DIR)[:, None] * SUNC[None] * 3.2 * lit
     rad = alb * (sky + sun)
@@ -233,11 +235,11 @@ def sky_shade(D, t):
     el = np.clip(y, -0.3, 1)
     u = D[:, 0] / np.maximum(y + 0.1, 0.04); w = D[:, 2] / np.maximum(y + 0.1, 0.04)
     cl = N.vfbm2(u * 0.5 - t * 0.04, w * 0.5, 5, 7601)
-    base = S.lin("#5d6e6c") * 0.6
+    base = S.lin("#7d908c") * 1.0
     c = D @ SUN_DIR
     gap = float(N.ss(t, T_SUN - 0.6, T_SUN + 1.2))
     hole = N.ss(c, 0.80 - 0.15 * gap, 0.98) * gap
-    col = base[None] * (0.5 + 0.6 * N.ss(cl, -0.3, 0.4))[:, None] * (0.5 + 0.5 * N.ss(el, -0.05, 0.5))[:, None]
+    col = base[None] * (0.8 + 0.3 * N.ss(cl, -0.3, 0.4))[:, None] * (0.5 + 0.5 * N.ss(el, -0.05, 0.5))[:, None]
     col += hole[:, None] * (SUNC[None] * 2.0 * N.ss(cl, -0.1, 0.3)[:, None] + S.lin("#bfe0ff")[None] * 0.6)
     col += np.exp((c - 1) * 60.0)[:, None] * SUNC[None] * 12.0 * gap
     return col
@@ -245,13 +247,13 @@ def sky_shade(D, t):
 
 def fog(t):
     lit = float(N.ss(t, T_SUN, T_SUN + 1.5))
-    return V.Fog(a=0.008, y0=-70.0, Hs=22.0, b=0.0011, amb=tuple((S.lin("#8fa39f") * (0.16 + 0.14 * lit)).tolist()),
+    return V.Fog(a=0.0055, y0=-70.0, Hs=22.0, b=0.0008, amb=tuple((S.lin("#9fb3ae") * (0.26 + 0.12 * lit)).tolist()),
                  sun=tuple(SUN_DIR), sun_col=tuple((SUNC * 0.035 * lit).tolist()), g=0.6, far=3000.0)
 
 
 def look(t):
     lit = float(N.ss(t, T_SUN, T_SUN + 1.0))
-    return dict(exposure=3.0 - 0.9 * lit, bloom=0.07, halation=0.08, streaks=0.04, sat=1.15, contrast=1.06,
+    return dict(exposure=3.5 - 1.3 * lit, bloom=0.07, halation=0.08, streaks=0.04, sat=1.15, contrast=1.06,
                 tint=(0.97, 1.02, 0.98), shadows=(0.92, 1.04, 1.02), highlights=(1.05, 1.02, 0.92), vignette=0.32)
 
 
@@ -261,7 +263,7 @@ def hdr(t):
     fg = fog(t)
     fr = Frame(cam, cam0, cam1, A, fog=fg)
     fr.add(hill_glyphs(t, cam), solid=True, max_sub=12)
-    if abs(t - T_MACRO) < 2.5: fr.add(hero_glyphs(), solid=True, max_sub=12)
+    if abs(t - T_MACRO) < 2.5: fr.add(kit.fade(hero_glyphs(), t, T_MACRO, 2.5), solid=True, max_sub=12)
     fr.add(train(t, cam, A), solid=True, max_sub=24)
     fr.add(mist(t, cam, A), solid=False, gas=18.0, max_sub=6)
     fr.add(rain(t, cam, A), solid=False, max_sub=24)

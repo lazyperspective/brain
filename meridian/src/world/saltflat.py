@@ -30,7 +30,7 @@ SUN_AZ, SUN_EL = -42.0, 2.6
 SUN_DIR = np.array([math.sin(math.radians(SUN_AZ)) * math.cos(math.radians(SUN_EL)), math.sin(math.radians(SUN_EL)),
                     math.cos(math.radians(SUN_AZ)) * math.cos(math.radians(SUN_EL))])
 
-SPEED = J.Track(9.0, [(21.4, 22.4, -5.0), (23.0, 25.0, 3.0), (26.0, 28.4, 3.0)])
+SPEED = J.Track(9.0, [(21.0, 22.2, -7.6), (22.8, 24.8, 4.6), (26.0, 28.4, 3.0)])
 HYAW = J.Track(J.ORIENT["yaw"](20.0) - Y0, [s for s in J.ORIENT["yaw"].steps if 20.0 <= s[0] and s[1] <= 30.0])
 HPITCH = J.Track(-22.0, [(21.0, 22.9, 22.0), (25.8, 27.8, 13.0)])
 PATH = J.Path(19.8, 29.4, T_MACRO, (0.0, 0.75, 0.0), SPEED, HYAW, HPITCH)
@@ -317,7 +317,7 @@ def hdr(t):
     # the crust, lying in the brine
     cf = Frame(cam, cam0, cam1, A, fog=fg)
     cf.add(crust_glyphs(t, cam), solid=False, max_sub=10)
-    if abs(t - T_MACRO) < 2.6: cf.add(hero_now(t), solid=False, max_sub=16)
+    if abs(t - T_MACRO) < 2.6: cf.add(kit.fade(hero_now(t), t, T_MACRO, 2.6), solid=False, max_sub=16)
     cf.add(dust(t, cam, A), solid=False, max_sub=12)
     ci, _ = cf.render()
     img = img * (1 - 0.35 * np.clip(ci.mean(2, keepdims=True) * 4, 0, 1)) + ci

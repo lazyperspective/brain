@@ -87,16 +87,20 @@ class Frame:
                 gas_img = v if gas_img is None else gas_img + v
                 continue
             coc = self.cam.coc(s.z) * pxs if (dof and self.cam.aperture > 0) else np.zeros(s.n, np.float32)
-            sh = coc < radii[0]
+            # glyphs hand over from the sharp pass to the first bokeh bin across a band of blur, not at one
+            # threshold (a whole sky switching passes in one frame was a flash)
+            wb = np.clip((coc - 0.6 * radii[0]) / (0.4 * radii[0]), 0.0, 1.0)
+            sh = wb < 1.0
             if sh.any():
-                a = s.take(sh) if not sh.all() else s
+                a = s.take(sh)
+                a.alpha = (a.alpha * (1.0 - wb[sh])).astype(np.float32)
                 a.soft = (a.soft * (1.0 + 0.55 * coc[sh])).astype(np.float32)
                 R.draw(solid_buf if (solid and body > 0) else sharp, a, self.atl, max_sub)
-            if sh.all(): continue
+            if not (wb > 0).any(): continue
             lf = np.interp(coc, radii, np.arange(len(BINS)))
             for bi in range(len(BINS)):
-                wgt = np.clip(1 - np.abs(lf - bi), 0, 1) * (~sh)
-                if bi == len(BINS) - 1: wgt = np.where((~sh) & (coc > radii[-1]), 1.0, wgt)
+                wgt = np.clip(1 - np.abs(lf - bi), 0, 1) * wb
+                if bi == len(BINS) - 1: wgt = np.where(coc > radii[-1], 1.0, wgt)
                 sel = wgt > 0.01
                 if not sel.any(): continue
                 b = s.take(sel); b.alpha = (b.alpha * wgt[sel]).astype(np.float32)

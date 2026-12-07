@@ -31,7 +31,7 @@ KELP = S.lin("#8a7a2a"); KELP_LIT = S.lin("#d8c24a"); SEA = S.lin("#0b5c66"); DE
 SUNW = S.lin("#c8fff4"); BIO = S.lin("#38b8ff"); SAND = S.lin("#7a8a7a"); SHARK = S.lin("#3a5868")
 SUN_DIR = np.array([0.15, 1.0, 0.25]); SUN_DIR /= np.linalg.norm(SUN_DIR)
 
-SPEED = J.Track(2.6, [(38.2, 39.6, 1.0), (40.6, 42.6, 3.5)])
+SPEED = J.Track(2.6, [(35.4, 36.5, -1.9), (37.3, 39.8, 2.9), (40.6, 42.6, 3.5)])
 HYAW = J.Track(J.ORIENT["yaw"](34.0) - Y0, [s for s in J.ORIENT["yaw"].steps if 33.0 <= s[0] and s[1] <= 44.0])
 HPITCH = J.Track(-14.0, [(36.0, 38.0, 12.0), (40.6, 43.0, 50.0)])
 PATH = J.Path(33.8, 44.2, T_MACRO, (0.0, -12.0, 0.0), SPEED, HYAW, HPITCH)
@@ -238,30 +238,55 @@ def shark_pose(t):
 
 @functools.lru_cache(maxsize=1)
 def shark_template():
-    ns, nt = 160, 64
-    s, th = np.meshgrid(np.linspace(0, 1, ns), np.linspace(0, 2 * np.pi, nt, endpoint=False), indexing="ij")
+    """the whale shark in its own frame (s along the body 0 head .. 1 tail; x side, y up): a broad flat head, a body
+    widest behind the gills, a dorsal fin, two pectoral fins, a tall tail; pale spots and stripes on the back"""
+    ns, nt = 220, 72
+    s, th = np.meshgrid(np.linspace(0, 0.93, ns), np.linspace(0, 2 * np.pi, nt, endpoint=False), indexing="ij")
     s = s.ravel(); th = th.ravel()
-    prof = 0.85 * np.sqrt(np.clip(s * 6, 0, 1)) * (1 - s) ** 0.9 + 0.05
-    h = np.cos(th) * prof * 0.75; w = np.sin(th) * prof * 1.15
-    spots = (np.sin(s * 70) * np.sin(th * 9 + s * 3) > 0.75) & (np.cos(th) > -0.2)
-    belly = np.cos(th) < -0.3
-    return s, th, h, w, spots, belly
+    prof = 1.05 * np.clip(s * 7 + 0.25, 0, 1) ** 0.5 * (1 - s) ** 1.05 + 0.04
+    flat = 0.5 + 0.3 * np.clip(s * 3, 0, 1)                      # the head is broad and flat
+    x = np.sin(th) * prof * 1.25; y = np.cos(th) * prof * flat
+    n = np.stack([np.sin(th) / 1.25, np.cos(th) / flat, np.zeros_like(th)], -1)
+    parts = [(s, x, y, n, np.zeros(len(s), int))]
+    r = np.random.default_rng(7)
+    def fin(k, s0, s1, base, tip, kind):
+        a = r.uniform(0, 1, k); b = r.uniform(0, 1, k)
+        m = a + b > 1; a[m] = 1 - a[m]; b[m] = 1 - b[m]
+        P0 = np.array(base[0]); P1 = np.array(base[1]); P2 = np.array(tip)
+        P = P0[None] + a[:, None] * (P1 - P0)[None] + b[:, None] * (P2 - P0)[None]
+        nn = np.cross(P1 - P0, P2 - P0); nn = nn / np.linalg.norm(nn)
+        return (P[:, 0], P[:, 1], P[:, 2], np.tile(nn, (k, 1)), np.full(k, kind))
+    for sg in (-1, 1):                                            # pectoral fins: (s, x, y)
+        parts.append(fin(900, 0, 0, ((0.20, sg * 0.75, -0.25), (0.33, sg * 0.70, -0.25)), (0.36, sg * 2.2, -0.75), 1))
+    parts.append(fin(700, 0, 0, ((0.38, 0.0, 0.55), (0.52, 0.0, 0.45)), (0.55, 0.0, 1.35), 2))         # dorsal fin
+    parts.append(fin(1000, 0, 0, ((0.90, 0.0, 0.05), (0.97, 0.0, 0.05)), (1.06, 0.0, 1.9), 3))         # tail, upper lobe
+    parts.append(fin(600, 0, 0, ((0.90, 0.0, -0.05), (0.97, 0.0, -0.05)), (1.02, 0.0, -1.0), 3))       # lower lobe
+    S_ = np.concatenate([p[0] for p in parts]); X = np.concatenate([p[1] for p in parts]); Y = np.concatenate([p[2] for p in parts])
+    Nn = np.concatenate([p[3] for p in parts]); kind = np.concatenate([p[4] for p in parts])
+    up = (Y > 0) | (kind > 0)
+    spots = up & ((np.sin(S_ * 90) * np.sin(X * 14 + 0.5) > 0.72) | (np.abs(np.sin(S_ * 26)) < 0.05)) & (kind < 3)
+    belly = (Y < -0.15) & (kind == 0)
+    return S_, X, Y, Nn, spots, belly
 
 
 def shark(t, cam, A):
     head, hd = shark_pose(t)
-    s, th, h, w, spots, belly = shark_template()
-    L = 9.0
-    side = np.cross([0, 1.0, 0], hd); side /= np.linalg.norm(side)
-    wag = 0.6 * np.sin(2.2 * t - s * 5.0) * s ** 2
-    P = head[None] - hd[None] * (s * L)[:, None] + side[None] * (w + wag)[:, None] + np.array([0, 1.0, 0])[None] * h[:, None]
-    nrm = side[None] * np.sin(th)[:, None] + np.array([0, 1.0, 0])[None] * np.cos(th)[:, None]
+    s, x, y, n, spots, belly = shark_template()
+    L = 9.5
+    side = np.cross([0, 1.0, 0], hd); side /= np.linalg.norm(side); up = np.array([0, 1.0, 0])
+    wag = 0.55 * np.sin(2.2 * t - s * 5.0) * s ** 2.2
+    P = head[None] - hd[None] * (s * L)[:, None] + side[None] * (x + wag)[:, None] + up[None] * y[:, None]
+    nrm = side[None] * n[:, 0:1] + up[None] * n[:, 1:2] - hd[None] * n[:, 2:3]
+    nrm /= np.maximum(np.linalg.norm(nrm, axis=1, keepdims=True), 1e-9)
+    nrm = np.where((nrm @ (np.asarray(cam.pos) - head))[:, None] < 0, -nrm, nrm) * np.where(np.abs(n[:, 2:3]) > 0, 1, 1)
     U = np.tile(-hd, (len(P), 1)); Vv = np.cross(nrm, U)
-    light = 0.15 + 1.2 * np.clip(nrm[:, 1], 0, 1)
-    col = SHARK[None] * light[:, None] * np.where(belly, 2.0, 1.0)[:, None]
-    col = np.where(spots[:, None], (S.lin("#d8fff8") * 0.9 + BIO * 0.6)[None] * (0.6 + 0.4 * np.sin(t * 2 + s * 20))[:, None], col)
+    depth = np.exp(P[:, 1] / 10.0)
+    light = (0.25 + 1.8 * np.clip(nrm[:, 1], 0, 1)) * depth
+    col = SHARK[None] * light[:, None] * np.where(belly, 2.4, 1.0)[:, None]
+    glow = (S.lin("#d8fff8") * 1.1 + BIO * 0.7)[None] * (0.7 + 0.3 * np.sin(t * 2 + s * 20))[:, None]
+    col = np.where(spots[:, None], glow, col)
     ch, _ = material.stream(FILE, A)
-    return Glyphs(P, 0.055, col.astype(np.float32), 1.0, np.where(spots, 0.8, 0.4), ch[(np.arange(len(P)) * 13) % len(ch)],
+    return Glyphs(P, 0.05, col.astype(np.float32), 1.0, np.where(spots, 0.85, 0.4), ch[(np.arange(len(P)) * 13) % len(ch)],
                   mode=2, u=U, v=Vv, nrm=nrm, vel=np.tile(hd * 2.4, (len(P), 1)))
 
 
@@ -317,7 +342,8 @@ def fog(t):
 
 
 def look(t):
-    return dict(exposure=3.2, bloom=0.10, halation=0.06, streaks=0.03, sat=1.15, contrast=1.05, tint=(0.94, 1.02, 1.04),
+    up = float(N.ss(camera(t).pitch, 15.0, 50.0))         # the eye stops down when it looks up into the surface
+    return dict(exposure=3.2 - 1.1 * up, bloom=0.10, halation=0.06, streaks=0.03, sat=1.15, contrast=1.05, tint=(0.94, 1.02, 1.04),
                 shadows=(0.9, 1.02, 1.08), highlights=(1.0, 1.03, 1.0), vignette=0.36)
 
 
@@ -332,9 +358,9 @@ def hdr(t):
     if b is not None: fr.add(b, solid=True, max_sub=12)
     if abs(t - T_MACRO) < 2.4:
         h, leaf = hero_glyphs(t)
-        fr.add(h, solid=True, max_sub=16); fr.add(leaf, solid=True, max_sub=8)
+        fr.add(kit.fade(h, t, T_MACRO, 2.4, 1.0), solid=True, max_sub=16); fr.add(kit.fade(leaf, t, T_MACRO, 2.4, 1.0), solid=True, max_sub=8)
     fr.add(fish(t, cam, A), solid=False, max_sub=16)
-    if 36.5 < t < 43.5: fr.add(shark(t, cam, A), solid=True, max_sub=12)
+    if 36.5 < t < 43.5: fr.add(kit.fade(shark(t, cam, A), t, 40.0, 3.5, 0.8), solid=True, max_sub=12)
     fr.add(plankton(t, cam, A), solid=False, max_sub=12)
     fr.add(bubbles(t, cam, A), solid=False, max_sub=16)
     fr.add(dome.glyphs(cam, A, FILE, sky_shade, t, em_px=6.0, el_min=0.3), solid=False, fogged=False, max_sub=6)

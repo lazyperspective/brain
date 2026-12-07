@@ -293,16 +293,29 @@ def crest(t, j, cam, fine):
         col[top] = col[top] * 0.4 + (S.lin("#eafffb") * 2.2 * (0.6 + 0.6 * float(np.exp(-((t - T_MACRO) / 0.7) ** 2))))[None]
     ok = cid >= 0
     u = np.tile([1.0, 0, 0], (ok.sum(), 1))
-    return Glyphs(P[ok], np.full(ok.sum(), em), col[ok].astype(np.float32), np.ones(ok.sum(), np.float32),
+    hero = (top[ok] if (j == 0 and fine) else np.zeros(ok.sum(), bool))
+    near = N.ss(np.linalg.norm(P[ok] - np.asarray(cam.pos)[None], axis=1), 1.2, 3.0).astype(np.float32)   # no wall of giant letters as a crest passes the lens
+    g = Glyphs(P[ok], np.full(ok.sum(), em), (col[ok] * near[:, None]).astype(np.float32), near,
                   kit.weight(col[ok].mean(1), -2.2, 0.3), cid[ok], mode=2, u=u, v=np.cross(nrm[ok], u), nrm=nrm[ok],
                   vel=np.tile([0, 0, -c], (ok.sum(), 1)))
+    g.hero = hero
+    return g
 
 
 def surf(t, cam):
-    gs = []
+    """the crests (solid), and the line on the lip we read, drawn as light over its own crest so it stays legible"""
+    gs, heroes = [], []
     for j in range(len(WAVES)):
-        gs.append(crest(t, j, cam, fine=(j == 0 and abs(t - T_MACRO) < 2.2)))
-    return concat([g for g in gs if g is not None])
+        g = crest(t, j, cam, fine=(j == 0 and abs(t - T_MACRO) < 2.2))
+        if g is None: continue
+        if g.hero.any():
+            heroes.append(g.take(g.hero)); g = g.take(~g.hero)
+        gs.append(g)
+    main = concat(gs) if gs else None
+    hero = heroes[0] if heroes else None
+    if hero is not None:
+        hero.pos = hero.pos + np.array([0, 0.03, -0.04])
+    return main, hero
 
 
 def spray(t, cam, A):
@@ -371,7 +384,8 @@ def steam(t, cam, A):
     em = 0.45 + 0.25 * age
     vel = np.tile([1.2, 3.5, 0.6], (n, 1))
     ch, _ = material.stream(FILE, A)
-    return Glyphs(P, em, col.astype(np.float32), 0.8 * dens, 0.25, ch[(np.arange(n) * 3) % len(ch)], vel=vel)
+    near = N.ss(np.linalg.norm(P - np.asarray(cam.pos)[None], axis=1), 3.0, 12.0)          # no puffs smeared over the lens
+    return Glyphs(P, em, (col * near[:, None]).astype(np.float32), 0.8 * dens * near, 0.25, ch[(np.arange(n) * 3) % len(ch)], vel=vel)
 
 
 def sky_shade(D, t):
@@ -394,8 +408,11 @@ def sky_shade(D, t):
     return np.where(below, SEA_DEEP[None] * 0.3, col)
 
 
-def fog():
-    return V.Fog(a=0.010, y0=0.0, Hs=10.0, b=0.0008, amb=tuple((S.lin("#8f7fb8") * 0.30).tolist()), sun=tuple(sun_dir()),
+def fog(t=0.0):
+    """sea mist; on the way out we rise into the plume and it closes round us, grey-green, the terraces' monsoon"""
+    w = float(N.sss(t, 13.1, 14.5))
+    amb = S.lin("#8f7fb8") * 0.30 * (1 - w) + S.lin("#a3b5ad") * 0.34 * w
+    return V.Fog(a=0.010, y0=0.0, Hs=10.0, b=0.0008 + 0.05 * w, amb=tuple(amb.tolist()), sun=tuple(sun_dir()),
                  sun_col=tuple((SUN * 0.10).tolist()), g=0.75, far=6000.0)
 
 
@@ -413,14 +430,15 @@ def draw(fr, t, cam, A, ref=None, mirrored=False):
     fr.add(f(dome.glyphs(cam, A, FILE, sky_shade, t, em_px=6.5, el_min=-0.05)), solid=False, fogged=False, max_sub=6)
     sp = spray(t, cam, A)
     if sp is not None: fr.add(f(sp), solid=False, max_sub=16)
-    s = surf(t, cam)
+    s, h = surf(t, cam)
     if s is not None and not mirrored: fr.add(s, solid=True, max_sub=12)
+    if h is not None and not mirrored: fr.add(h, solid=False, max_sub=16)
 
 
 def hdr(t):
     A = kit.atl()
     cam, cam0, cam1 = kit.shutter(camera, t)
-    fg = fog()
+    fg = fog(t)
     mf = Frame(cam, cam0, cam1, A, scale=0.5, fog=fg)
     draw(mf, t, cam, A, mirrored=True)
     ref, _ = mf.render()

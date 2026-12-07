@@ -61,7 +61,8 @@ def film_time(tl):
 def focus(tl):
     """focus pulls: on the far vault, onto the frozen waterfall for the macro, out to the mouth"""
     near = math.exp(-((tl - T_MACRO) / 0.9) ** 2)
-    return 14.0 * (1 - near) + 2.0 * near
+    wave = math.exp(-((tl - 8.9) / 0.8) ** 2)                   # the coast's macro: the lip of the wave, 3.5 m off
+    return (14.0 * (1 - near) + 2.0 * near) * (1 - wave) + 3.5 * wave
 
 
 def camera(tl):
@@ -227,8 +228,13 @@ def ice_glyphs(tl, cam):
     if hl is not None:
         d = np.exp(-((P[:, 1] - HERO_AT[1]) / 0.07) ** 2)
         alpha *= 1 - 0.75 * d * falls
+    # ice that brushes the lens thins away instead of vanishing at the near limit (a pillar used to pop at 2.9 s)
+    dist = np.linalg.norm(P - np.asarray(cam.pos)[None], axis=1)
+    near = N.ss(dist, 0.6, 2.2).astype(np.float32)
+    alpha *= near; rad = rad * near[:, None]
     g = Glyphs(P, T["em"][idx], rad.astype(np.float32), alpha, kit.weight(lum, -2.2, 0.0), cid, mode=2,
                u=T["U"][idx], v=T["V"][idx], nrm=Nn, target=T["target"][idx])
+    if (near < 0.4).any(): g = g.take(np.nonzero(near >= 0.4)[0])   # (and stops hiding what is behind it)
     return g
 
 
@@ -316,22 +322,27 @@ def hdr(t, outside=None, open_out=None):
     fr = Frame(cam, cam0, cam1, A, fog=fog)
     gi = ice_glyphs(tl, cam)
     fr.add(gi, solid=True, max_sub=16)
-    if abs(tl - T_MACRO) < 3.5: fr.add(hero_now(tl), solid=True, max_sub=16)
+    if abs(tl - T_MACRO) < 3.5: fr.add(kit.fade(hero_now(tl), tl, T_MACRO, 3.5), solid=True, max_sub=16)
     fr.add(drips(tl, cam, A), solid=False, max_sub=24)
     fr.add(dust(tl, cam, A), solid=False, max_sub=8)
     if tl < 0 and outside is None:
         fr.add(dome.glyphs(cam, A, FILE, sky_shade, tl, em_px=6.0), solid=False, fogged=False)
     img, zb = fr.render(body=0.35)
     # the meltwater: the vault again, mirrored, through ripples
-    if tl > -0.9:
+    # (it fades in as we come down into the cave at the end, rather than switching on)
+    wk = float(N.ss(tl, -1.6, -0.6)) if tl < 0 else 1.0
+    if wk > 0:
         mf = Frame(cam, cam0, cam1, A, scale=0.5, fog=fog)
         mf.add(gi.mirrored(0.0), solid=True, max_sub=8)
         ref, _ = mf.render()
-        img, wet = mirror.reflect(img, ref, tl, cam, zb, mirror.waves(12, 0.08, 1.2, 0.006, 180.0, 40.0, 811), 0.0, 0.03,
+        im2, wet = mirror.reflect(img, ref, tl, cam, zb, mirror.waves(12, 0.08, 1.2, 0.006, 180.0, 40.0, 811), 0.0, 0.03,
                                   (0.002, 0.006, 0.012), smear=4.0)
+        img = im2 if wk >= 1 else img * (1 - wk) + im2 * wk
     open_ = (~np.isfinite(zb)).astype(np.float32)
     open_ = cv2.resize(cv2.GaussianBlur(open_, (0, 0), 0.8), (img.shape[1], img.shape[0]), interpolation=cv2.INTER_LINEAR)[..., None]
-    L = V.air(mirror.plane_depth(cam, zb, 0.0) if tl > -0.9 else zb, cam, fog)
+    if wk >= 1: L = V.air(mirror.plane_depth(cam, zb, 0.0), cam, fog)
+    elif wk <= 0: L = V.air(zb, cam, fog)
+    else: L = V.air(mirror.plane_depth(cam, zb, 0.0), cam, fog) * wk + V.air(zb, cam, fog) * (1 - wk)
     img = img + L * (1 - open_) if outside is not None else img + L
     if outside is not None:
         img = img + outside * open_
