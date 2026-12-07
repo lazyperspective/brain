@@ -55,7 +55,12 @@ Icarus in an arched, arms-flung-back pose with raised wax wings. The lower limb 
 
 ## Render time
 
-See the report: about 9 s per frame for the G-buffer (numba, 2 threads, 240 frames) plus about 1.5 s per frame for compositing and HUD (2 workers).
+- Stage 1, the figure G-buffer (`render_gb.py`, numba with 2 threads): 2418 s for 240 frames, about 10 s per frame. It is cached as float16 luminance, material and depth in `work/gb/` (about 48 MB).
+- Stage 2, compositing, dither, HUD and PNG (`render_frames.py`, 2 workers): 222 s.
+- ffmpeg encode: a few seconds.
+- Total is about 44 min of wall time, run under `nice`.
+- Loop seam: the mean absolute difference from frame 239 to frame 0 is 3.35, against 3.21 for an ordinary frame-to-frame step.
+- `out/still.png` is frame 205 (t = 6.83 s, the reveal).
 
 ## Honest weaknesses
 

@@ -261,10 +261,10 @@ def hud(fi, d3, img):
             pen.circle(e_, 3.0, WHITE, 1.0, int(al * 0.8))   # expected position (hollow)
             pen.line([tuple(e_), tuple(b_)], WHITE, 1.0, al)
     # coordinate readouts on a few tracked points
-    for k, dx, dy in (('crown', 18, -14), ('tipL', -150, -30), ('hip', -150, -18), ('kneeR', -150, 10)):
+    for k, dx, dy in (('crown', 18, -14), ('tipL', -150, -30), ('hip', 24, -40), ('kneeR', -150, 10)):
         pa = P['A_' + k]
         pen.text((pa[0] + dx, pa[1] + dy), fmt_xy(pa), (196, 202, 214), F11, 235, box=True)
-    for k, dx, dy in (('crown', 18, 6), ('tipL', 16, 10), ('hip', -150, 6)):
+    for k, dx, dy in (('crown', 18, 6), ('tipL', 16, 10), ('hip', 24, 30)):
         pb = P['B_' + k]
         pen.text((pb[0] + dx, pb[1] + dy), fmt_xy(pb), (176, 184, 200), F11, 220, box=True)
 
@@ -320,7 +320,7 @@ def hud(fi, d3, img):
         status, scol = 'DELAY', WHITE
     if gz > 0.25:
         status, scol = 'ANOMALY', WHITE
-    if tl > 6.95 or (M['lag'] > 0.03 and tl > 6.8):
+    if 6.95 < tl < 7.75:
         status, scol = 'RECALIBRATE', WHITE
     pen.text((sx0, sy0), 'MIRROR TEST 04', WHITE, F13, 255)
     rows = [('SYMMETRY', '%5.1f %%' % M['sym']),
@@ -365,7 +365,7 @@ def hud(fi, d3, img):
 
     tip = P['A_tipL']; tipB = P['B_tipL']
     cmd(0.55, 1.6, (40, hz + 14), 'LOCK MIRROR AXIS')
-    cmd(-0.6, 0.45, (40, hz + 14), 'RECALIBRATE AXIS')
+    cmd(0.2, 0.5, (40, hz + 14), 'RECALIBRATE AXIS')
     a = cmd(0.8, 2.2, (tip[0] + 22, tip[1] - 34), 'LOCK FINGERTIP  ' + fmt_xy(tip))
     if a:
         pen.bracket(tip[0] - 14, tip[1] - 14, tip[0] + 14, tip[1] + 14, WHITE, int(255 * a), 6)
@@ -377,8 +377,8 @@ def hud(fi, d3, img):
     cmd(5.4, 6.95, (BOX_B[0] - 4, BOX_B[1] - 26), 'REFLECTION GAZE: VIEWER')
     cmd(5.4, 6.95, (P['A_head'][0] - 236, P['A_head'][1] - 104), 'SUBJECT GAZE: DOWN  -62 deg')
     cmd(5.7, 6.95, (P['B_head'][0] - 236, P['B_head'][1] + 92), 'GAZE VECTOR MISMATCH')
-    cmd(6.95, 7.95, (P['B_head'][0] - 236, P['B_head'][1] + 92), 'RECALIBRATE  SYMMETRY')
-    cmd(0.0, 1.5, (P['A_head'][0] - 330, P['A_head'][1] + 4), 'MIRROR TEST  SYMMETRY %.1f%%' % M['sym'])
+    cmd(6.95, 7.6, (P['B_head'][0] - 236, P['B_head'][1] + 92), 'RECALIBRATE  SYMMETRY')
+    cmd(0.3, 1.5, (P['A_head'][0] - 330, P['A_head'][1] + 4), 'MIRROR TEST  SYMMETRY %.1f%%' % M['sym'])
     # climax reticle on the reflection's eyes
     if gz > 0.05:
         for k in range(3):
