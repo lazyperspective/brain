@@ -272,7 +272,9 @@ def draw(img, t, info, cam, extra):
     o_top = pj(J['head'] + np.array([0, 0.15, 0]))
     reset = u >= 0.915
     rz = sm((u - 0.915) / 0.02) * (1 - sm((u - 0.975) / 0.02))     # reset flash envelope
-    calm = 1 - rz
+    calm = 1 - sm((u - 0.915) / 0.02)          # story elements: gone after the reset
+    geo = 1 - rz                               # base geometry: returns after the flash
+    rest = sm((u - 0.95) / 0.05)               # base geometry retracts to its opening state
 
     # ---------------------------------------------------------- stair incline guide (always)
     R_, H_ = pose.R_RUN, pose.H_RISE
@@ -284,20 +286,20 @@ def draw(img, t, info, cam, extra):
         y = j * H_ - s * H_ + 0.01
         nos.append(pj([x, y, zc]))
     a_lo, a_hi = nos[2], nos[-3]
-    draw_in = sm(u / 0.1)
+    draw_in = sm(u / 0.1) * (1 - rest)
     mid = a_lo + (a_hi - a_lo) * draw_in
-    pen.dashed(a_lo, mid, alpha(GREY, 0.75 * calm), 7, 6, 1, phase=-u * 13 * 8)
+    pen.dashed(a_lo, mid, alpha(GREY, 0.75 * geo), 7, 6, 1, phase=-u * 13 * 8)
     for k, p in enumerate(nos[2:-3]):
         if p[0] < mid[0] and 0 < p[0] < W:
             d = (a_hi - a_lo) / np.linalg.norm(a_hi - a_lo)
             nrm = np.array([d[1], -d[0]])
-            pen.line(p - nrm * 4, p + nrm * 4, alpha(GREY, 0.6 * calm), 1)
+            pen.line(p - nrm * 4, p + nrm * 4, alpha(GREY, 0.6 * geo), 1)
     ang = math.degrees(math.atan2(-(a_hi - a_lo)[1], (a_hi - a_lo)[0]))
     # incline angle readout near the lower end
     base = nos[13]
-    pen.arc(base, 46, -ang, 0, alpha(WHITE, 0.8 * calm), 1)
-    pen.line(base, base + np.array([70, 0]), alpha(DIM, calm), 1)
-    pen.label(base + np.array([54, -26]), f"INCLINE {math.degrees(math.atan2(H_, R_)):.1f}°", GREY, 11, 'r', a=calm)
+    pen.arc(base, 46, -ang, 0, alpha(WHITE, 0.8 * geo), 1)
+    pen.line(base, base + np.array([70, 0]), alpha(DIM, geo), 1)
+    pen.label(base + np.array([54, -26]), f"INCLINE {math.degrees(math.atan2(H_, R_)):.1f}°", GREY, 11, 'r', a=geo)
 
     # ---------------------------------------------------------- golden construction around the pair
     # spiral eye pinned to his eye, unrolling down the stair to her
@@ -314,12 +316,12 @@ def draw(img, t, info, cam, extra):
     def quad(x, y, w_, h_, col, wd=1):
         pts = [xf((x, y)), xf((x + w_, y)), xf((x + w_, y + h_)), xf((x, y + h_)), xf((x, y))]
         pen.poly(pts, col, wd)
-    gl = 0.85 * calm
+    gl = 0.85 * geo
     quad(0, 0, PHI, 1, alpha(GREY, 0.6 * gl))
     for (x, y, sq, k) in SQ[:7]:
         quad(x, y, sq, sq, alpha(DIM, 0.6 * gl))
     sp = spiral_pts(SQ, xf)
-    nsp = int(len(sp) * (0.25 + 0.75 * sm(u / 0.16)))
+    nsp = int(len(sp) * (0.25 + 0.75 * sm(u / 0.16) * (1 - rest)))
     pen.poly(sp[:nsp], alpha(WHITE, 0.85 * gl), 1.3)
     cc = xf((0.5, 0.5))
     pen.dcircle(cc, 0.5 * scale, alpha(DIM, gl), n=48, rot=u * 2 * math.pi)
@@ -331,7 +333,7 @@ def draw(img, t, info, cam, extra):
         p = np.array(sp[k])
         pen.dot(p, 4 if i % 3 else 7, BLUE, ring=True)
         if i % 2 == 0:
-            pen.text(p + np.array([12, -16]), coord_text(p), alpha(GREY, calm), 11)
+            pen.text(p + np.array([12, -16]), coord_text(p), alpha(GREY, geo), 11)
     for i in range(4):
         ph = (u * 2 + i / 4) % 1.0
         p = a_lo + (a_hi - a_lo) * ph
@@ -341,7 +343,7 @@ def draw(img, t, info, cam, extra):
     for i in range(len(web)):
         for j2 in range(i + 1, len(web)):
             if (i + j2 + f // 60) % 3 == 0:
-                pen.line(web[i], web[j2], alpha((70, 80, 150, 255), 0.5 * calm), 1)
+                pen.line(web[i], web[j2], alpha((70, 80, 150, 255), 0.5 * geo), 1)
 
     # ---------------------------------------------------------- phase: lock the head
     lockh = sm((u - 0.06) / 0.04) * calm
@@ -547,6 +549,8 @@ def draw(img, t, info, cam, extra):
            (0.42, "RULE: DO NOT TURN", "ARMED"), (0.62, "HEAD YAW RISING", "WARN"),
            (0.8, "TURN IMMINENT", "!!"), (0.915, "RESET", "LOOP")]
     shown = [l for l in log if u >= l[0]][-5:]
+    if u >= 0.975:
+        shown = [log[0]]
     for i, (t0, a, b) in enumerate(shown):
         yy = 1206 + i * 17
         age = u - t0

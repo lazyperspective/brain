@@ -43,10 +43,13 @@ Orpheus climbs a steep stone stair out of the dark, lyre held against his chest.
 3. **First HUD frame.** Crop insets at 2x nearest showed giant blocks, the golden spiral went the wrong way, labels collided with insets, and the cloak touched her hand. The bokeh circles also looked like dust on a lens.
    - **Fixes.** Re-rendered zoom insets for both figures and a diagnostic string diagram instead of a crop. The spiral construction is now rotated to the eye→her vector. The cloak is shorter and drapes down, which opens the gap between them that the HUD measures. The bokeh was replaced by a near plane of faster ash flakes, and the labels were relaid.
 4. **Fourth round, seam and details.** I made the step-chip hash periodic (mod 4), made the string frequencies integer per loop, added cloth falling from her raised knee, and changed her reach.
+5. **After the full render, the loop seam.** The mean difference from frame 239 to frame 0 was 8.4, against about 3.6 for a normal frame step. The cause was that after the reset flash the insets and locks faded back in, but frame 0 starts without them. Story elements now stay off after the reset. The base geometry (spiral, incline line, log) retracts to its opening state over the last 5% of the loop. Frames 220–239 were re-rendered. The seam difference is now 3.8, the same as an ordinary frame step.
 
 ## Render
 
-About 18.5 s per frame on one process with 2 numba threads (two 540x676 ray-march passes per frame, plus inset re-renders and the HUD). 240 frames took about 75 minutes. Encoding: H.264, CRF 18, yuv420p, faststart.
+12–18 s per frame on one niced process with 2 numba threads. Each frame is one 540x676 ray-march, two inset re-renders (148² and 94² rays), the dither and the HUD at 2x. 240 frames took 49.7 min, plus 2.8 min to re-render frames 220–239 after the seam fix. Peak memory was about 200 MB. Encoding: H.264, CRF 18, yuv420p, +faststart, no audio. `out/still.png` is frame 212 (head yaw 74.6°, DO NOT TURN lit, gold strings).
+
+To reproduce: `python3 render_all.py 0 240`, then ffmpeg on `work/frames/%03d.png`. Use `frame.py N out.png [nohud]` for a single frame.
 
 ## Honest weaknesses
 
