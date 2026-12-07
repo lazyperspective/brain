@@ -29,15 +29,15 @@ FWD, RIGHT, UP = basis()
 
 # ship frame: nose up-left, leaning away
 SHIP_O = np.array([150.0, 700.0, 2700.0])
-_ay = np.array([0.45, 1.0, 0.20]); _ay /= np.linalg.norm(_ay)
+_ay = np.array([0.8, 1.0, 0.25]); _ay /= np.linalg.norm(_ay)
 _ax = np.cross(_ay, np.array([0, 0, 1.0])); _ax /= np.linalg.norm(_ax)
 _az = np.cross(_ax, _ay)
 SHIP_R = np.stack([_ax, _ay, _az])          # rows: local axes in world
-SUN = np.array([0.72, 0.58, -0.30]); SUN /= np.linalg.norm(SUN)
+SUN = np.array([0.756, -0.615, 0.226]); SUN /= np.linalg.norm(SUN)
 
 # foreground girder (world)
-GIR_A = np.array([40.0, -45.0, 20.0])
-GIR_B = np.array([-5.2, -9.4, 64.3])
+GIR_A = np.array([16.0, -14.0, 8.0])
+GIR_B = np.array([-7.26, -8.86, 52.34])
 GIR_HW = 1.6
 
 
@@ -152,35 +152,47 @@ def sd_ship(x, y, z):
     plated = y < ylim
     if plated:
         dh = max(radial - r, dcap) * 0.85
-        if dh < 30.0:
-            # panel grid 46 x 42 with seams; per-cell raise
+        if dh < 60.0:
+            # long hull plates (64 x 120) with seams; most flush, a few raised slabs
             cu = (u / 64.0 + 8.0) - ucell - 0.5
-            yc = y / 56.0
+            yc = y / 120.0 + 0.37 * (ucell % 2)
             cy = int(np.floor(yc))
             fy = yc - cy - 0.5
             h = hash1(face * 7919 + ucell * 104729 + cy * 1299709)
-            raise_ = 1.0 + 10.0 * h * h
-            panel = max(radial - r - raise_, max(abs(cu) * 64.0 - 30.0, abs(fy) * 56.0 - 26.5))
+            raise_ = 1.0 + 3.0 * h + 9.0 * (h > 0.82)
+            panel = max(radial - r - raise_, max(abs(cu) * 64.0 - 30.5, abs(fy) * 120.0 - 58.0))
             dh = min(dh, panel)
-            # small greeble boxes within the panel
-            su = cu * 64.0; sy = fy * 56.0
-            gi = int(np.floor(su / 12.0)); gj = int(np.floor(sy / 12.0))
-            hh = hash1(gi * 31 + gj * 977 + cy * 131 + ucell * 7 + face * 3)
-            if hh > 0.45:
-                lx = su - (gi + 0.5) * 12.0; ly = sy - (gj + 0.5) * 12.0
-                bh = 2.0 + 8.0 * hash1(gi * 7 + gj * 13 + cy * 5 + face)
-                bw = 2.5 + 3.0 * hh
-                db = max(radial - r - raise_ - bh, max(abs(lx) - bw, abs(ly) - 5.5 + hh))
-                dh = min(dh, db)
+            su = cu * 64.0; sy = fy * 120.0
+            # recessed trench along the face corners
+            dtr = max(abs(abs(u) - face_half) - 5.0, r - 7.0 - radial)
+            dh = max(dh, -dtr)
+            # greeble clusters: dense small boxes in some plates only
+            if h < 0.55:
+                gi = int(np.floor(su / 8.0)); gj = int(np.floor(sy / 8.0))
+                hh = hash1(gi * 31 + gj * 977 + cy * 131 + ucell * 7 + face * 3)
+                if hh > 0.35:
+                    lx = su - (gi + 0.5) * 8.0; ly = sy - (gj + 0.5) * 8.0
+                    bh = 1.5 + 6.0 * hash1(gi * 7 + gj * 13 + cy * 5 + face) ** 2
+                    bw = 1.6 + 2.0 * hh
+                    db = max(radial - r - raise_ - bh, max(abs(lx) - bw, abs(ly) - 3.6 + hh))
+                    dh = min(dh, db)
             # long linear conduits along the hull
-            lane = su - 15.0
-            dl = max(np.sqrt(lane * lane + (radial - r - raise_ - 2.0) ** 2) - 2.6, abs(fy * 56.0) - 28.0)
-            if ucell % 3 == 0:
+            lane = su - 18.0
+            dl = np.sqrt(lane * lane + (radial - r - raise_ - 2.5) ** 2) - 2.8
+            if ucell % 2 == 0:
                 dh = min(dh, dl)
+            # superstructure blocks on two faces: towers and bridges
+            if (face == 2 or face == 7) and y > -700.0 and y < 300.0:
+                ty = y - 150.0 * np.floor(y / 150.0 + 0.5)
+                th = 18.0 + 40.0 * hash1(int(np.floor(y / 150.0 + 0.5)) * 13 + face)
+                dtw = max(radial - r - th, max(abs(u) - 26.0, abs(ty) - 30.0))
+                # stepped top
+                dtw = min(dtw, max(radial - r - th - 12.0, max(abs(u) - 12.0, abs(ty) - 14.0)))
+                dh = min(dh, dtw)
             cid = h + face * 0.1
         if dh < best:
             best = dh; mat = 1
-            if dh >= 30.0:
+            if dh >= 60.0:
                 cid = 0.0
     else:
         # ---------------- exposed skeleton: frames (ribs) + stringers + inner core
@@ -414,7 +426,7 @@ def shadow(px, py, pz, sx, sy, sz, t0, so, sr, ga, gu, gv1, gv2, gl):
         d, m, c = scene(px + sx * t, py + sy * t, pz + sz * t, so, sr, ga, gu, gv1, gv2, gl)
         if d < 0.001 * t + 0.01:
             return 0.0
-        res = min(res, 10.0 * d / t)
+        res = min(res, 40.0 * d / t)
         t += max(d * 0.8, 0.05 + 0.002 * t)
         if t > 2600.0:
             break
@@ -462,16 +474,17 @@ def shade_px(sxp, syp, w, h, focal, fwd, right, up, sun, so, sr, ga, gu, gv1, gv
     elif m == 3:
         alb = 0.7 + 0.4 * c
     # ink densities
-    lit = min(1.0, sunlit * (0.75 + 0.8 * fres) * 1.3)   # rim-heavy sun
+    lit = min(1.0, max(0.0, sunlit * 1.7 - 0.55) + sunlit * 1.4 * fres * fres)   # hard-ish key + rim
     fillv = min(1.0, fill * ao * alb)
-    B = 1.0 - 0.6 * fillv
-    Od = 0.7 * (1.0 - fillv) ** 2
-    B = B * (1.0 - 0.85 * lit)
+    B = 1.0 - 0.68 * fillv
+    q = min(1.0, max(0.0, (0.42 - fillv) / 0.38))
+    Od = 0.85 * q * q * (3.0 - 2.0 * q)
+    B = B * (1.0 - lit)
     O = max(Od * (1.0 - lit), lit * 1.15)
     if m == 6:
         # near girder: darker, crisp, strong rim
-        B = (0.9 + 0.1 * (1 - fill * ao)) * (1.0 - 0.9 * lit)
-        O = max(0.6 * (1 - fill * ao) * (1 - lit), 1.2 * lit)
+        B = (0.96 + 0.04 * (1 - fill * ao)) * (1.0 - 0.95 * lit)
+        O = max(0.5 + 0.3 * (1 - fill * ao), 1.2 * lit)
     out[0] = 1.0
     out[1] = min(1.0, max(0.0, B))
     out[2] = min(1.0, max(0.0, O))

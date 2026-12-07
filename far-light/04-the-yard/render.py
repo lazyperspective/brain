@@ -37,7 +37,7 @@ def proj_arr(P):
     return W / 2 + S.FOCAL * x / z, H / 2 - S.FOCAL * y / z, z
 
 
-def grain_screen(seed, shape, s1=0.8, s2=2.0):
+def grain_screen(seed, shape, s1=0.55, s2=1.4):
     """Stochastic clustered threshold map in [0,1], locked to the page."""
     rng = np.random.RandomState(seed)
     n = rng.rand(*shape).astype(np.float32)
@@ -63,6 +63,13 @@ def build_static():
     t0 = time.time()
     g = np.load(os.path.join(WORK, 'bake.npz'))
     st.hit = g['hit']; st.B = g['B']; st.O = g['O']; st.dep = g['dep']; st.mat = g['mat']
+    # posterise the structure a little: riso separations are drawn as a few flat tones
+    def post(x, n):
+        q = np.floor(x * n) / n
+        f = x * n - np.floor(x * n)
+        return q + smoothstep(0.42, 0.58, f) / n
+    st.B = (0.35 * st.B + 0.65 * post(st.B, 5)).astype(np.float32)
+    st.O = (0.35 * st.O + 0.65 * post(st.O, 4)).astype(np.float32)
     yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
     st.yy, st.xx = yy, xx
     # view rays
@@ -87,9 +94,13 @@ def build_static():
     rng = np.random.RandomState(4)
     sp = rng.rand(H, W).astype(np.float32)
     sp2 = ndi.gaussian_filter(sp, 0.8); sp2 = (sp2 - sp2.mean()) / sp2.std()
-    glit = np.clip(sp2 * 0.35 + cloud * 1.3 - 0.35, 0, 1)
+    c = np.clip(cloud * 1.4, 0, 1)
+    sp3 = ndi.gaussian_filter(rng.rand(H, W).astype(np.float32), 1.1); sp3 = (sp3 - sp3.mean()) / sp3.std()
+    specks = np.clip((sp2 - (2.6 - 2.9 * c)) * 2.5, 0, 1)
+    clumps = np.clip((sp3 - (2.4 - 2.6 * c)) * 2.0, 0, 1)
+    glit = np.maximum(np.maximum(specks, clumps), c * 0.28)
     st.dust_O = np.clip(glit, 0, 1).astype(np.float32)
-    st.space_B = (st.space_B * (1 - 0.85 * np.clip(cloud * 1.3, 0, 1) * np.clip(0.6 + sp2 * 0.25, 0, 1))).astype(np.float32)
+    st.space_B = (st.space_B * (1 - 0.3 * c - 0.15 * np.maximum(specks, clumps))).astype(np.float32)
     # stars (paper knock-outs)
     stars = np.zeros((H, W), np.float32)
     for k in range(900):
@@ -123,7 +134,7 @@ def build_static():
     rr = np.linalg.norm(Pr - C, axis=-1) / PLANET_R
     ring_t = tr
     ringv = smoothstep(1.45, 1.5, rr) * (1 - smoothstep(2.35, 2.42, rr))
-    rb = 0.55 + 0.45 * np.sin(rr * 61.0) * np.sin(rr * 17.3 + 1)
+    rb = 0.6 + 0.25 * np.sin(rr * 23.0) + 0.15 * np.sin(rr * 57.0 + 1)
     gap = 1 - 0.85 * np.exp(-((rr - 1.93) / 0.025) ** 2)
     ringv = ringv * gap * np.clip(rb, 0.15, 1)
     # occlusion by planet: ring behind sphere hidden
@@ -198,7 +209,7 @@ def setup_dynamic(st):
                     navs.append((sx, sy, (j + k) % 2))
     st.navs = navs
     # stardust glints (particles with 2 s lives), two parallax layers
-    n = 3000
+    n = 6000
     ys = rng.uniform(0, H, n); xs = rng.uniform(0, W, n)
     keep = st.cloud[ys.astype(int), xs.astype(int)] > rng.rand(n) * 0.8
     st.glints = np.stack([xs[keep], ys[keep], rng.rand(keep.sum()), rng.uniform(0.6, 1.6, keep.sum()),
@@ -215,7 +226,7 @@ def draw_tug(Bf, Of, Wk, sx, sy, scale, ang, alpha, depth, st):
         pts = np.asarray(pts, float) * scale
         return sx + pts[:, 0] * c - pts[:, 1] * s, sy + pts[:, 0] * s + pts[:, 1] * c
 
-    pad = int(scale * 14) + 4
+    pad = int(scale * 36) + 4
     x0, y0 = int(sx) - pad, int(sy) - pad
     x1, y1 = x0 + 2 * pad, y0 + 2 * pad
     if x1 < 0 or y1 < 0 or x0 >= W or y0 >= H:
@@ -243,17 +254,30 @@ def draw_tug(Bf, Of, Wk, sx, sy, scale, ang, alpha, depth, st):
     Of[sl] = Of[sl] * (1 - pa) + 0.12 * pa
     # top edge of plate catches the sun
     ba = body * a
+    st.occ[sl] = np.maximum(st.occ[sl], np.maximum(pa, ba))
     Bf[sl] = Bf[sl] * (1 - ba) + 0.06 * ba
     Of[sl] = Of[sl] * (1 - ba) + 1.0 * ba
     sa = shade * a
     Bf[sl] = Bf[sl] * (1 - sa) + 0.75 * sa
     ea = eng * a
     Wk[sl] = np.maximum(Wk[sl], ea)
+    # exhaust: thin fading orange streak trailing behind
+    tr_ = np.zeros_like(plate)
+    L = 26.0
+    vx, vy = tr([(-7.5, -0.6), (-7.5 - L, -0.15), (-7.5 - L, 0.15), (-7.5, 0.6)])
+    polygon(tr_, vx - xa, vy - ya)
+    ly, lx = np.mgrid[ya:yb, xa:xb].astype(np.float32)
+    along = ((lx - sx) * c + (ly - sy) * s) / scale
+    fade = np.clip((along + 7.5 + L) / L, 0, 1) ** 1.5
+    ta = tr_ * fade * alpha * vis
+    Of[sl] = np.maximum(Of[sl], ta)
+    Bf[sl] = Bf[sl] * (1 - ta * 0.8)
 
 
 def render(st, tt):
     w = 2 * np.pi / T
     Bf = st.space_B.copy()
+    st.occ = np.zeros((H, W), np.float32)
     Of = st.dust_O.copy()
     Wk = np.zeros((H, W), np.float32)        # paper-white knockouts (both inks off)
     # stars
@@ -277,7 +301,7 @@ def render(st, tt):
     drift = 0.05
     bnd = (1 - u) * bands(-drift * u) + u * bands(-drift * (u - 1))
     limb = np.clip(N @ (-S.FWD), 0, 1)
-    pB = 0.40 + 0.18 * bnd + 0.5 * (1 - lit) + 0.12 * (1 - limb) ** 2
+    pB = 0.30 + 0.25 * bnd + 0.62 * (1 - lit) + 0.10 * (1 - limb) ** 2
     pB = pB + 0.25 * st.p_rshadow * lit
     pO = 0.32 * (1 - lit) * smoothstep(0.2, 0.9, limb) + 0.55 * np.exp(-((ndl - 0.02) / 0.07) ** 2) * 0.35
     pc = st.p_cov
@@ -286,8 +310,8 @@ def render(st, tt):
     Wk = Wk * (1 - pc)
     # rings
     rg = st.ring
-    Bf = Bf * (1 - rg * 0.75) + 0.25 * rg * 0.75
-    Of = Of * (1 - rg * 0.7) + 0.55 * rg * 0.7 * st.ring_lit
+    Bf = Bf * (1 - rg * 0.8) + 0.42 * rg * 0.8
+    Of = Of * (1 - rg * 0.8) + 0.30 * rg * 0.8 * st.ring_lit
     Wk = Wk * (1 - rg)
 
     # ---------------- baked structure
@@ -323,6 +347,13 @@ def render(st, tt):
         Bf[sl] *= 1 - np.clip(glow * 1.3, 0, 1)
         core = np.clip((2.2 * sz * inten - r) + 0.5, 0, 1)
         Wk[sl] = np.maximum(Wk[sl], core)
+        # four-point flare at the peak of the flash
+        fl_len = 18 * sz * inten
+        ddx = np.abs(lx - x); ddy = np.abs(ly - y)
+        flare = np.clip(1.0 - np.minimum(ddx, ddy) / (0.6 + 0.4 * inten), 0, 1) * np.clip(1 - np.maximum(ddx, ddy) / max(fl_len, 1e-3), 0, 1)
+        flare *= inten > 0.25
+        Of[sl] = np.maximum(Of[sl], flare)
+        Bf[sl] *= 1 - flare
         # sparks: short ballistic streaks, all born at the flash peak
         for j in range(7):
             a0 = rng.uniform(0, 2 * np.pi); v = rng.uniform(10, 26) * sz
@@ -356,7 +387,7 @@ def render(st, tt):
     for (x, y, ph, sz, layer) in st.glints:
         uu = (tt / T + ph) % 1.0
         a = np.sin(np.pi * uu) ** 2
-        v = 9.0 if layer else 4.0
+        v = 14.0 if layer else 5.0
         ex = x + v * (uu - 0.5) * 1.0
         ey = y - v * 0.4 * (uu - 0.5)
         r = sz * (0.5 + 0.7 * a)
@@ -371,43 +402,50 @@ def render(st, tt):
 
     # ---------------- the figure on the girder tip, looking up
     draw_figure(st, tt, Bf, Of, Wk)
+    st.Df = np.clip(st.dust_O, 0, 1) * (1 - st.hit) * (1 - st.p_cov) * (1 - Wk) * (1 - np.clip(st.occ, 0, 1))
     return np.clip(Bf, 0, 1), np.clip(Of, 0, 1), np.clip(Wk, 0, 1)
 
 
 def draw_figure(st, tt, Bf, Of, Wk):
     u, v1, v2, L = S.girder_frame()
-    foot = S.GIR_A + u * (L - 1.0) + v2 * (S.GIR_HW + 0.12)
+    foot = S.GIR_A + u * (L - 0.9) + v2 * (S.GIR_HW + 0.12)
     fx, fy, fz = S.project(foot)
     s = S.FOCAL / fz                       # px per metre
     w = 2 * np.pi / T
-    sway = 0.012 * np.sin(w * tt)
-    # suit, side-on, head tilted back looking up at the ship
-    body = [(-0.20, 0.0), (-0.08, 0.0), (-0.06, 0.55), (0.04, 0.55), (0.06, 0.0), (0.18, 0.0),
-            (0.16, 0.10), (0.13, 0.75), (0.18, 1.05), (0.20, 1.35), (0.12, 1.48), (-0.14, 1.46),
-            (-0.30, 1.38), (-0.28, 0.95), (-0.17, 0.78), (-0.15, 0.10)]
-    pts = np.array(body)
+    sway = 0.010 * np.sin(w * tt)
+    # suit seen from behind-left, head tilted back looking up at the ship
+    body = [(-0.17, 0.0), (-0.07, 0.0), (-0.05, 0.62), (0.03, 0.62), (0.07, 0.0), (0.18, 0.0),
+            (0.16, 0.08), (0.14, 0.78), (0.19, 0.95), (0.21, 1.30), (0.15, 1.44), (0.06, 1.50),
+            (-0.10, 1.50), (-0.22, 1.42), (-0.24, 1.10), (-0.17, 0.82), (-0.18, 0.08)]
+    pts = np.array(body, float)
     pts[:, 0] += sway * pts[:, 1]
     vx = fx + pts[:, 0] * s; vy = fy - pts[:, 1] * s
-    cov = np.zeros((H, W), np.float32)
-    polygon(cov, vx, vy)
-    # helmet
-    hx = fx + (0.02 + sway * 1.62) * s; hy = fy - 1.62 * s
-    disc(cov, hx, hy, 0.16 * s, 1.0)
-    # backpack
-    bp = np.array([(-0.30, 0.9), (-0.42, 0.95), (-0.44, 1.42), (-0.28, 1.45)])
-    polygon(cov, fx + bp[:, 0] * s, fy - bp[:, 1] * s)
-    # orange rim on the sun side (right), dark blue body
-    rim = np.zeros((H, W), np.float32)
-    polygon(rim, vx + 0.035 * s, vy)
-    disc(rim, hx + 0.03 * s, hy - 0.01 * s, 0.16 * s, 1.0)
-    rim = np.clip(rim - ndi.shift(cov, (0, 0.06 * s), order=1), 0, 1) * cov
-    Bf[:] = Bf * (1 - cov) + 0.97 * cov
-    Of[:] = Of * (1 - cov) + 0.55 * cov
-    Bf[:] = Bf * (1 - rim)
-    Of[:] = np.maximum(Of, rim)
-    Wk[:] = Wk * (1 - cov)
-    # visor glint
-    disc(Wk, hx + 0.07 * s, hy - 0.05 * s, 0.045 * s, 1.0)
+    x0, y0 = int(fx - 1.0 * s), int(fy - 2.2 * s)
+    x1, y1 = int(fx + 1.0 * s), int(fy + 0.3 * s)
+    hh, ww = y1 - y0, x1 - x0
+    cov = np.zeros((hh, ww), np.float32)
+    polygon(cov, vx - x0, vy - y0)
+    hx = fx + (0.01 + sway * 1.66) * s + 0.03 * s; hy = fy - 1.66 * s
+    disc(cov, hx - x0, hy - y0, 0.165 * s, 1.0)
+    bp = np.array([(-0.20, 0.86), (-0.34, 0.90), (-0.36, 1.40), (-0.20, 1.46)])
+    polygon(cov, fx + (bp[:, 0] + sway * bp[:, 1]) * s - x0, fy - bp[:, 1] * s - y0)
+    # arm hanging, slight bend
+    arm = np.array([(0.15, 1.36), (0.25, 1.05), (0.24, 0.78), (0.18, 0.78), (0.18, 1.05), (0.09, 1.30)])
+    polygon(cov, fx + (arm[:, 0] + sway * arm[:, 1]) * s - x0, fy - arm[:, 1] * s - y0)
+    # rim light from the right/below: shift the silhouette and subtract
+    shifted = ndi.shift(cov, (-0.05 * s, -0.07 * s), order=1)
+    rim = np.clip(cov - shifted, 0, 1)
+    sl = (slice(y0, y1), slice(x0, x1))
+    Bf[sl] = Bf[sl] * (1 - cov) + 1.0 * cov
+    Of[sl] = Of[sl] * (1 - cov) + 0.75 * cov
+    Bf[sl] = Bf[sl] * (1 - rim * 0.95)
+    Of[sl] = np.maximum(Of[sl], rim)
+    Wk[sl] = Wk[sl] * (1 - cov)
+    st.occ[sl] = np.maximum(st.occ[sl], cov)
+    # visor catching the planet light
+    vis = np.zeros((hh, ww), np.float32)
+    disc(vis, hx + 0.08 * s - x0, hy - 0.04 * s - y0, 0.06 * s, 1.0)
+    Wk[sl] = np.maximum(Wk[sl], vis)
 
 
 # ------------------------------------------------------------- riso print --
@@ -422,13 +460,19 @@ def riso(st, Bf, Of, Wk):
     # orange drum misregistered (sub-pixel offset that varies across the page)
     dx = 1.6 + 0.8 * (yy / H); dy = -1.2 + 0.6 * (xx / W)
     Om = ndi.map_coordinates(Of, [yy - dy, xx - dx], order=1, mode='nearest')
+    # dust specks: the blue plate was knocked out under them (trapped to the orange drum)
+    Dm = ndi.map_coordinates(st.Df, [yy - dy, xx - dx], order=1, mode='nearest')
+    Bf = Bf * (1 - 0.9 * smoothstep(0.3, 0.8, Dm))
     Y2, X2 = st.Y2, st.X2
     B2 = ndi.map_coordinates(Bf, [Y2, X2], order=1, mode='nearest')
     O2 = ndi.map_coordinates(Om, [Y2, X2], order=1, mode='nearest')
 
-    def screen(d, scr, mott, k=4.0):
-        d = d * (0.96 + 0.08 * mott) + 0.03
-        return np.clip((d - scr) * k + 0.5, 0, 1)
+    def screen(d, scr, mott, amp=0.55):
+        # grain strongest in mid-tones; solids stay solid, paper stays clean
+        d = np.clip(d * (0.97 + 0.06 * mott), 0, 1)
+        g = 4.0 * d * (1.0 - d)
+        c = d + amp * (scr - 0.5) * g
+        return smoothstep(0.38, 0.62, c) * 0.6 + np.clip(c, 0, 1) * 0.4
     cb = screen(B2, st.scr_b, st.mott_b2) * (1 - st.voids)
     co = screen(O2, st.scr_o, st.mott_o2) * (1 - np.roll(st.voids, 777, 1))
     cb = cb.reshape(H, 2, W, 2).mean(axis=(1, 3)); co = co.reshape(H, 2, W, 2).mean(axis=(1, 3))
