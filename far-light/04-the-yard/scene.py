@@ -11,7 +11,7 @@ from lib import noise3, fbm3, hash1
 W1, H1 = 1080, 1920
 FOCAL = 1750.0
 CAM = np.array([0.0, 0.0, 0.0])
-TARGET = np.array([-130.0, 520.0, 2400.0])
+TARGET = np.array([0.0, 300.0, 1700.0])
 
 
 def basis():
@@ -28,16 +28,16 @@ def basis():
 FWD, RIGHT, UP = basis()
 
 # ship frame: nose up-left, leaning away
-SHIP_O = np.array([-120.0, 420.0, 2550.0])
-_ay = np.array([-0.30, 1.0, 0.32]); _ay /= np.linalg.norm(_ay)
+SHIP_O = np.array([150.0, 700.0, 2700.0])
+_ay = np.array([0.45, 1.0, 0.20]); _ay /= np.linalg.norm(_ay)
 _ax = np.cross(_ay, np.array([0, 0, 1.0])); _ax /= np.linalg.norm(_ax)
 _az = np.cross(_ax, _ay)
 SHIP_R = np.stack([_ax, _ay, _az])          # rows: local axes in world
-SUN = np.array([0.80, 0.42, 0.42]); SUN /= np.linalg.norm(SUN)
+SUN = np.array([0.72, 0.58, -0.30]); SUN /= np.linalg.norm(SUN)
 
 # foreground girder (world)
-GIR_A = np.array([-75.0, -52.0, 30.0])
-GIR_B = np.array([6.5, -17.0, 98.0])
+GIR_A = np.array([40.0, -45.0, 20.0])
+GIR_B = np.array([-5.2, -9.4, 64.3])
 GIR_HW = 1.6
 
 
@@ -64,15 +64,15 @@ SECT = 2 * np.pi / NFACE
 @njit(cache=True, fastmath=True, inline='always')
 def hull_r(y):
     if y < -760.0:
-        return 300.0
+        return 345.0
     if y < -260.0:
-        return 262.0
+        return 318.0
     if y < 380.0:
-        return 236.0
+        return 290.0
     t = (y - 380.0) / 640.0
     if t > 1.0:
         t = 1.0
-    return 236.0 * (1.0 - t) ** 0.85 + 6.0
+    return 290.0 * (1.0 - t) ** 0.85 + 6.0
 
 
 @njit(cache=True, fastmath=True, inline='always')
@@ -124,6 +124,27 @@ def sd_ship(x, y, z):
             if dn < best:
                 best = dn; mat = 5; cid = k
     dcap = abs(y) - 1000.0
+    # ---------------- stern fins: three radial blades with stepped edges
+    if y < -150.0:
+        afin = (a / (2 * np.pi) + 0.08) * 3.0
+        sf = (afin - np.floor(afin + 0.5)) * 2 * np.pi / 3.0
+        ft = rho * np.sin(sf); fr = rho * np.cos(sf)
+        reach = 445.0 - 60.0 * min(1.0, max(0.0, (y + 400.0) / 250.0))
+        dfin = max(max(abs(ft) - 7.0, fr - reach), max(-y - 980.0, y + 160.0))
+        dfin = max(dfin, 150.0 - fr)
+        # notches along the blade edge
+        yn = y - 60.0 * np.floor(y / 60.0 + 0.5)
+        dfin = max(dfin, -max(abs(yn) - 12.0, reach - 18.0 - fr))
+        if dfin < best:
+            best = dfin; mat = 1; cid = 0.37
+    # ---------------- collar ring and forward spire
+    dcol = max(sd_box2(rho - 335.0, y + 300.0, 22.0, 26.0), -100.0)
+    if dcol < best:
+        best = dcol; mat = 1; cid = 0.61
+    if y > 900.0:
+        dsp = max(rho - 6.0 * (1.0 - (y - 900.0) / 420.0) - 1.0, max(900.0 - y, y - 1320.0))
+        if dsp < best:
+            best = dsp; mat = 2; cid = 0.0
     # ---------------- plated hull with greeble
     face_half = r * np.tan(SECT * 0.5)
     ucell = int(np.floor(u / 46.0 + 8.0))
@@ -188,7 +209,7 @@ def sd_ship(x, y, z):
 def sd_dock(x, y, z):
     rho = np.sqrt(x * x + z * z)
     a = np.arctan2(x, z)
-    RC = 440.0
+    RC = 470.0
     best = 1e9
     # rings every 300 along y (truss: 4 chords + rungs)
     k = np.floor((y + 900.0) / 300.0 + 0.5)
@@ -199,33 +220,40 @@ def sd_dock(x, y, z):
     yk = -900.0 + 300.0 * k
     dy = y - yk
     dr = rho - RC
-    dbox = sd_box2(dr, dy, 12.0, 9.0)
+    dbox = sd_box2(dr, dy, 8.0, 6.0)
+    cutd = -1e9
+    if k == 5.0 or k == 1.0:
+        # unfinished ring: an arc is missing
+        da_ = a - (0.9 + k)
+        da_ = da_ - 2 * np.pi * np.floor(da_ / (2 * np.pi) + 0.5)
+        cutd = (0.75 - abs(da_)) * rho
+        dbox = max(dbox, cutd)
     if dbox < 8.0:
         d = 1e9
         for sx in (-1.0, 1.0):
             for sy in (-1.0, 1.0):
-                d = min(d, np.sqrt((dr - sx * 10.0) ** 2 + (dy - sy * 7.0) ** 2) - 2.4)
+                d = min(d, np.sqrt((dr - sx * 6.5) ** 2 + (dy - sy * 4.5) ** 2) - 1.6)
         # rungs every 1.6 degrees of arc
         n = 220.0
         ar = a * n / (2 * np.pi)
         t = (ar - np.floor(ar + 0.5)) * 2 * np.pi * RC / n
-        d = min(d, max(sd_box2(dr, dy, 10.0, 7.0), abs(t) - 1.1))
+        d = min(d, max(sd_box2(dr, dy, 6.5, 4.5), abs(t) - 0.8))
         # diagonal braces on the outer face
         tt = (ar * 0.5 - np.floor(ar * 0.5)) * 2.0 - 1.0
-        dg = abs(dy - tt * 7.0 * np.sign(np.sin(ar * np.pi))) - 0.9
-        d = min(d, max(max(dg, abs(dr - 10.0) - 1.0), abs(dy) - 7.0))
-        best = min(best, d)
+        dg = abs(dy - tt * 4.5 * np.sign(np.sin(ar * np.pi))) - 0.6
+        d = min(d, max(max(dg, abs(dr - 6.5) - 0.7), abs(dy) - 4.5))
+        best = min(best, max(d, cutd))
     else:
         best = min(best, dbox)
     # longitudinal girders (16), with periodic cross ribs
-    ng = 16.0
+    ng = 12.0
     ag = a * ng / (2 * np.pi)
     sec = (ag - np.floor(ag + 0.5)) * 2 * np.pi / ng
     tx = rho * np.sin(sec); tr = rho * np.cos(sec) - RC
-    dgir = max(sd_box2(tx, tr, 5.0, 5.0), abs(y) - 905.0)
+    dgir = max(sd_box2(tx, tr, 3.2, 3.2), abs(y) - 905.0)
     if dgir < 6.0:
         ym = y - 24.0 * np.floor(y / 24.0 + 0.5)
-        hole = max(sd_box2(tx, tr, 3.6, 7.0), abs(ym) - 9.0)
+        hole = max(sd_box2(tx, tr, 2.2, 7.0), abs(ym) - 9.0)
         dgir = max(dgir, -hole)
     best = min(best, dgir)
     # radial support arms at each ring (4 per ring, staggered)
@@ -235,8 +263,44 @@ def sd_dock(x, y, z):
     sa = (aa - np.floor(aa + 0.5)) * 2 * np.pi / na
     ax_ = rho * np.sin(sa); ar_ = rho * np.cos(sa)
     rin = hull_r(yk) - 2.0
-    darm = max(sd_box2(ax_, dy, 4.0, 4.0), max(rin - ar_, ar_ - RC))
+    darm = max(sd_box2(ax_, dy, 3.0, 3.0), max(rin - ar_, ar_ - RC))
     best = min(best, darm)
+    # two rings still being built: arcs missing
+    return best
+
+
+@njit(cache=True, fastmath=True)
+def sd_towers(x, y, z):
+    # two straight truss gantry towers flanking the dock, with cantilever arms
+    best = 1e9
+    for side in (-1.0, 1.0):
+        cx = side * 600.0; cz = -120.0 * side
+        lx = x - cx; lz = z - cz
+        if abs(y) > 1060.0:
+            continue
+        dbb = sd_box2(lx, lz, 22.0, 22.0)
+        if dbb < 10.0:
+            d = 1e9
+            for sx in (-1.0, 1.0):
+                for sz in (-1.0, 1.0):
+                    d = min(d, sd_box2(lx - sx * 18.0, lz - sz * 18.0, 2.5, 2.5))
+            ym = y - 36.0 * np.floor(y / 36.0 + 0.5)
+            fr = max(abs(ym) - 1.6, dbb)
+            fr = max(fr, -sd_box2(lx, lz, 15.5, 15.5))
+            d = min(d, fr)
+            # X bracing on faces
+            t = (y / 36.0 - np.floor(y / 36.0)) * 2.0 - 1.0
+            d = min(d, max(abs(lx - t * 18.0) * 0.7 - 1.0, abs(abs(lz) - 18.0) - 1.0))
+            d = min(d, max(abs(lz + t * 18.0) * 0.7 - 1.0, abs(abs(lx) - 18.0) - 1.0))
+            best = min(best, max(d, abs(y) - 1060.0))
+        else:
+            best = min(best, max(dbb, abs(y) - 1060.0))
+        # cantilever arms reaching in toward the hull every 360
+        ya = y - 360.0 * np.floor(y / 360.0 + 0.5) - 120.0 * side
+        # arm along -cx direction (toward axis)
+        al = -side * lx
+        da = max(sd_box2(ya, lz, 6.0, 8.0), max(-al, al - 300.0))
+        best = min(best, max(da, abs(y) - 1000.0))
     return best
 
 
@@ -288,7 +352,7 @@ def scene(px, py, pz, so, sr, ga, gu, gv1, gv2, gl):
     best = 1e9; mat = 0; cid = 0.0
     # coarse bound around ship + dock
     rho = np.sqrt(lx * lx + lz * lz)
-    bnd = max(rho - 470.0, abs(ly) - 1130.0)
+    bnd = max(rho - 500.0, abs(ly) - 1340.0)
     if bnd < 20.0:
         d, m, c = sd_ship(lx, ly, lz)
         best = d; mat = m; cid = c
@@ -297,6 +361,13 @@ def scene(px, py, pz, so, sr, ga, gu, gv1, gv2, gl):
             best = dd; mat = 4; cid = 0.0
     else:
         best = bnd
+    btw = max(rho - 680.0, abs(ly) - 1080.0)
+    if btw < 20.0:
+        dt = sd_towers(lx, ly, lz)
+        if dt < best:
+            best = dt; mat = 4; cid = 0.0
+    else:
+        best = min(best, btw)
     dg = sd_girder(px, py, pz, ga, gu, gv1, gv2, gl)
     if dg < best:
         best = dg; mat = 6; cid = 0.0
@@ -374,14 +445,14 @@ def shade_px(sxp, syp, w, h, focal, fwd, right, up, sun, so, sr, ga, gu, gv1, gv
     # occlusion-ish: sample along the normal
     occ = 0.0
     for k in range(1, 5):
-        hh = k * k * (0.004 * t + 0.4)
+        hh = k * k * (0.0012 * t + 0.25)
         dd, _, _ = scene(px + nx * hh, py + ny * hh, pz + nz * hh, so, sr, ga, gu, gv1, gv2, gl)
         occ += max(0.0, hh - dd) / hh * (0.5 ** k)
     ao = max(0.0, 1.0 - 1.6 * occ)
     # cool fill from the ice giant (upper right, in front)
-    fx, fy, fz = 0.45, 0.55, -0.70
+    fx, fy, fz = -0.35, 0.6, -0.72
     fl = np.sqrt(fx * fx + fy * fy + fz * fz)
-    fill = max(0.0, (nx * fx + ny * fy + nz * fz) / fl) * 0.7 + 0.3 * (0.5 + 0.5 * ny)
+    fill = max(0.0, (nx * fx + ny * fy + nz * fz) / fl) * 0.85 + 0.25 * (0.5 + 0.5 * ny)
     sunlit = max(0.0, ndl) * sh
     fres = 1.0 - abs(nx * dx + ny * dy + nz * dz)
     # albedo patchwork per panel cell
@@ -391,17 +462,16 @@ def shade_px(sxp, syp, w, h, focal, fwd, right, up, sun, so, sr, ga, gu, gv1, gv
     elif m == 3:
         alb = 0.7 + 0.4 * c
     # ink densities
-    lit = sunlit * (0.55 + 0.9 * fres)            # rim-heavy sun
-    fillv = fill * ao * alb
-    B = 0.98 - 0.55 * fillv - 0.95 * lit
-    O = 1.15 * lit + 0.38 * max(0.0, 0.55 - fillv) * (1.0 - lit)
-    # distance haze: far structure slightly paler blue
-    hz = min(1.0, t / 9000.0)
-    B = B * (1 - 0.25 * hz)
+    lit = min(1.0, sunlit * (0.75 + 0.8 * fres) * 1.3)   # rim-heavy sun
+    fillv = min(1.0, fill * ao * alb)
+    B = 1.0 - 0.55 * fillv
+    Od = 0.55 * (1.0 - fillv) ** 2
+    B = B * (1.0 - 0.85 * lit)
+    O = max(Od * (1.0 - lit), lit * 1.15)
     if m == 6:
         # near girder: darker, crisp, strong rim
-        B = 1.0 - 0.35 * fill * ao - 0.9 * lit
-        O = 1.2 * lit + 0.5 * (1 - fill * ao) * (1 - lit)
+        B = (0.9 + 0.1 * (1 - fill * ao)) * (1.0 - 0.9 * lit)
+        O = max(0.6 * (1 - fill * ao) * (1 - lit), 1.2 * lit)
     out[0] = 1.0
     out[1] = min(1.0, max(0.0, B))
     out[2] = min(1.0, max(0.0, O))

@@ -786,7 +786,7 @@ def render_full(st, tt, reeds):
         x = x0 + drift * u + 9 * np.sin(2 * np.pi * (u * 2 + rng.rand()))
         y = fsy - 60 - rise * u
         a = np.sin(np.pi * u) ** 0.7
-        rad = rng.uniform(2.6, 4.8) * (1 - 0.4 * u)
+        rad = rng.uniform(5.0, 8.5) * (1 - 0.45 * u)
         c = np.zeros((int(rad * 2 + 8), int(rad * 2 + 8)), np.float32)
         x0i, y0i = int(x - rad - 4), int(y - rad - 4)
         disc(c, x - x0i, y - y0i, rad, 1.0)

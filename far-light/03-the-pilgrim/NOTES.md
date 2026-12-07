@@ -17,11 +17,12 @@ Three-ink screen print (black, vermilion, sand orange) on warm paper, all drawn 
 3. **Strong image, local problems.** The reflection was a solid red slab, the glow was a flat orange disc, and the raft read as a comb. The pilgrim was a stiff cut-out. Material edges around the shrine were missing. **Fix:** reflection darkened and broken into dashes. The glow edge now follows the hatch phase, so red lines taper into the light like an engraved transition. Raft rebuilt from lashed logs with a dark waterline. Robe redrawn with a hood peak and a red rim on the flame side. Outlines added at material edges.
 4. **Delta did not read: no islands visible.** The reed-bed islands were outside the camera frustum. **Fix:** islands re-placed in the visible wedge, leaving a channel from the raft to the statue. Dense mid-ground reed beds. Distant tree clumps and two tiny ruined pillars on the far bank for scale.
 5. **Foreground reeds were weedy and merged with the red statue.** Leaves were arch-shaped hoops. **Fix:** foreground reeds became backlit black with a red edge. Broader, tapered leaves with varied droop. Larger plumes. Hanging moss strands added under the sleeves, hands and cowl.
-6. **Animation check.** Embers were invisible (red on red). **Fix:** embers are now orange or paper knockouts. The loop seam was checked: the mean frame difference between frames 59 and 0 (2.95) equals that between neighbouring frames (2.96).
+6. **Animation check.** Embers were invisible (red on red), then too small. **Fix:** embers are now larger orange or paper knockouts. The loop seam was checked: the mean frame difference between frames 59 and 0 (2.95) equals that between neighbouring frames (2.96).
 
 ## Render time
 - Statue G-buffer bake: about 5 min (2 numba threads, run once).
-- Frames: about 10 s each per worker at 2x supersampling. 60 frames take about 6 min wall time on 2 niced worker processes, each using about 4 GB RAM.
+- Frames: about 10 s each per worker at 2x supersampling. The 60 frames took 300 s wall time on 2 niced worker processes (about 4 GB RAM each).
+- To rebuild: `python3 bake.py` (the 340 MB G-buffer was deleted to stay under the size cap), then `./run_frames.sh`. `out/still.png` is frame 20.
 
 ## Known weaknesses
 - The statue's engraving reads partly as wood grain: the line field comes from warped screen-x lines, not true curvature-aligned hatching. Its form is clear at full size but less sculpted than a master engraver's.

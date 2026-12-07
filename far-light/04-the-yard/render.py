@@ -37,13 +37,13 @@ def proj_arr(P):
     return W / 2 + S.FOCAL * x / z, H / 2 - S.FOCAL * y / z, z
 
 
-def grain_screen(seed, s1=0.75, s2=2.2):
+def grain_screen(seed, shape, s1=0.8, s2=2.0):
     """Stochastic clustered threshold map in [0,1], locked to the page."""
     rng = np.random.RandomState(seed)
-    n = rng.rand(H, W).astype(np.float32)
+    n = rng.rand(*shape).astype(np.float32)
     b = ndi.gaussian_filter(n, s1, mode='wrap') - ndi.gaussian_filter(n, s2, mode='wrap')
     r = b.ravel().argsort().argsort().astype(np.float32) / (b.size - 1)
-    return r.reshape(H, W)
+    return r.reshape(shape)
 
 
 class Static:
@@ -51,10 +51,10 @@ class Static:
 
 
 # ------------------------------------------------------------------ planet --
-PLANET_DIR = np.array([0.42, 0.50, 1.0])
+PLANET_DIR = np.array([-0.20, 0.56, 0.80])
 PLANET_DIR /= np.linalg.norm(PLANET_DIR)
 PLANET_DIST = 200000.0
-PLANET_R = 50000.0
+PLANET_R = 31000.0
 POLE = np.array([-0.32, 1.0, -0.38]); POLE /= np.linalg.norm(POLE)
 
 
@@ -73,7 +73,7 @@ def build_static():
 
     # ---------------- space: deep ultramarine with slow tonal drift
     f1 = fbm2_grid(H, W, 0.0018, 0.0018, 3.3, 1.1, 5)
-    st.space_B = np.clip(0.93 + 0.07 * f1 - 0.05 * (yy / H), 0, 1).astype(np.float32)
+    st.space_B = np.clip(0.97 + 0.05 * f1, 0, 1).astype(np.float32)
     # stardust clouds: orange, concentrated low and in a diagonal drift
     c1 = fbm2_grid(H, W, 0.0026, 0.0026, 7.7, 2.2, 6)
     c2 = fbm2_grid(H, W, 0.009, 0.009, 1.9, 5.5, 4)
@@ -85,8 +85,10 @@ def build_static():
     # dense speckle (static grain of the dust itself)
     rng = np.random.RandomState(4)
     sp = rng.rand(H, W).astype(np.float32)
-    st.dust_O = np.clip(cloud * 0.9 * (sp < cloud * 0.9) + cloud * 0.35, 0, 1)
-    st.dust_O = ndi.gaussian_filter(st.dust_O, 0.6)
+    sp2 = ndi.gaussian_filter(sp, 0.8); sp2 = (sp2 - sp2.mean()) / sp2.std()
+    glit = np.clip(sp2 * 0.35 + cloud * 1.3 - 0.35, 0, 1)
+    st.dust_O = np.clip(glit, 0, 1).astype(np.float32)
+    st.space_B = (st.space_B * (1 - 0.85 * np.clip(cloud * 1.3, 0, 1) * np.clip(0.6 + sp2 * 0.25, 0, 1))).astype(np.float32)
     # stars (paper knock-outs)
     stars = np.zeros((H, W), np.float32)
     for k in range(900):
@@ -139,11 +141,15 @@ def build_static():
     st.band_n = fbm2_grid(H, W, 0.004, 0.004, 1.1, 9.9, 3)
 
     # grain screens (riso drum + master)
-    st.scr_b = grain_screen(101)
-    st.scr_o = grain_screen(202)
+    st.scr_b = grain_screen(101, (2 * H, 2 * W))
+    st.scr_o = grain_screen(202, (2 * H, 2 * W))
+    Y2, X2 = np.mgrid[0:2 * H, 0:2 * W].astype(np.float32)
+    st.Y2 = (Y2 + 0.5) / 2 - 0.5; st.X2 = (X2 + 0.5) / 2 - 0.5
     st.mott_b = fbm2_grid(H, W, 0.006, 0.0025, 4.4, 2.2, 4)
     st.mott_o = fbm2_grid(H, W, 0.005, 0.003, 8.8, 6.6, 4)
-    st.voids = (rng.rand(H, W) < 0.002).astype(np.float32)
+    st.voids = (rng.rand(2 * H, 2 * W) < 0.0005).astype(np.float32)
+    st.mott_b2 = np.repeat(np.repeat(st.mott_b, 2, 0), 2, 1)
+    st.mott_o2 = np.repeat(np.repeat(st.mott_o, 2, 0), 2, 1)
     st.voids = ndi.maximum_filter(st.voids, 2)
     st.paper_n = fbm2_grid(H, W, 0.7, 0.7, 0.2, 0.4, 2)
     print('static %.1fs' % (time.time() - t0))
@@ -247,7 +253,7 @@ def draw_tug(Bf, Of, Wk, sx, sy, scale, ang, alpha, depth, st):
 def render(st, tt):
     w = 2 * np.pi / T
     Bf = st.space_B.copy()
-    Of = st.dust_O.copy() * 0.85
+    Of = st.dust_O.copy()
     Wk = np.zeros((H, W), np.float32)        # paper-white knockouts (both inks off)
     # stars
     Wk = np.maximum(Wk, st.stars * (1 - st.cloud * 0.5))
@@ -404,23 +410,29 @@ def draw_figure(st, tt, Bf, Of, Wk):
 
 
 # ------------------------------------------------------------- riso print --
+def up2(a):
+    return np.repeat(np.repeat(a, 2, 0), 2, 1)
+
+
 def riso(st, Bf, Of, Wk):
+    """Screen both separations at 2x through page-locked grain, then downsample."""
     yy, xx = st.yy, st.xx
     Bf = Bf * (1 - Wk); Of = Of * (1 - Wk)
     # orange drum misregistered (sub-pixel offset that varies across the page)
-    dx = 2.2 + 0.8 * (yy / H); dy = -1.6 + 0.6 * (xx / W)
+    dx = 1.6 + 0.8 * (yy / H); dy = -1.2 + 0.6 * (xx / W)
     Om = ndi.map_coordinates(Of, [yy - dy, xx - dx], order=1, mode='nearest')
-    # ink density -> screened coverage (soft threshold keeps the grain crisp but AA'd)
-    def screen(d, scr, mott, k=5.0):
-        d = d * (0.94 + 0.06 * mott)
-        # midtones keep a little extra grain; solids get slight speckle
-        c = np.clip((d - scr) * k + 0.5, 0, 1)
-        return c
-    cb = screen(Bf, st.scr_b, st.mott_b) * (1 - st.voids)
-    co = screen(Om, st.scr_o, st.mott_o) * (1 - np.roll(st.voids, 777, 1))
-    # ink film density varies (drum mottling, faint banding)
-    db = 0.90 + 0.10 * st.mott_b + 0.015 * np.sin(yy * 0.045 + 2 * st.mott_o)
-    do = 0.92 + 0.08 * st.mott_o
+    Y2, X2 = st.Y2, st.X2
+    B2 = ndi.map_coordinates(Bf, [Y2, X2], order=1, mode='nearest')
+    O2 = ndi.map_coordinates(Om, [Y2, X2], order=1, mode='nearest')
+
+    def screen(d, scr, mott, k=4.0):
+        d = d * (0.96 + 0.08 * mott) + 0.03
+        return np.clip((d - scr) * k + 0.5, 0, 1)
+    cb = screen(B2, st.scr_b, st.mott_b2) * (1 - st.voids)
+    co = screen(O2, st.scr_o, st.mott_o2) * (1 - np.roll(st.voids, 777, 1))
+    cb = cb.reshape(H, 2, W, 2).mean(axis=(1, 3)); co = co.reshape(H, 2, W, 2).mean(axis=(1, 3))
+    db = 0.92 + 0.08 * st.mott_b + 0.012 * np.sin(yy * 0.045 + 2 * st.mott_o)
+    do = 0.94 + 0.06 * st.mott_o
     paper = PAPER[None, None] * (1 + 0.02 * st.paper_n[..., None])
     col = paper * (1 - (cb * db)[..., None] * (1 - BLUE[None, None])) \
                 * (1 - (co * do)[..., None] * (1 - ORANGE[None, None]))
