@@ -166,8 +166,12 @@ class World:
                                         wph=rng.uniform(0, TAU), wamp=rng.uniform(5, 15), gc=tuple(c.tint)))
         # ---- sky stars ----------------------------------------------------------
         n = 1700
-        sy = rng.uniform(0, 900, n) ** 1.0
-        sx = rng.uniform(0, W, n)
+        sy = rng.uniform(0, 900, 4 * n)
+        sx = rng.uniform(0, W, 4 * n)
+        # quieter upper-left corner: a rest area of near-black sky
+        keep = rng.random(4 * n) < 0.25 + 0.75 * np.clip(np.hypot(sx / 520.0, sy / 420.0) - 0.35, 0, 1)
+        sx, sy = sx[keep][:n], sy[keep][:n]
+        n = len(sx)
         sb = (rng.pareto(2.6, n) + 1) * 0.05
         sc_ = PALETTE[rng.choice(len(PALETTE), n, p=PAL_P)]
         self.stars = np.column_stack([sx, sy, sb, sc_])
@@ -211,7 +215,7 @@ def draw_nod(pl, c, t, brng, bright):
     w = np.linspace(0, 1, n) ** 2
     stem[:, 0] += off[0] * w
     stem[:, 1] += off[1] * w
-    lit = (0.1 + 0.9 * wave(stem[0, 0], t))
+    lit = (0.3 + 0.7 * wave(stem[0, 0], t))
     local = PL()
     chain(local, stem, c.stem_link, lit, key=-5, bright=bright * (1.0 if c.kind == 'grand' or c.size > 70 else 0.6))
     bz = pose[3]
@@ -239,7 +243,7 @@ def build_planes(world, t, brng):
         elif kind == 'bigleaf':
             x, y, a, L, Wd, bd, lc, sd = obj
             b = breeze(x, t, sd)
-            lit = 0.1 + 0.9 * wave(x, t)
+            lit = 0.25 + 0.75 * wave(x, t)
             pl.add(10 - 3, [x, y, a + 0.05 * b, L, Wd, bd, 7], lc, lit=lit, seed=sd, gloss=0.9, bright=0.9,
                    opa=0.9)
     # rising drops (in front of the subject plane)
@@ -367,13 +371,13 @@ def render(t, frame_idx, ss=2, world=None, debug=False):
     yy, xx = np.mgrid[0:H, 0:W]
     wx = np.clip(xx + 0.42 * (yy - 760), -600, W).astype(int) + 600
     wv2 = wv1[wx]
-    D = gloss * np.clip(lum, 0, 0.5) ** 0.7 * (0.35 + 1.1 * wv2)
+    D = gloss * np.clip(lum, 0, 0.5) ** 0.7 * (0.35 + 1.0 * np.minimum(wv2, 0.85))
     # focal emphasis
     gx, gy = world.giant.pivot0[0], world.giant.pivot0[1] + 260
     D *= 0.7 + 0.5 * np.exp(-(((xx - gx) / 380.0) ** 2 + ((yy - gy) / 420.0) ** 2))
     D = D.ravel().astype(np.float64)
     D /= D.sum()
-    NG = 14000
+    NG = 12500
     idx = brng.choice(D.size, NG, p=D)
     py, px = np.divmod(idx, W)
     px = px + brng.random(NG)

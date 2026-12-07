@@ -33,9 +33,9 @@ def wave(x, t):
     """Candle-light ignition wave sweeping left to right once per loop."""
     p = (t - (x + 220.0) / 1520.0) % 1.0
     rise = smoothstep(0.0, 0.04, p)
-    k = 0.28
+    k = 0.38
     e = (math.exp(-p / k) - math.exp(-1 / k)) / (1 - math.exp(-1 / k))
-    flash = 0.3 * math.exp(-((p - 0.04) / 0.045) ** 2)
+    flash = 0.22 * math.exp(-((p - 0.04) / 0.045) ** 2)
     return rise * e + flash
 
 
@@ -275,7 +275,7 @@ class Chandelier:
         local = PL()
 
         def litat(x):
-            return (0.1 + 0.9 * wave_fn(x, t)) * self.lit_scale
+            return (0.3 + 0.7 * wave_fn(x, t)) * self.lit_scale
 
         # hanging pendulum angle (lagging) for free drops
         th_l = self.ampl * breeze(self.pivot0[0], t - 0.13, self.ph) * 0.55
@@ -378,14 +378,14 @@ class Chandelier:
                 local.add(T_CAP, [cx, cy - 0.01 * S, tx, ty, 0.014 * S, 0.013 * S], (1, 1, 1), cz + 0.002,
                           lit=lt, mat=1, gloss=0.2, bright=BR)
                 # flame (world-up, flickers)
-                fl = 0.35 + 0.65 * lt
+                fl = 0.2 + 0.8 * min(1.2, wave_fn(cx, t))
                 fh = 0.065 * S * fl * (1 + 0.15 * boil_rng.standard_normal())
                 fw = 0.016 * S * (0.6 + 0.4 * fl)
                 fa = 0.12 * bz + 0.08 * boil_rng.standard_normal()
-                local.add(T_FLAME, [tx, ty - fw * 0.3, fa, fh, fw], (1.0, 0.8, 0.5), cz + 0.003, lit=lt)
-                local.add(T_GLOW, [tx, ty - fh * 0.4, 0.13 * S * (0.4 + 0.6 * fl), 0.06 * lt * lt],
+                local.add(T_FLAME, [tx, ty - fw * 0.3, fa, fh, fw], (1.0, 0.8, 0.5), cz + 0.003, lit=fl)
+                local.add(T_GLOW, [tx, ty - fh * 0.4, 0.13 * S * (0.4 + 0.6 * fl), 0.06 * fl * fl],
                           (1.0, 0.55, 0.2), cz + 0.003)
-                local.add(T_GLOW, [tx, ty - fh * 0.4, 0.03 * S, 0.3 * lt], (1.0, 0.8, 0.5), cz + 0.003)
+                local.add(T_GLOW, [tx, ty - fh * 0.4, 0.03 * S, 0.3 * fl], (1.0, 0.8, 0.5), cz + 0.003)
                 # drop under the cup + skirt of tiny pears
                 hang(cx, cy + 0.02 * S, cz + 0.004, 2, 'pear', 1.6 if self.kind == 'grand' else 1.0,
                      a * 3, a * 2, sd + a * 17, cz + 0.004)
@@ -505,7 +505,7 @@ class Spike:
         top = self.base + np.array([self.lean * self.height, -self.height])
         poly = stem_points(self.base, top, self.lean * self.height * 0.5)
         poly = sway_poly(poly, self.base[1], b * self.height * 0.05)
-        lit = 0.1 + 0.9 * wave_fn(self.base[0], t)
+        lit = 0.25 + 0.75 * wave_fn(self.base[0], t)
         local = PL()
         S = self.size
         chain(local, poly, max(2.2, S * 0.09), lit, key=-1.0, bright=bright)
@@ -574,7 +574,7 @@ class Umbel:
         top = self.base + np.array([self.lean * self.height, -self.height])
         poly = stem_points(self.base, top, self.lean * self.height * 0.4)
         poly = sway_poly(poly, self.base[1], b * self.height * 0.05)
-        lit = 0.1 + 0.9 * wave_fn(self.base[0], t)
+        lit = 0.25 + 0.75 * wave_fn(self.base[0], t)
         local = PL()
         S = self.size
         chain(local, poly, max(2.2, S * 0.08), lit, key=-1.0, bright=bright)
@@ -623,7 +623,7 @@ class Grass:
             self.blades.append((dx, ang, L, w, bend, tc, rng.uniform(0, TAU)))
 
     def draw(self, pl, t, wave_fn, boil_rng, bright=0.7, opa=0.95):
-        lit = 0.1 + 0.9 * wave_fn(self.x, t)
+        lit = 0.25 + 0.75 * wave_fn(self.x, t)
         b = breeze(self.x, t, 0)
         for (dx, ang, L, w, bend, tc, ph) in self.blades:
             a = ang + 0.06 * b + 0.02 * math.sin(TAU * 2 * t + ph)

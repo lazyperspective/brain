@@ -219,7 +219,7 @@ class Canvas:
 
 # ----------------------------------------------------------------------------- beetle
 def beetle(cv, cx, cy, ang, L, t0, kind=0, gait=0.0, twitch=0.0, lift=0.0, hue=0.0, seed=0):
-    sc = L * (1 + 0.05 * lift)
+    sc = L * (1 + 0.07 * lift)
     g = cv.grid(cx, cy, 0.8 * sc)
     if g is None:
         return None
@@ -300,7 +300,7 @@ def beetle(cv, cx, cy, ang, L, t0, kind=0, gait=0.0, twitch=0.0, lift=0.0, hue=0
     rgb, glit = shade(nx, ny, nz, alb, gloss=gl, rough=0.10, spec_tint=film(t + 0.08), metal=0.75 * on_body, amb=0.12)
     d = np.minimum(d_body, d_leg)
     a = np.clip(0.5 - d * sc, 0, 1)
-    cv.put(x0, y0, rgb, a, glit * 1.2, shadow=(5 + 4 * lift, 7 + 5 * lift, 3.0 + 2 * lift, 0.85 - 0.25 * lift))
+    cv.put(x0, y0, rgb, a, glit * 1.2, shadow=(5 + 9 * lift, 7 + 12 * lift, 3.0 + 4 * lift, 0.85 - 0.3 * lift))
     # pin anchor (right elytron, near shoulder)
     pu, pv = 0.075, 0.05
     return (cx + (-pv * ca - pu * sa) * sc, cy + (-pv * sa + pu * ca) * sc)
@@ -338,7 +338,7 @@ def _wingR(spl, phi):
 
 def butterfly(cv, cx, cy, ang, S, kind, fold, t0, lift=0.0, hue=0.0, seed=0):
     """fold: 1 = flat open, ->0 closed (cosine of wing elevation)."""
-    S = S * (1 + 0.04 * lift)
+    S = S * (1 + 0.06 * lift)
     g = cv.grid(cx, cy, 1.05 * S)
     if g is None:
         return None
@@ -995,23 +995,23 @@ PIN_COLS = [np.array(c, f32) for c in ((0.95, 0.92, 0.88), (0.85, 0.05, 0.12), (
 def pin(cv, ex, ey, col, ext=0.0, float_u=None, alpha=1.0, seed=0):
     """ext: 0 seated .. 1 fully drawn out.  float_u: None, or 0..1 phase of floating away."""
     dpx, dpy = 0.33, -0.94
-    shaft_full = 40.0
+    shaft_full = 66.0
     if float_u is None:
         hx = ex + dpx * (3 + shaft_full * ext)
         hy = ey + dpy * (3 + shaft_full * ext)
         bx, by = ex, ey
-        hr = 5.2 * (1 + 0.25 * ext)
+        hr = 7.8 * (1 + 0.3 * ext)
         height = 3 + shaft_full * ext
     else:
-        rise = 140 * float_u ** 1.3
-        sway = 14 * math.sin(float_u * 5 + seed)
+        rise = 240 * float_u ** 1.25
+        sway = 22 * math.sin(float_u * 4 + seed)
         bx = ex + dpx * shaft_full * 0.9 + sway
         by = ey + dpy * shaft_full * 0.9 - rise
         tilt = math.atan2(dpy, dpx) + 1.6 * float_u * (1 if seed % 2 else -1)
         hx = bx + math.cos(tilt) * (shaft_full + 3)
         hy = by + math.sin(tilt) * (shaft_full + 3)
-        hr = 5.2 * 1.25
-        height = 50 + 60 * float_u
+        hr = 7.8 * 1.3
+        height = 70 + 80 * float_u
     # shadow on whatever is underneath (light from upper left -> shadow down-right)
     if alpha > 0.02:
         g = cv.grid((bx + hx) / 2 + height * 0.25, (by + hy) / 2 + height * 0.3, abs(hx - bx) / 2 + height * 0.6 + 14,
@@ -1039,7 +1039,7 @@ def pin(cv, ex, ey, col, ext=0.0, float_u=None, alpha=1.0, seed=0):
             hole = np.exp(-(X ** 2 + Y ** 2) / 2.0)
             cv.rgb[y0:y0 + hole.shape[0], x0:x0 + hole.shape[1]] *= (1 - 0.9 * hole)[..., None]
     if alpha <= 0.01:
-        return
+        return None
     # shaft
     g = cv.grid((bx + hx) / 2, (by + hy) / 2, abs(hx - bx) / 2 + hr + 4, abs(hy - by) / 2 + hr + 4, jitter=0)
     if g is None:
@@ -1048,14 +1048,14 @@ def pin(cv, ex, ey, col, ext=0.0, float_u=None, alpha=1.0, seed=0):
     X = X + (bx + hx) / 2
     Y = Y + (by + hy) / 2
     d, h = seg_d(X, Y, bx, by, hx, hy)
-    sw = 0.85
+    sw = 1.15
     a_s = np.clip(0.5 - (d - sw) * 1.2, 0, 1)
     # cylindrical steel shading across shaft
     vx, vy = hx - bx, hy - by
     ln = math.hypot(vx, vy) + 1e-6
     across = ((X - bx) * (-vy) + (Y - by) * vx) / ln
     cyl = np.clip(across / sw, -1, 1)
-    steel = (0.25 + 0.75 * np.exp(-((cyl + 0.4) / 0.35) ** 2)) * (0.5 + 0.5 * h)
+    steel = (0.3 + 0.9 * np.exp(-((cyl + 0.4) / 0.35) ** 2)) * (0.6 + 0.6 * h)
     srgb = np.stack([steel * 0.9, steel * 0.92, steel * 1.0], -1).astype(f32)
     sg_ = np.exp(-((cyl + 0.4) / 0.3) ** 2) * 1.2
     # head sphere
@@ -1069,6 +1069,7 @@ def pin(cv, ex, ey, col, ext=0.0, float_u=None, alpha=1.0, seed=0):
     a = np.maximum(a_s, a_h) * alpha
     gl = (sg_ * (1 - a_h) + hgl * 1.6 * a_h) * (1.0 if float_u is None else 1.5)
     cv.put(x0, y0, rgb, a, gl, shadow=None)
+    return (hx, hy, bx, by)
 
 
 # ----------------------------------------------------------------------------- glitter
@@ -1121,7 +1122,7 @@ def splat(dst, k, x, y, col):
     dst[ya:yb, xa:xb] += k[ya - y0:yb - y0, xa - x0:xb - x0] * col
 
 
-def glitter(rgb_surface, Wmap, rng, n_dots, n_flares, gain=1.0, Lmax=1.0):
+def glitter(rgb_surface, Wmap, rng, n_dots, n_flares, gain=1.0, Lmax=1.0, forced=()):
     """Returns additive sparkle layer."""
     out = np.zeros((H, W, 3), f32)
     flat = np.nan_to_num(np.clip(Wmap, 0, None)).ravel().astype(np.float64)
@@ -1168,6 +1169,9 @@ def glitter(rgb_surface, Wmap, rng, n_dots, n_flares, gain=1.0, Lmax=1.0):
         col = 0.55 + 0.45 * (s * m + pc * (1 - m))
         amp = (0.6 + 1.6 * (Ls[i] / 40.0) ** 1.3) * gain * rng.uniform(0.6, 1.1)
         splat(out, k, xs[i], ys[i], col * amp)
+    for (fx, fy, L, amp, vi) in forced:
+        li = int(np.argmin(np.abs(BANK_L - L)))
+        splat(out, BANK[li][vi], int(round(fx)), int(round(fy)), np.array([1.0, 0.95, 0.9], f32) * amp * gain)
     return out
 
 
@@ -1262,7 +1266,7 @@ def pin_state(sid, t):
 
 
 def pulse_field(tloop):
-    rp = -120 + tloop * 1180
+    rp = -260 + tloop * 1380
 
     def f(x, y):
         r = np.hypot(x - CX, (y - CY) * 0.92)
@@ -1381,15 +1385,22 @@ def render(i, seed=None):
 
     # ---- pins on top
     dissolve_pts = []
+    forced = []
     for p, ci, sid in pins:
         if p is None:
             continue
         ps = pin_state(sid, tloop)
-        pin(cv, p[0], p[1], PIN_COLS[ci], ext=ps['ext'], float_u=ps['float_u'], alpha=ps['alpha'], seed=len(sid))
-        if ps.get('dissolve') is not None and ps['dissolve'] > 0.4:
-            dissolve_pts.append((p, ps['dissolve']))
-        if ps.get('condense') is not None:
-            dissolve_pts.append((p, -ps['condense']))
+        hp = pin(cv, p[0], p[1], PIN_COLS[ci], ext=ps['ext'], float_u=ps['float_u'], alpha=ps['alpha'], seed=len(sid))
+        if hp is None:
+            continue
+        if ps['float_u'] is not None:
+            fu = ps['float_u']
+            forced.append((hp[0], hp[1], 26 + 30 * math.sin(math.pi * min(1, fu * 1.6)), 2.2 * ps['alpha'] + 0.4, 0))
+            dissolve_pts.append((p, hp, fu))
+        elif 0.05 < ps['ext'] < 1:
+            forced.append((hp[0], hp[1], 8 + 12 * ps['ext'], 0.6 + 0.6 * ps['ext'], 4))
+        elif ps.get('condense') is not None:
+            forced.append((hp[0], hp[1], 10 + 30 * (1 - ps['condense']), 1.5 * (1 - ps['condense']) + 0.3, 3))
 
     surface = cv.rgb.copy()
     # ---- light pulse through the arrangement
@@ -1397,16 +1408,17 @@ def render(i, seed=None):
     lit = cv.rgb * (1 + 0.55 * pulse * cv.cov)[..., None]
     Wm = cv.glit * cv.cov * (0.30 + 1.9 * pulse) + 0.004 * cv.cov
     # pin dissolution: a puff of extra glitter around the dissolving pin
-    for (p, u) in dissolve_pts:
-        if u > 0:
-            cyy = p[1] - 30 - 140 * u ** 1.3
-            cxx = p[0] + 14
-            rad = 8 + 22 * u
-        else:
-            cyy, cxx, rad = p[1], p[0], 16 * (1 + u)
-        g = np.exp(-(((Xg - cxx) / rad) ** 2 + ((Yg - cyy) / rad) ** 2))
-        Wm = Wm + g * 0.03
-    sp = glitter(surface, Wm, rng, n_dots=7000, n_flares=650)
+    for (p, hp, fu) in dissolve_pts:
+        # a trail of sparkle from the empty pin hole up to the floating pin; pin crumbles into dust as it fades
+        x0_, y0_ = int(max(min(p[0], hp[0]) - 60, 0)), int(max(min(p[1], hp[1]) - 60, 0))
+        x1_, y1_ = int(min(max(p[0], hp[0]) + 60, W)), int(min(max(p[1], hp[1]) + 60, H))
+        sx, sy = Xg[y0_:y1_, x0_:x1_], Yg[y0_:y1_, x0_:x1_]
+        d, h = seg_d(sx, sy, p[0], p[1], hp[2], hp[3])
+        trail = np.exp(-(d / (4 + 10 * h)) ** 2) * h ** 2 * 0.06
+        dh = np.hypot(sx - (hp[0] + hp[2]) / 2, sy - (hp[1] + hp[3]) / 2)
+        crumble = np.exp(-(dh / (14 + 30 * fu)) ** 2) * 0.25 * sstep(0.35, 0.9, fu)
+        Wm[y0_:y1_, x0_:x1_] += trail + crumble
+    sp = glitter(surface, Wm, rng, n_dots=7000, n_flares=650, forced=forced)
     img = lit + sp
     # ---- bloom (halation)
     br = np.clip(img - 0.55, 0, None)

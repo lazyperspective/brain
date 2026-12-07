@@ -35,7 +35,7 @@ TW = 0.55                    # feather shaft twist (spiral) d(theta)/d(u)
 RHO = STEP * 0.62            # eye radius in log units
 KSP = 2.0                    # spiral arm winding
 UCORE = math.log(34.0)
-ARMPH = 0.115 + 0.25          # puts an inter-arm lane behind the head
+ARMPH = 0.115 + 0.25 + 0.5 * STEP   # stationary density-wave arms; inter-arm lane behind the head
 
 
 def tileable_noise(n, beta, seed):
@@ -115,7 +115,7 @@ def tail_kernel(col, alp, glo, jdx, jdy, eye_th, eye_rho, eye_br, eye_ap, eye_hu
             u = math.log(r)
             th = math.atan2(qy, qx)
             # galaxy arm field (rotates with the tail)
-            ap = th - rot - KSP * (u - U0) - ARMPH
+            ap = th - KSP * (u - U0) - ARMPH
             arm = 0.5 + 0.5 * math.cos(2 * ap)
             armA = 0.5 + 0.5 * math.cos(ap)
             er = edge_r[0] + edge_r[1] * math.cos(th - edge_r[2]) + edge_r[3] * math.cos(2 * (th - edge_r[2]))
@@ -420,7 +420,7 @@ def eye_attrs(t, rng):
     shiv = 0.011 * np.sin(2 * np.pi * (6 * t) - 5 * th0 + 0.7 * j) * amp
     shiv += 0.005 * np.sin(2 * np.pi * (13 * t) + 3 * th0 - 1.3 * j) * amp
     eth = th0 + shiv
-    ap = eth - rot - KSP * (uj - U0) - ARMPH
+    ap = eth - KSP * (uj - U0) - ARMPH      # position based: feathers rotate through the arms
     arm = 0.5 + 0.5 * np.cos(2 * ap)
     armA = 0.5 + 0.5 * np.cos(ap)
     pulse = 1 + 0.18 * np.sin(2 * np.pi * (2 * t) - 2 * eth + 0.9 * j)
@@ -792,7 +792,7 @@ def stardust_streams(rng, t, rot):
     per = 6
     k = np.arange(per)
     s = (s0[:, None] + k[None, :] / per + t) % 1.0          # loop-periodic outward drift
-    th = th0[:, None] + rot + 0.5 * s + 0.004 * srng.standard_normal((ns, per))
+    th = th0[:, None] + 0.5 * s + 0.004 * srng.standard_normal((ns, per))
     er = EDGE[0] + EDGE[1] * np.cos(th - EDGE[2]) + EDGE[3] * np.cos(2 * (th - EDGE[2]))
     rr = er * (0.82 + 0.55 * s) * (1 + 0.03 * srng.standard_normal((ns, per)))
     x, y = tail_to_px(np.log(rr), th)

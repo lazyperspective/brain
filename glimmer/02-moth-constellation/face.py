@@ -83,8 +83,8 @@ def build():
     q = np.clip(d / R, 0, 1)
     h = R * np.sqrt(1 - (1 - q) ** 2)
     # features (units ~ px of height)
-    h += 18 * g(X, Y, 395, 458, 55, 16, 0.05)            # brow ridge
-    h -= 22 * g(X, Y, 405, 515, 30, 22)                  # eye socket
+    h += 16 * g(X, Y, 388, 458, 40, 15, 0.1)             # brow ridge
+    h -= 18 * g(X, Y, 402, 512, 26, 20)                  # eye socket
     h += 16 * g(X, Y, 400, 514, 24, 12, 0.1)             # closed lid bulge
     h -= 9 * np.exp(-seg_dist(X, Y, [(372, 502), (395, 498), (420, 503), (435, 512)]) ** 2 / 12)  # lid crease
     h += 30 * g(X, Y, 470, 600, 55, 38, -0.3)            # cheekbone

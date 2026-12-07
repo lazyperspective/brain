@@ -239,7 +239,7 @@ def build_scene(seed=7):
                 phase=rng.random(nla), seed=rng.integers(1, 2 ** 30, nla))
 
     # ---- loose cloud moths (dissolving back of the head, drifting hair)
-    N_LOOSE = 1500
+    N_LOOSE = 1150
     lx, ly = [], []
     dist_out = ndi.distance_transform_edt(mask < 0.5)
     cloud_d = np.exp(-dist_out / 70.0) * smoothstep(560, 900, Xg) * (Yg < 1100)
@@ -270,7 +270,7 @@ def build_scene(seed=7):
     loose['front'] = rng.random(nlo) < 0.3
 
     # ---- falling wing dust: spawn on the lower surfaces of the swarm
-    N_DUST = 6000
+    N_DUST = 8500
     w_sp = (surf['val'] * (0.3 + smoothstep(450, 950, surf['y'])))
     w_sp = w_sp / w_sp.sum()
     idx = rng.choice(len(surf['x']), N_DUST, p=w_sp)
@@ -290,9 +290,19 @@ def build_scene(seed=7):
     src = np.array([(300, 704), (306, 780)], np.float32)
     k = rng.integers(0, 2, N_PL)
     plume = dict(x=src[k, 0] + rng.normal(0, 3, N_PL), y=src[k, 1] + rng.normal(0, 3, N_PL))
-    plume['vx'] = rng.uniform(-200, -40, N_PL)
-    plume['vy'] = rng.uniform(10, 160, N_PL)
-    plume['t0'] = rng.uniform(0.55, 0.8, N_PL)
+    ang_p = rng.normal(np.pi * 1.04, 0.35, N_PL)
+    spd = rng.uniform(50, 230, N_PL)
+    plume['vx'] = spd * np.cos(ang_p)
+    plume['vy'] = -spd * np.sin(ang_p) + 30
+    plume['curl'] = rng.uniform(5, 25, N_PL)
+    plume['cph'] = rng.random(N_PL) * TAU
+    plume['t0'] = rng.uniform(0.53, 0.78, N_PL)
+    # a few tiny moths are breathed out with the glitter
+    N_EX = 16
+    ksrc = rng.integers(0, 2, N_EX)
+    exm = dict(x=src[ksrc, 0], y=src[ksrc, 1], vx=rng.uniform(-170, -60, N_EX), vy=rng.uniform(-110, 30, N_EX),
+               t0=rng.uniform(0.52, 0.68, N_EX), s=rng.uniform(4.5, 8.0, N_EX), hue=rng.normal(2.0, 0.8, N_EX),
+               ph=rng.random(N_EX), seed=rng.integers(1, 2 ** 30, N_EX), wob=rng.uniform(6, 18, N_EX))
     plume['c'] = dcol[rng.choice(5, N_PL, p=[0.3, 0.4, 0.15, 0.1, 0.05])]
     plume['i'] = (rng.pareto(2.5, N_PL) + 0.3) * 0.3
 
@@ -304,16 +314,19 @@ def build_scene(seed=7):
 
     # ---- near plane bokeh discs (kept away from the focal eye)
     N_BK = 13
+    headzone = ndi.gaussian_filter(mask, 40)
     bx, by = [], []
     while len(bx) < N_BK:
         x, y = rng.uniform(-40, W + 40), rng.uniform(-40, H + 40)
         if np.hypot(x - 450, (y - 600) * 0.75) < 430:
             continue
+        if headzone[int(np.clip(y, 0, H - 1)), int(np.clip(x, 0, W - 1))] > 0.08:
+            continue
         bx.append(x); by.append(y)
     bok = dict(x=np.array(bx), y=np.array(by))
     bok['r'] = np.exp(rng.normal(np.log(26), 0.45, N_BK))
     bok['i'] = rng.uniform(0.03, 0.10, N_BK)
-    bcol = np.array([(1, .55, .12), (1, .18, .45), (.1, .6, 1), (.45, .2, 1), (.9, .8, .6), (.1, .3, 1)], np.float32)
+    bcol = np.array([(1, .55, .12), (1, .18, .45), (.1, .6, 1), (.45, .2, 1), (1, .35, .1), (.1, .3, 1)], np.float32)
     bok['c'] = bcol[rng.choice(6, N_BK)]
     bok['orb'] = rng.uniform(8, 40, N_BK)
     bok['ph'] = rng.random(N_BK)
@@ -323,7 +336,7 @@ def build_scene(seed=7):
                   rx=np.array([70, 50, 60]), ry=np.array([30, 40, 25]), s=np.array([120, 80, 95]),
                   hue=np.array([2.0, 4.6, 6.5]), ph=np.array([0.1, 0.5, 0.8]))
 
-    return dict(surf=surf, lid=lid, lash=lash, loose=loose, dust=dust, plume=plume, far=far,
+    return dict(surf=surf, lid=lid, lash=lash, loose=loose, dust=dust, plume=plume, exm=exm, far=far,
                 bok=bok, near=near_m, lum=lum)
 
 
@@ -333,7 +346,7 @@ def draw(i, S, save_layers=False):
     rng = np.random.default_rng(1000 + i)  # boil
     br = breath(t)
     o = lid_open(t)
-    k_scale = 1 + 0.022 * (br - 0.5)
+    k_scale = 1 + 0.032 * (br - 0.5)
     pivot = np.array([620.0, 700.0])
     tilt = -0.006 * (br - 0.5)  # head tips back on inhale
     ct, st = np.cos(tilt), np.sin(tilt)
@@ -357,7 +370,7 @@ def draw(i, S, save_layers=False):
     if haze is None:
         Fm = face.load()['mask']
         hz = ndi.gaussian_filter(Fm, 70)
-        S['haze'] = haze = (hz[..., None] * np.array([0.003, 0.004, 0.014], np.float32)).astype(np.float32)
+        S['haze'] = haze = (hz[..., None] * np.array([0.0015, 0.002, 0.008], np.float32)).astype(np.float32)
     img += haze * (0.8 + 0.4 * br)
 
     rgb = np.zeros((H, W, 3), np.float32)
@@ -438,7 +451,6 @@ def draw(i, S, save_layers=False):
         hl = halo.mean(-1, keepdims=True)
         eye_glow += np.repeat(np.repeat(hl, 4, 0), 4, 1)[:H, :W] * 2.6 * o * np.array([1.0, 0.62, 0.28], np.float32)  # light shining through the lid
         e_rgb = rgb * ap[..., None]
-        if os.environ.get("EYEDBG"): np.save(os.path.join(HERE, "work", "eye_dbg.npy"), np.concatenate([rgb, alp[..., None], ap[..., None]], -1)[480:560, 350:450])
         ealp = alp * ap
         rgb, alp = rgb_save, alp_save
         rgb[:] = rgb * (1 - ealp[..., None]) + e_rgb
@@ -478,6 +490,20 @@ def draw(i, S, save_layers=False):
     moths(lox[fr], loy[fr], Lo['s'][fr], lang[fr], lopen[fr], lb_loose[fr],
           Lo["hue"][fr], 1.0, lval_lo[fr] * 1.2, tint_l, 0.85, Lo['eye'][fr], Lo['seed'][fr])
 
+    # ---- tiny moths breathed out with the exhale
+    E = S['exm']
+    ea = (t - E['t0']) / (0.97 - E['t0'])
+    eo = (ea > 0) & (ea < 1)
+    if eo.any():
+        a_ = ea[eo]
+        x0, y0 = xform(E['x'][eo], E['y'][eo])
+        exx = x0 + E['vx'][eo] * a_ + E['wob'][eo] * np.sin(a_ * 9 + E['ph'][eo] * TAU)
+        eyy = y0 + E['vy'][eo] * a_ + E['wob'][eo] * 0.6 * np.cos(a_ * 7 + E['ph'][eo] * TAU)
+        eb_ = TAU * (5 * a_ + E['ph'][eo])
+        env = smoothstep(0, 0.12, a_) * (1 - smoothstep(0.55, 1.0, a_))
+        moths(exx, eyy, E['s'][eo] * smoothstep(-0.2, 0.25, a_), np.arctan2(E['vy'][eo], E['vx'][eo]) + 0.3 * np.sin(eb_ * 0.5),
+              0.5 + 0.5 * np.cos(eb_), eb_, E['hue'][eo], 0.8, 0.9 * env, [1.0, 0.95, 0.85], 1.0, 1, E['seed'][eo])
+
     img = img * (1 - alp[..., None]) + rgb
     if eye_glow is not None:
         img += eye_glow
@@ -485,11 +511,12 @@ def draw(i, S, save_layers=False):
     # ---- glints with star-filter flares (re-seeded every drawing)
     gc = int(gcount[0])
     gx, gy, gcol, gi = glx[:gc], gly[:gc], glc[:gc], gli[:gc]
-    wv_g = sweep(gx, gy, t) + 0.8 * ring(gx, gy, t)
+    wv_g = sweep(gx, gy, t) + 0.5 * ring(gx, gy, t)
     u = rng.random(gc)
     base = gi * (0.17 + 1.2 * u ** 9)
     inten = base * (1 + 1.5 * wv_g)
     supp = 1 - 0.9 * np.exp(-0.5 * ((gx - 395) ** 2 / 42 ** 2 + (gy - 514) ** 2 / 32 ** 2))
+    supp *= 1 - 0.35 * o
     supp[eye_g[0]:eye_g[1]] = 1.0
     inten *= supp
     # pick the flaring stars: brightest, plus a palette mix toward white/gold/cyan/rose/violet
@@ -525,7 +552,7 @@ def draw(i, S, save_layers=False):
     di = D['i'] * env * tw * (1 + 1.5 * wv)
     vel = D['fall'] * (1 + 1.2 * age) / 1.6 / NDRAW  # px per drawing
     draw_streaks(img, px.astype(np.float32), py.astype(np.float32), (D['sway'] * 0.1 * np.cos(swp)).astype(np.float32),
-                 (vel * 0.7).astype(np.float32), D['c'], di.astype(np.float32))
+                 (vel * 0.4).astype(np.float32), D['c'], di.astype(np.float32))
     big = di > np.quantile(di, 0.985)
     if big.any():
         nb = int(big.sum())
@@ -540,11 +567,15 @@ def draw(i, S, save_layers=False):
     if on.any():
         a_ = ag[on]
         x0, y0 = xform(P['x'][on], P['y'][on])
-        ppx = x0 + P['vx'][on] * a_ * (1 - 0.35 * a_)
-        ppy = y0 + P['vy'][on] * a_ * a_ + 12 * np.sin(a_ * 6 + P['vx'][on])
-        pe = np.sin(np.pi * a_) ** 0.7 * rng.random(a_.size) ** 1.5 * 1.8
-        draw_streaks(img, ppx.astype(np.float32), ppy.astype(np.float32), (P['vx'][on] / NDRAW).astype(np.float32),
-                     (P['vy'][on] * 2 * a_ / NDRAW).astype(np.float32), P['c'][on], (P['i'][on] * pe).astype(np.float32))
+        dec = a_ * (1 - 0.45 * a_)
+        ppx = x0 + P['vx'][on] * dec + P['curl'][on] * np.sin(a_ * 7 + P['cph'][on]) * a_
+        ppy = y0 + P['vy'][on] * dec + 70 * a_ * a_ + P['curl'][on] * np.cos(a_ * 7 + P['cph'][on]) * a_
+        pe = smoothstep(0, 0.08, a_) * (1 - a_) ** 1.3 * rng.random(a_.size) ** 2 * 2.6
+        npl = a_.size
+        pi_ = (P['i'][on] * pe).astype(np.float32)
+        draw_stars(img, ppx.astype(np.float32), ppy.astype(np.float32), P['c'][on], pi_,
+                   np.where(pi_ > 0.45, 4 + 10 * pi_, 0).astype(np.float32), np.full(npl, 4, np.int64),
+                   rng.normal(0, 0.05, npl).astype(np.float32), np.full(npl, 1.5, np.float32))
 
     # ---- near plane: bokeh + out-of-focus moths (half res, blurred)
     hw, hh = W // 2, H // 2
@@ -596,12 +627,13 @@ def finish(img, rng):
     small = img[::2, ::2]
     bright = np.maximum(small - 0.9, 0)
     bloom = (ndi.gaussian_filter(bright, (1.5, 1.5, 0)) * 0.30 + ndi.gaussian_filter(bright, (6, 6, 0)) * 0.22
-             + ndi.gaussian_filter(bright, (22, 22, 0)) * 0.14 + ndi.gaussian_filter(small, (40, 40, 0)) * 0.04)
+             + ndi.gaussian_filter(bright, (22, 22, 0)) * 0.14 + ndi.gaussian_filter(small, (40, 40, 0)) * 0.015)
     bloom = np.repeat(np.repeat(bloom, 2, 0), 2, 1)
     out = img + bloom
     # filmic tone map
     exp_ = 1.0
     out = 1 - np.exp(-out * exp_)
+    out = np.clip((out - 0.004) / 0.996, 0, None)
     # subtle chromatic aberration (radial, 1px)
     out[..., 0] = ndi.shift(out[..., 0], (0, 0), order=0)
     out = np.clip(out, 0, 1) ** (1 / 2.2)
