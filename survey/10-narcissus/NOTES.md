@@ -10,4 +10,24 @@
 - **Story (8 s loop)**: 0–1.6 s lock axis, symmetry 99.8 %, fingertip contact at 1.3 s → 1.6–4.6 s the reflection starts lagging (up to 0.62 s), offsets and DIFF grow, "REFLECTION LATE", "RE-MEASURE" → 4.6–5.5 s "SEEK REFLECTION EYES", inset scans to the eyes → 5.4–6.95 s the reflection's eyes open and look at the viewer while his stay down: "REFLECTION GAZE: VIEWER", "GAZE VECTOR MISMATCH", status ANOMALY, symmetry ~65 % → 6.95–8 s "RECALIBRATE", lag and gaze return to zero, seamlessly into the start.
 
 ## Critique rounds (still frame)
-See bottom of file (filled in during the work).
+0. **Sculpt passes on the head alone** (front, 3/4, low view): the first hair was a golf ball, then Swiss cheese, then a hat. A full hair-cap ellipsoid was hiding the face, and temple locks read as horns. Fixed with a recessed cap, ~200 drilled curls on a hairline-trimmed shell, a deeper brow and sockets, a lid crease, a cupid-bow mouth and a fuller chin. Two shading bugs came out here: water-plane reflections in the sculpt view, and onion-ring banding from a hair-trim half-space under-estimating distance.
+1. **First dithered frame**: muddy and low-contrast, blue-grey rather than pearl, with a regular grid of stray dots in the sky (Bayer + shimmer on zero tone). The cypress background read as skyscrapers, the moon halo was blocky, the flowers looked like broccoli and the rock band was large and stripy. → Whiter palette, contrast curve, shimmer gated to toned cells, mountain ridges on a 6 px plane, moon on the 4 px grid, delicate flowers, a lower and darker ledge.
+2. **Composition**: the near arm hid the face, and the upright kneel made the figure so tall that the head was tiny. → Swapped the arms (the far arm reaches into the water, the near arm braces), and used a deep Caravaggio-like lean with the neck extended so the face turns toward the camera. Moved the camera to water level and recentred on the waterline, zooming in about 15 %.
+3. **Face readability**: a high-res crop showed the face was saturating and flat-lit (every light sat near the face normal). → Filmic tone curve, key light moved so it rakes the face, rim from the moon behind, pool glow from below-right, squared AO and a fine cavity term, caustics softened (they read as wood grain).
+4. **HUD**: the first golden spiral (eye → hip) didn't fit the body, the arm-loop circle was huge, the DIFF compared two different viewpoints (never empty), insets were tilted 45°, coordinate labels vanished over bright marble, and the 2.4 px lag offset was invisible. → Golden rectangle whose pole is chosen to land on the face, mirrored dashed; DIFF = actual reflection vs an extra render of the ideal reflection (exactly empty at sync); inset cameras rolled upright with a "ROT" readout; boxed labels; bigger motions and a 0.62 s lag (10–22 px offsets); the reflection also lifts its head at the climax; insets drawn above the geometry, with a scan-wipe to the eye zoom.
+5. **Animation / seam**: text popped at the loop seam (RECALIBRATE → MATCH, labels appearing at full alpha at t=0). → All story windows now fade out before 7.9 s and fade in after 0.2 s. Image content at 239→0 differs no more than any other neighbouring pair (mean abs diff 2.3 vs 2.1).
+
+## Render time
+- 3D pass (ray-march: main 270×338 cells at 2×2 supersampling + four 56×56 inset renders per frame): 1841 s total for 240 frames (≈7.7 s/frame, one process with 2 numba threads, `nice`), cached to `work/cache/` (67 MB).
+- 2D pass (dither, particles, HUD): ≈0.8 s/frame, about 4 min. Encode: a few seconds.
+
+## Files
+`rig.py` (rig, primitives, head, flowers), `sdf.py` (numba kernel), `cam.py`, `scene3d.py` (story timing, ripples, petals, 3D cache), `compose.py` (planes, dither, particles), `hud.py` (overlay), `render.py` (frames), plus `preview.py`, `headsculpt.py`, `crop.py` and `sheet.py` for the critique tools.
+
+## Honest weaknesses
+- At 4 px cells the face in the main image is only ~25 cells and reads as "a bowed head with features" rather than a clear portrait. The insets carry the face and the eyes (by design, but the main figure's face is not as crisp as the herald cherub in the reference).
+- The anatomy is idealised but generic: the hands are simple, the near thigh/hip mass under the drapery reads a little like bare skin, and the drapery folds are procedural rather than truly draped.
+- The ledge band at the centre (rock front face and its rippled reflection) is the dullest, noisiest area of the frame.
+- Petals are small. Two of the six land off-frame or at the frame edge, and their ripple rings are faint at this grazing camera angle.
+- The HUD is dense. The crown coordinate readout can run under the subject inset, and the reflected moon's glitter brushes the phase graph.
+- The background mountains on the 6 px plane are simple. Depth comes more from cell size than from parallax (the camera is static).
