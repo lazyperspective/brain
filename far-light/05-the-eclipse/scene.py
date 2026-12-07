@@ -75,6 +75,7 @@ ZC = 24.0          # circle centre z
 XC = 0.0
 HC = 5.0           # hill height
 RING = 7.5
+LB = np.array([-0.30, 0.36, 0.88]) / math.sqrt(0.30**2 + 0.36**2 + 0.88**2)
 
 def make_stones(seed=11):
     rng = np.random.default_rng(seed)
@@ -95,6 +96,10 @@ def make_stones(seed=11):
         cz = ZC - r * math.cos(phi)
         st.append([cx, cz, hgt, wid, thk, phi + dy, 0.0, 0.0, 0.0, 0.0, float(len(st))])
     st.append([XC - 2.9, ZC + 1.6, 0.75, 1.3, 3.1, 0.75, 0.0, 0.0, 0.0, 0.0, 99.0])
+    # moorland boulders in the foreground
+    for (bx, bz, bh, bw, bt, yw) in [(-1.9, 8.6, 0.55, 1.2, 0.9, 0.4), (2.3, 11.5, 0.45, 1.0, 0.8, -0.3),
+                                     (-4.6, 14.0, 0.5, 1.3, 0.9, 0.9), (4.0, 7.4, 0.35, 0.8, 0.7, 0.2)]:
+        st.append([bx, bz, bh, bw, bt, yw, 0.0, 0.0, 0.0, 0.0, 98.0])
     for S in st:
         hgt, wid, thk = S[2], S[3], S[4]
         pl = []
@@ -139,7 +144,7 @@ def terrain(x, z):
     h += 2.4 * math.exp(-(z / 6.0) ** 2) * math.exp(-(x / 30.0) ** 2)
     h += (fbm2(x * 0.035 + 11.0, z * 0.035, 3, 3) - 0.5) * 2.2
     h += (fbm2(x * 0.55 + 3.1, z * 0.55, 4, 17) - 0.5) * 0.45   # tussocks
-    h += (fbm2(x * 2.2, z * 2.2, 3, 41) - 0.5) * 0.10
+    h += (fbm2(x * 1.6, z * 1.6, 3, 41) - 0.5) * 0.20
     # worn path leading up to the entrance
     if z < ZC - 6.0 and z > 2.0:
         xp = XC + 0.9 * math.sin(z * 0.16 + 0.7) + 0.4 * math.sin(z * 0.41)
@@ -163,7 +168,7 @@ def path_mask(x, z):
 def stone_sdf(px, py, pz, S, P, detail):
     cx = S[0]; cz = S[1]
     yaw = S[5]
-    by = terrain(cx, cz) - (0.25 if S[10] == 99.0 else 0.45)
+    by = terrain(cx, cz) - (0.25 if S[10] >= 98.0 else 0.45)
     x = px - cx; y = py - by; z = pz - cz
     c = math.cos(yaw); s = math.sin(yaw)
     lx = c * x + s * z
@@ -200,52 +205,60 @@ FZ = ZC + 0.3
 @njit(cache=True)
 def figure_sdf(px, py, pz, t):
     gy = terrain(FX, FZ)
-    x = px - FX; y = py - gy + 0.04; z = pz - FZ
+    x = (px - FX) / 1.12; y = (py - gy + 0.04) / 1.12; z = (pz - FZ) / 1.12
     rxz = math.sqrt(x * x + z * z)
     if rxz > 1.0 or y > 2.2 or y < -0.3:
         qa = max(rxz - 0.9, 0.0); qb = max(max(y - 2.1, -0.2 - y), 0.0)
         return max(math.sqrt(qa * qa + qb * qb), 0.02)
     ph = 2.0 * math.pi * t
     # wind pushes the lower robe to +x, periodic in t
-    k = max(0.0, 1.0 - y / 1.45)
-    x2 = x - k * k * (0.06 + 0.035 * math.sin(ph))
-    z2 = z - k * k * 0.03
-    yn = min(max(y / 1.45, 0.0), 1.0)
-    rx = 0.42 + (0.215 - 0.42) * yn ** 0.8
-    rz = 0.38 + (0.14 - 0.38) * yn ** 0.8
+    k = max(0.0, 1.0 - y / 1.38)
+    x2 = x - k * k * (0.05 + 0.03 * math.sin(ph))
+    z2 = z + k * k * 0.04
+    yn = min(max(y / 1.38, 0.0), 1.0)
+    rx = 0.31 + (0.165 - 0.31) * yn ** 0.8
+    rz = 0.27 + (0.12 - 0.27) * yn ** 0.8
+    if z2 < 0:
+        rz *= 1.0 + 0.5 * k ** 4
     ang = math.atan2(z2, x2)
-    fold_amp = 0.045 * (1.0 - yn) ** 1.5 + 0.006
-    fold = math.sin(ang * 7.0 + 1.3 * math.sin(y * 3.0) + 0.9 * math.sin(ph + ang * 2.0) * (1.0 - yn)) \
-        + 0.5 * math.sin(ang * 13.0 + 2.0 + y * 4.0)
+    fold_amp = 0.028 * (1.0 - yn) ** 1.2 + 0.005
+    fold = math.sin(ang * 9.0 + 1.1 * math.sin(y * 2.3) + 0.8 * math.sin(ph + ang * 2.0) * (1.0 - yn)) \
+        + 0.45 * math.sin(ang * 17.0 + 2.0 + y * 3.0)
     rr = math.sqrt((x2 / rx) ** 2 + (z2 / rz) ** 2)
     d_body = (rr - 1.0) * min(rx, rz) - fold_amp * fold
-    hem = 0.0 + 0.04 * math.sin(ang * 3.0 + ph) + 0.03 * math.sin(ang * 5.0 - ph)
+    hem = 0.0 + 0.035 * math.sin(ang * 3.0 + ph) + 0.025 * math.sin(ang * 5.0 - ph)
     d_body = max(d_body, hem - y)
-    d_body = max(d_body, y - 1.47)
-    # shoulders
-    sx = x / 0.23; sy = (y - 1.43) / 0.11; sz = z / 0.14
-    d_sh = (math.sqrt(sx * sx + sy * sy + sz * sz) - 1.0) * 0.11
-    d = min(d_body, d_sh) if d_sh > d_body else d_sh
-    # smooth union body/shoulders
-    kk = 0.06
+    d_body = max(d_body, y - 1.30)
+    # sloping shoulders
+    sx = x / 0.195; sy = (y - 1.30) / 0.17; sz = z / 0.125
+    d_sh = (math.sqrt(sx * sx + sy * sy + sz * sz) - 1.0) * 0.12
+    kk = 0.07
     hb = min(max(0.5 + 0.5 * (d_sh - d_body) / kk, 0.0), 1.0)
     d = d_sh * (1 - hb) + d_body * hb - kk * hb * (1 - hb)
+    # bunched hood lying on the back of the neck
+    cx_ = x / 0.12; cy_ = (y - 1.42) / 0.075; cz_ = (z + 0.065) / 0.08
+    d_hd = (math.sqrt(cx_ * cx_ + cy_ * cy_ + cz_ * cz_) - 1.0) * 0.065
+    hb = min(max(0.5 + 0.5 * (d_hd - d) / 0.04, 0.0), 1.0)
+    d = d_hd * (1 - hb) + d * hb - 0.04 * hb * (1 - hb)
     # neck + head tilted back (looking up)
-    hx = x; hy = y - 1.64; hz = z + 0.04
-    dh = math.sqrt((hx / 0.095) ** 2 + (hy / 0.115) ** 2 + (hz / 0.105) ** 2) - 1.0
-    dh *= 0.095
-    nx = x; ny = y - 1.52; nz = z + 0.01
-    dn = math.sqrt(nx * nx + nz * nz) - 0.055
-    dn = max(dn, abs(ny) - 0.08)
+    hx = x; hy = y - 1.565; hz = z + 0.05
+    # rotate head ellipsoid back by ~35 degrees about x
+    ca = 0.82; sa = 0.57
+    ry_ = hy * ca - hz * sa; rz_ = hy * sa + hz * ca
+    dh = math.sqrt((hx / 0.098) ** 2 + (ry_ / 0.118) ** 2 + (rz_ / 0.105) ** 2) - 1.0
+    dh *= 0.098
+    nx = x; ny = y - 1.50; nz = z + 0.02
+    dn = math.sqrt(nx * nx + nz * nz) - 0.05
+    dn = max(dn, abs(ny) - 0.07)
     dhead = min(dh, dn)
-    return min(d, dhead)
+    return min(d, dhead) * 1.12
 
 
 @njit(cache=True)
 def figure_mat(px, py, pz):
     gy = terrain(FX, FZ)
-    y = py - gy
-    if y > 1.50:
+    y = (py - gy) / 1.12
+    if y > 1.475:
         return 4  # skin / head
     return 3      # robe
 
@@ -261,7 +274,7 @@ def scene_sdf(px, py, pz, t, with_fig, detail):
         S = STONES[i]
         dx = px - S[0]; dz = pz - S[1]
         br = max(S[3], S[4]) * 0.6 + 0.5
-        if S[10] == 99.0:
+        if S[10] >= 98.0:
             br = 2.2
         bd = math.sqrt(dx * dx + dz * dz) - br
         if bd > d:
@@ -299,7 +312,7 @@ def soft_shadow(px, py, pz, lx, ly, lz, t, with_fig):
 
 
 @njit(cache=True, parallel=True)
-def render_region(W, H, f, eye_y, pitch, x0, y0, x1, y1, t, with_fig, Lk, out_L, out_m, out_d, out_w):
+def render_region(W, H, f, eye_y, pitch, x0, y0, x1, y1, t, with_fig, Lk, out_L, out_m, out_d, out_w, oz0=0.0):
     cp = math.cos(pitch); sp = math.sin(pitch)
     for j in prange(y0, y1):
         for i in range(x0, x1):
@@ -310,7 +323,7 @@ def render_region(W, H, f, eye_y, pitch, x0, y0, x1, y1, t, with_fig, Lk, out_L,
             dx = cx
             inv = 1.0 / math.sqrt(dx * dx + dy * dy + dz * dz)
             dx *= inv; dy *= inv; dz *= inv
-            ox = 0.0; oy = eye_y; oz = 0.0
+            ox = 0.0; oy = eye_y; oz = oz0
             tt = 1.0
             hit = False
             mat = 0
@@ -343,11 +356,28 @@ def render_region(W, H, f, eye_y, pitch, x0, y0, x1, y1, t, with_fig, Lk, out_L,
                 ao += (hr - dd) * sca
                 sca *= 0.7
             ao = min(max(1.0 - 1.6 * ao, 0.0), 1.0)
+            if mat == 2:
+                # fine granular bump on the stone (normal only)
+                bs = 11.0; be = 0.02
+                b0 = fbm3(px * bs, py * bs, pz * bs, 3, 131)
+                gx = (fbm3((px + be) * bs, py * bs, pz * bs, 3, 131) - b0) / be
+                gy_ = (fbm3(px * bs, (py + be) * bs, pz * bs, 3, 131) - b0) / be
+                gz = (fbm3(px * bs, py * bs, (pz + be) * bs, 3, 131) - b0) / be
+                bump = 0.045
+                nx -= bump * gx; ny -= bump * gy_; nz -= bump * gz
+                nl = math.sqrt(nx * nx + ny * ny + nz * nz) + 1e-12
+                nx /= nl; ny /= nl; nz /= nl
             ndl = nx * Lk[0] + ny * Lk[1] + nz * Lk[2]
             sh = 0.0
             if ndl > 0:
                 sh = soft_shadow(px + nx * 0.02, py + ny * 0.02, pz + nz * 0.02, Lk[0], Lk[1], Lk[2], t, with_fig)
             diff = max(ndl, 0.0) * sh
+            # back light from the eclipse direction: long shadows toward the viewer
+            bdl = nx * LB[0] + ny * LB[1] + nz * LB[2]
+            bsh = 0.0
+            if bdl > 0:
+                bsh = soft_shadow(px + nx * 0.02, py + ny * 0.02, pz + nz * 0.02, LB[0], LB[1], LB[2], t, with_fig)
+            back = max(bdl, 0.0) * bsh
             sky = 0.5 + 0.5 * ny
             # rim light from the eclipse (behind, high)
             ex = 0.0; ey = 0.45; ez = 0.89
@@ -359,7 +389,7 @@ def render_region(W, H, f, eye_y, pitch, x0, y0, x1, y1, t, with_fig, Lk, out_L,
                 hv = fbm2(px * 0.22, pz * 0.22, 3, 61)
                 heather = min(max((hv - 0.50) * 6.0, 0.0), 1.0)
                 g1 = fbm2(px * 1.7, pz * 1.7, 3, 71)
-                alb = 0.30 + 0.25 * (g1 - 0.5)
+                alb = 0.24 + 0.22 * (g1 - 0.5)
                 alb = alb * (1 - heather) + 0.13 * heather
                 alb = alb * (1 - pm) + 0.48 * pm
                 warm = 0.25 + 0.6 * pm + 0.5 * (g1 - 0.5)
@@ -367,19 +397,26 @@ def render_region(W, H, f, eye_y, pitch, x0, y0, x1, y1, t, with_fig, Lk, out_L,
                 l1 = fbm3(px * 1.3, py * 1.3, pz * 1.3, 4, 81)
                 lich = min(max((l1 - 0.52) * 5.0, 0.0), 1.0)
                 l2 = fbm3(px * 7.0, py * 7.0, pz * 7.0, 2, 91)
-                alb = 0.30 + 0.30 * lich + 0.10 * (l2 - 0.5)
+                alb = 0.28 + 0.08 * lich + 0.14 * (l2 - 0.5)
+                # crusty lichen rosettes and dark rain runnels
+                lsp = vnoise3(px * 5.5, py * 5.5, pz * 5.5, 141)
+                sp2 = vnoise3(px * 13.0, py * 13.0, pz * 13.0, 143)
+                crust = min(max((lsp * 0.6 + sp2 * 0.4 - 0.62) * 9.0, 0.0), 1.0)
+                alb = alb * (1 - crust) + 0.62 * crust
+                rn = vnoise2(px * 9.0 + pz * 9.0, py * 0.35, 151)
+                alb *= 1.0 - 0.35 * min(max((rn - 0.6) * 4.0, 0.0), 1.0)
                 # darker, damp base
                 gy = terrain(px, pz)
                 damp = min(max(1.0 - (py - gy) / 0.6, 0.0), 1.0)
                 alb *= 1.0 - 0.45 * damp
                 warm = 0.15 + 0.5 * lich
             elif mat == 3:
-                alb = 0.55
+                alb = 0.36
                 warm = 1.0
             else:
                 alb = 0.22
                 warm = 0.3
-            L = alb * (1.45 * diff + 0.42 * sky * ao + 0.25 * rim * fres * ao) * (0.55 + 0.45 * ao)
+            L = alb * (1.5 * diff + 1.3 * back + 0.20 * sky * ao + 0.30 * rim * fres * ao) * (0.5 + 0.5 * ao)
             out_L[j, i] = L
             out_m[j, i] = mat
             out_d[j, i] = tt
@@ -389,8 +426,8 @@ def render_region(W, H, f, eye_y, pitch, x0, y0, x1, y1, t, with_fig, Lk, out_L,
 def camera(scale=1.0):
     W = int(round(1080 * scale)); H = int(round(1920 * scale))
     f = 2000.0 * scale
-    eye_y = terrain(XC, ZC) + 0.75
-    pitch = math.radians(6.6)
+    eye_y = terrain(XC, ZC) + 0.95
+    pitch = math.radians(6.2)
     return W, H, f, eye_y, pitch
 
 

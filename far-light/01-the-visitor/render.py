@@ -129,7 +129,7 @@ def planet_layer(c):
     lat = np.arcsin(np.clip(dy, -1, 1))
     u = (lon / np.pi + 0.5) * 900
     v = (lat / np.pi + 0.5) * 900
-    base = fbm(1024, 1024, 160, 41, oct=6)
+    base = fbm(1024, 1024, 160, 41, oct=6) - 1.3 * smoothstep(0.25, 1.0, noise(1024, 1024, 190, 190, 44)) + 0.5 * smoothstep(0.5, 1.2, noise(1024, 1024, 90, 90, 45))
     # craters
     rng = np.random.default_rng(9)
     cr = np.zeros((1024, 1024), np.float32)
@@ -141,10 +141,10 @@ def planet_layer(c):
         cr += 0.25 * np.exp(-((d - 1.0) ** 2) / 0.02) - 0.35 * (d < 1) * (1 - d * d)
     tex = base + 0.25 * cr
     tex = map_coordinates(tex, [np.clip(v, 0, 1023), np.clip(u, 0, 1023)], order=1)
-    albedo = 0.80 + 0.11 * tex
+    albedo = 0.78 + 0.16 * tex
     # foreshorten texture contrast toward limb
     albedo = mix(0.80, albedo, S(nz * 1.6))
-    lit_col = col(0.97, 0.93, 0.84)
+    lit_col = col(0.99, 0.92, 0.82)
     pc = lit_col * albedo[..., None]
     # dark side: sky in front, slightly dimmed and cooled
     dark = c * col(0.86, 0.92, 0.95) + (0.02 * tex)[..., None]
@@ -178,6 +178,16 @@ def clouds_and_stars(c):
         under = col(0.78, 0.62, 0.62)
         cl = mix(under, cc, S(topl * 1.3)[..., None])
         over(c, cl, prof * a)
+    # distant flat mesas on the far horizon, nearly lost in haze
+    ridge = np.zeros(w, np.float32)
+    rr = np.random.default_rng(88)
+    for (xa, xb, hgt) in [(760, 1010, 9), (930, 1080, 14), (-20, 140, 6), (300, 420, 4)]:
+        xs_ = np.arange(w)
+        prof = hgt * S((xs_ - xa) / 18.0) * S((xb - xs_) / 25.0)
+        ridge = np.maximum(ridge, prof)
+    ridge += noise(1, w, 1, 12, 89)[0] * 0.6 * (ridge > 0.5)
+    m = S(ridge[None, :] - (YH - yy) + 0.5) * (yy <= YH + 2)
+    over(c, mix(HAZE, col(0.62, 0.62, 0.66), 0.35), m * 0.55)
     # stars, faint, only in the high sky
     rng = np.random.default_rng(5)
     for i in range(140):
@@ -201,7 +211,7 @@ def panels(along, v, nrows, rowh, cellw, seed, p=0.7):
     ri = np.clip(np.floor(vr).astype(np.int64), 0, nrows + 1)
     fy = (vr - np.floor(vr)) * rowh
     offs = r.uniform(0, 4 * cellw, nrows + 2).astype(np.float32)
-    wmul = r.choice([0.35, 0.6, 1.0, 1.0, 1.6, 3.0, 7.0], nrows + 2).astype(np.float32)
+    wmul = r.choice([0.5, 1.0, 1.0, 2.0, 3.0, 6.0, 12.0], nrows + 2).astype(np.float32)
     kind = r.random(nrows + 2)
     cw = cellw * wmul[ri]
     ax = (along + offs[ri]) / cw
@@ -267,6 +277,7 @@ def vessel_layer():
     edges = np.sort(np.concatenate([[0.0, 1.0], rb.uniform(0.03, 0.97, nb - 1)]))
     lum = np.zeros_like(v_side)
     mach = np.zeros_like(v_side)
+    windows = np.zeros_like(v_side)
     for i in range(nb):
         va, vb = edges[i], edges[i + 1]
         inb = S((v_side - va) * th_side + 0.5) * S((vb - v_side) * th_side + 0.5)
@@ -278,11 +289,25 @@ def vessel_layer():
         if kind < 0.3:      # recessed trench: darker, with shadow from the ledge above
             grad = -0.30 - 0.35 * np.exp(-fb * (vb - va) * th_side / 6.0)
         lum += inb * (tone + grad)
-        if 0.3 <= kind < 0.65:
+        if 0.3 <= kind < 0.5:
             mach += inb
+        bh = (vb - va) * th_side
+        dpx0 = (v_side - va) * th_side
+        bmax = float((vb - va) * th_side.max())
+        if kind < 0.3 and bmax > 10:      # rows of tiny lit windows inside trenches
+            for (yy_, sp, pr) in [(0.55, rb.uniform(5, 9), rb.uniform(0.2, 0.5)), (0.78, rb.uniform(7, 12), rb.uniform(0.1, 0.35))]:
+                cell = np.floor(along / sp)
+                fx_ = along - cell * sp - sp * 0.5
+                hs = ((cell.astype(np.int64) * 2654435761 + i * 97) % 1000) / 1000.0
+                win = (hs < pr) * np.exp(-(fx_ ** 2) / 0.7 - ((dpx0 - bh * yy_) ** 2) / 0.5)
+                windows += inb * win * smoothstep(0.15, 0.6, u) * smoothstep(7, 12, bh)
+        elif 0.6 <= kind < 0.8 and bmax > 8:   # vertical ribs / bulkheads
+            sp = rb.uniform(14, 40)
+            fx_ = np.mod(along + rb.uniform(0, sp), sp)
+            lum += inb * (-0.45 * S(1.0 - np.abs(fx_ - 1.0) / 1.0) + 0.35 * S(1.0 - np.abs(fx_ - 2.6) / 0.8)) * smoothstep(3, 8, bh)
         # crisp ledge highlight at the top edge of every band, cast shadow just below it
         dpx = (v_side - va) * th_side
-        lum += 1.1 * S(1.0 - np.abs(dpx - 0.9) / 1.1) * (u < 0.985)
+        lum += 1.5 * S(1.0 - np.abs(dpx - 0.9) / 1.1) * (u < 0.985)
         lum -= 0.5 * S((dpx - 1.6) / 1.0) * S((5.5 - dpx) / 2.0)
     # long linear panel lines (rows), random lengths along the hull
     def lines(nrows, seed, amp):
@@ -298,15 +323,18 @@ def vessel_layer():
         prof = S(1.0 - np.abs(fy - rowh * 0.5) / 0.9)
         sgn = np.where(kind[ri] < 0.45, 1.0, np.where(kind[ri] < 0.9, -0.8, 0.0))
         return amp * sgn * on * prof * smoothstep(1.8, 4.0, rowh)
-    lum += lines(140, 601, 0.55) + lines(330, 602, 0.35)
+    lum += lines(140, 601, 0.75) + lines(330, 602, 0.18)
     # greeble belts: hard little boxes with lit tops and shadowed undersides
-    gb = panels(along, v_side, 90, th_side / 90, 18, 23, 0.65) * 0.9 + panels(along, v_side, 36, th_side / 36, 44, 24, 0.6) * 0.6
+    gb = panels(along, v_side, 90, th_side / 90, 26, 23, 0.35) * 0.25 + panels(along, v_side, 36, th_side / 36, 90, 24, 0.6) * 0.85
     lum += gb * S(mach)
     lum += 0.10 * streaks(v_side, 60, 14, 13) * (1 - S(mach))
-    side = mix(col(0.34, 0.41, 0.46), col(0.15, 0.19, 0.25), S(v_side ** 0.8)[..., None])
+    side = mix(col(0.30, 0.36, 0.42), col(0.11, 0.14, 0.19), (S(v_side) ** 0.8)[..., None])
     side = side + (smoothstep(0.65, 1.0, v_side)[..., None]) * col(0.07, 0.035, 0.0)
     side = side * np.maximum(1 + lum, 0.12)[..., None]
     side = side + (S(lum - 0.5) * 0.12)[..., None] * col(0.7, 0.85, 0.9)
+    # warm light creeping onto the forward hull, and lit windows
+    side = side * (1 + 0.18 * smoothstep(0.55, 1.0, u) * (1 - S(v_side)))[..., None] * mix(col(1, 1, 1), col(1.08, 1.0, 0.92), smoothstep(0.5, 1.0, u)[..., None])
+    side = side + (S(windows * 1.6) * 0.9)[..., None] * col(1.0, 0.82, 0.58)
 
     # ---------------- top chamfer (faces the sky)
     th_top = (shoulder - spine) * SS
@@ -321,7 +349,7 @@ def vessel_layer():
     # ---------------- underside
     th_u = (under - keel) * SS
     ul = panels(along, v_und, 10, th_u / 10, 200, 41, 0.8) * 0.35 + 0.08 * streaks(v_und, 60, 16, 42)
-    und = mix(col(0.20, 0.22, 0.27), col(0.42, 0.38, 0.40), S(v_und)[..., None])
+    und = mix(col(0.12, 0.13, 0.18), col(0.30, 0.27, 0.31), S(v_und)[..., None])
     und = und * np.maximum(1 + ul, 0.2)[..., None]
     # keel edge catches a thin line of warm bounce light from the plain
     und = und + (np.exp(-np.maximum(Y - keel, 0) * SS / 2.0) * 0.25)[..., None] * col(1.0, 0.75, 0.55)
@@ -401,7 +429,7 @@ def vessel_layer():
     # ---------------- atmospheric haze: underside lost, far stern paler than near prow
     hazec = mix(col(0.56, 0.67, 0.68), HAZE, smoothstep(800, 1180, Y)[..., None])
     hz = 0.08 + 0.30 * (1 - u) ** 1.5 + 0.80 * smoothstep(1060, 1200, Y)
-    hz += 0.35 * m_under * smoothstep(0.0, 0.7, v_und)
+    hz += 0.15 * m_under * smoothstep(0.0, 0.7, v_und)
     hz = S(hz)
     rgb = mix(rgb, hazec * alpha[..., None], hz[..., None])
     fade = 1 - smoothstep(1150, 1205, Y)
@@ -439,10 +467,10 @@ def field_light(Xw, Z):
     """large soft light/shadow patches on the plain, in world coords (static)"""
     global _FL
     if _FL is None:
-        _FL = (noise(1000, 800, 22, 22, 707) * 0.7 + noise(1000, 800, 7, 7, 708) * 0.3).astype(np.float32)
+        _FL = (noise(1000, 800, 40, 60, 707) * 0.75 + noise(1000, 800, 10, 14, 708) * 0.25).astype(np.float32)
     zi = np.clip(Z, 0, 999)
     xi = np.clip(Xw + 400, 0, 799)
-    return 1 + 0.26 * map_coordinates(_FL, [zi, xi], order=1)
+    return 1 + 0.32 * map_coordinates(_FL, [zi, xi], order=1)
 
 
 def ground_static():
@@ -487,10 +515,10 @@ def far_trees():
     rgb = np.zeros((hh, W, 3), np.float32)
     alpha = np.zeros((hh, W), np.float32)
     specs = []
-    xs = [70, 180, 205, 455, 610, 860, 930, 1010]
+    xs = [150, 178, 600, 640, 905, 1030]
     for x in xs:
         x += rng.uniform(-20, 20)
-        dy = rng.uniform(5, 24)
+        dy = rng.uniform(4, 16)
         specs.append((x, YH + dy))
     specs.sort(key=lambda p: p[1])
     for (x, y) in specs:
@@ -518,7 +546,7 @@ def far_trees():
             ex = x + sgn * cw * rng.uniform(0.3, 0.6)
             dd.line([(x * k, (fork - y0) * k), (ex * k, (ytop + ch * 0.6 - y0) * k)], fill=255, width=max(1, int(tw * k * 1.2)))
         m = np.asarray(layer.resize((W, hh), Image.BOX), np.float32) / 255
-        hz = S(np.exp(-dy / 16.0) * 0.95 + 0.25)
+        hz = S(np.exp(-dy / 16.0) * 0.95 + 0.38)
         tc = mix(col(0.22, 0.24, 0.26), HAZE, hz)
         rgb = rgb * (1 - m[..., None]) + tc * m[..., None]
         alpha = alpha + m * (1 - alpha)
@@ -653,7 +681,7 @@ def make_blades(seed=7):
     hz = np.clip(np.exp(-dy / 70.0) * 0.8, 0, 1)[:, None]
     base = base * (1 - hz) + HAZE[None, :] * hz
     tip = tip * (1 - hz) + HAZE[None, :] * hz
-    fl = field_light(Xw, Z)[:, None]
+    fl = field_light(Xw, Z)[:, None] * (1 - 0.38 * np.clip((near - 0.55) / 0.45, 0, 1) ** 1.3)[:, None]
     base = base * fl
     tip = tip * fl
     alpha = np.clip(0.6 + 0.4 * near, 0, 1) * rng.uniform(0.75, 1.0, n)
@@ -688,6 +716,68 @@ def blades_at(B, t):
     sheen = (1.0 + 0.26 * gust)[:, None]
     Bt[:, 9:12] = np.clip(B[:, 9:12] * sheen, 0, 1)
     return Bt
+
+
+def make_stalks(seed=17):
+    rng = np.random.default_rng(seed)
+    st = []
+    for i in range(11):
+        left = i < 7
+        x = rng.uniform(-20, 230) if left else rng.uniform(900, 1100)
+        y = rng.uniform(H + 10, H + 80)
+        h = rng.uniform(330, 560) * (1.0 if left else 0.72)
+        sp = []
+        for j in range(rng.integers(34, 52)):
+            sj = rng.uniform(0.60, 1.0)
+            side = 1 if j % 2 == 0 else -1
+            sp.append((sj, side * rng.uniform(0.25, 0.75), rng.uniform(9, 24) * (1.15 - 0.6 * (sj - 0.6)) * h / 450,
+                       rng.uniform(1.6, 3.0), rng.random(), rng.uniform(0, 1)))
+        st.append(dict(x=x, y=y, h=h, w=rng.uniform(2.4, 3.8), lean=rng.normal(-0.02, 0.06),
+                       bend=rng.normal(-0.10, 0.06), ph=rng.random(), v=rng.random(), sp=sp))
+    return st
+
+
+def stalks_at(st, t, nseg=7):
+    rows = []
+    for d in st:
+        dy = d["y"] - YH
+        Z = F * HC / dy
+        Xw = (d["x"] - CX) * Z / F
+        g = 0.5 + 0.5 * math.sin(float(wind_phase(np.array([Xw]), np.array([Z]), t)[0]))
+        g = g ** 1.5
+        fl = 0.025 * math.sin(2 * math.pi * (2 * t + d["ph"]))
+        lean = d["lean"] - 0.16 * g + fl
+        bend = d["bend"] - 0.12 * g
+        v = d["v"]
+        rows.append([d["x"], d["y"], d["h"], d["w"], lean, bend,
+                     0.11 + 0.04 * v, 0.08 + 0.03 * v, 0.06 + 0.02 * v,
+                     0.42 + 0.1 * v, 0.31 + 0.07 * v, 0.21 + 0.05 * v, 1.0, 0.0])
+        # stem polyline (same integration as draw_blades)
+        pts = [(d["x"], d["y"])]
+        px_, py_ = d["x"], d["y"]
+        seg = d["h"] / nseg
+        angs = []
+        for k in range(nseg):
+            sm = (k + 0.5) / nseg
+            ang = lean * sm + bend * sm * sm
+            px_ += math.sin(ang) * seg
+            py_ -= math.cos(ang) * seg
+            pts.append((px_, py_))
+            angs.append(ang)
+        for (sj, da, ln, w, ph, vv) in d["sp"]:
+            f = sj * nseg
+            k = min(int(f), nseg - 1)
+            fr = f - k
+            bx = pts[k][0] + (pts[k + 1][0] - pts[k][0]) * fr
+            by = pts[k][1] + (pts[k + 1][1] - pts[k][1]) * fr
+            ang = angs[k] + da - 0.25 * g + 0.10 * math.sin(2 * math.pi * (2 * t + ph))
+            light = 0.75 + 0.25 * vv
+            rows.append([bx, by, ln, w, ang, -0.25 * np.sign(da) * 0.5 - 0.2 * g,
+                         0.30 * light, 0.22 * light, 0.15 * light,
+                         0.86 * light, 0.68 * light, 0.46 * light, 1.0, 0.0])
+    A = np.zeros((len(rows), 20), np.float32)
+    A[:, :14] = np.array(rows, np.float32)
+    return A
 
 
 # ---------------------------------------------------------------- the figure
@@ -762,8 +852,8 @@ def motes(img, t):
         x = bx + r * math.cos(a) - 6 * math.sin(2 * np.pi * t + ph * 3)
         y = by + 0.6 * r * math.sin(a)
         tw = max(0.0, math.sin(2 * np.pi * (t + ph * 2))) ** 3
-        size = rng.uniform(0.6, 1.6)
-        b = rng.uniform(0.25, 0.8) * (0.2 + 0.8 * tw)
+        size = rng.uniform(0.7, 1.8)
+        b = rng.uniform(0.35, 1.0) * (0.15 + 0.85 * tw)
         x0, y0 = int(x) - 4, int(y) - 4
         if x0 < 0 or y0 < 0 or x0 + 9 >= W or y0 + 9 >= H:
             continue
@@ -779,13 +869,15 @@ class Scene:
         bg = sky_layer()
         bg = planet_layer(bg)
         bg = clouds_and_stars(bg)
-        self.bg = bg
+        bloom = gaussian_filter(np.maximum(bg - 0.62, 0), (14, 14, 0))
+        self.bg = bg + 0.55 * bloom
         self.vrgb, self.va, self.vy0 = vessel_layer()
         g, self.Z, self.Xw = ground_static()
         self.trgb, self.ta, self.ty0 = far_trees()
         self.ground = g
         self.lights = spine_lights()
         self.B = make_blades()
+        self.stalks = make_stalks()
         fy = FIG_Y
         self.back = self.B[:, 1] <= fy + 1
         rng = np.random.default_rng(999)
@@ -825,6 +917,17 @@ class Scene:
             d2 = (gx_ - x) ** 2 + (gy_ - y) ** 2
             g = np.exp(-d2 / (0.6 * sz) ** 2) * 0.9 + np.exp(-d2 / (2.2 * sz) ** 2) * 0.18
             img[yi:yi + 11, xi:xi + 11] += (on * g)[..., None] * c
+        # glint on the prow tip, catching the last light
+        gx, gy = PROW[0] - 3 + dxv, PROW[1] - 1 + dyv
+        xi, yi = int(gx) - 30, int(gy) - 30
+        gy_, gx_ = np.mgrid[yi:yi + 61, xi:xi + 61].astype(np.float32) + 0.5
+        ddx, ddy = gx_ - gx, gy_ - gy
+        r2 = ddx * ddx + ddy * ddy
+        pulse = 0.85 + 0.15 * math.sin(2 * np.pi * t)
+        gl = (np.exp(-r2 / 3.0) * 0.9 + np.exp(-r2 / 60.0) * 0.12
+              + np.exp(-(ddy ** 2) / 0.5) * np.exp(-np.abs(ddx) / 9.0) * 0.35
+              + np.exp(-(ddx ** 2) / 0.5) * np.exp(-np.abs(ddy) / 5.0) * 0.18) * pulse
+        img[yi:yi + 61, xi:xi + 61] += gl[..., None] * col(1.0, 0.86, 0.66)
         # haze bank sitting on the horizon, drifting slowly (crossfaded drift)
         hb_y0 = int(YH - 200)
         off = 60.0
@@ -835,6 +938,10 @@ class Scene:
         yy = np.arange(hb_y0, hb_y0 + 260, dtype=np.float32)[:, None]
         prof = np.exp(-((yy - (YH - 12)) / 46.0) ** 2) * 0.55 + np.exp(-((yy - (YH - 50)) / 90.0) ** 2) * 0.25
         hzA = S(prof * (0.85 + 0.35 * tex))
+        # thin airbrushed stratus streaks drifting in front of the vessel's underside
+        streak = (np.exp(-((yy - 1118) / 7.0) ** 2) * 0.55 + np.exp(-((yy - 1146) / 5.0) ** 2) * 0.45
+                  + np.exp(-((yy - 1086) / 4.0) ** 2) * 0.30)
+        hzA = S(hzA + streak * S(0.35 + 0.9 * tex) * (0.6 + 0.4 * np.linspace(1, 0, W)[None, :]))
         reg = img[hb_y0:hb_y0 + 260]
         over(reg, HAZE, hzA)
         # ground below horizon
@@ -861,6 +968,7 @@ class Scene:
         reg += frgb
         # grass in front
         draw_blades(img, Bt[~self.back], 7)
+        draw_blades(img, stalks_at(self.stalks, t), 7)
         # dust motes
         motes(img, t)
         # grain + spatter (locked)
