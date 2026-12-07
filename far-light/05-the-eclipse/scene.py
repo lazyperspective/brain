@@ -71,66 +71,60 @@ def fbm3(x, y, z, octaves, seed):
 
 
 # ---------------------------------------------------------------- scene constants
-ZC = 34.0          # circle centre z
+ZC = 24.0          # circle centre z
 XC = 0.0
 HC = 5.0           # hill height
-RING = 8.0
+RING = 7.5
 
-def make_stones(seed=7):
+def make_stones(seed=11):
     rng = np.random.default_rng(seed)
+    # (phi deg, height, width, thickness, extra yaw) chosen for the composition
+    layout = [(-34, 4.4, 1.7, 0.95, 0.2), (34, 4.1, 1.9, 1.0, -0.15),
+              (-58, 3.6, 1.6, 0.9, 0.1), (58, 3.3, 1.5, 0.8, 0.0),
+              (-82, 3.0, 1.4, 0.8, 0.0), (82, 3.4, 1.5, 0.9, 0.0),
+              (-104, 3.1, 1.5, 0.8, 0.1), (104, 2.8, 1.4, 0.8, 0.0),
+              (124, 3.4, 1.5, 0.85, 0.25), (146, 2.1, 1.3, 0.9, -0.2),
+              (168, 4.5, 1.25, 0.8, 0.1), (190, 3.3, 1.7, 0.85, -0.3),
+              (213, 3.9, 1.4, 0.75, 0.2), (236, 2.6, 1.6, 0.9, -0.1)]
     st = []
     planes = []
-    n = 16
-    for k in range(n):
-        phi = (k + 0.5) / n * 2 * math.pi + rng.uniform(-0.10, 0.10)
-        d = abs(math.atan2(math.sin(phi), math.cos(phi)))
-        if d < 0.30:
-            continue
-        if k in (5, 12):
-            continue
-        r = RING + rng.uniform(-0.4, 0.4)
+    for (pd, hgt, wid, thk, dy) in layout:
+        phi = math.radians(pd)
+        r = RING + rng.uniform(-0.3, 0.3)
         cx = XC + r * math.sin(phi)
         cz = ZC - r * math.cos(phi)
-        hgt = rng.uniform(2.4, 3.9)
-        if d > 2.4:
-            hgt += 0.6
-        wid = rng.uniform(1.1, 1.9)
-        thk = rng.uniform(0.6, 1.05)
-        yaw = phi + rng.uniform(-0.3, 0.3)
-        st.append([cx, cz, hgt, wid, thk, yaw, 0.0, 0.0, 0.0, 0.0, float(k)])
-    # one fallen stone lying inside the ring
-    st.append([XC - 3.4, ZC + 2.8, 0.9, 1.4, 3.0, 0.7, 0.0, 0.0, 0.0, 0.0, 99.0])
+        st.append([cx, cz, hgt, wid, thk, phi + dy, 0.0, 0.0, 0.0, 0.0, float(len(st))])
+    st.append([XC - 2.9, ZC + 1.6, 0.75, 1.3, 3.1, 0.75, 0.0, 0.0, 0.0, 0.0, 99.0])
     for S in st:
         hgt, wid, thk = S[2], S[3], S[4]
         pl = []
-        ns = 9
+        ns = 11
         off = rng.uniform(0, 2 * math.pi)
+        lean_x = rng.uniform(-0.08, 0.08)
         for j in range(ns):
-            th = off + j / ns * 2 * math.pi + rng.uniform(-0.25, 0.25)
+            th = off + j / ns * 2 * math.pi + rng.uniform(-0.22, 0.22)
             ex = 0.5 * wid * math.cos(th); ez = 0.5 * thk * math.sin(th)
-            # ellipse normal
             nx = math.cos(th) / (0.5 * wid); nz = math.sin(th) / (0.5 * thk)
             nn = math.hypot(nx, nz); nx /= nn; nz /= nn
-            tilt = rng.uniform(0.04, 0.16)
-            ny = tilt
+            # random facet twist
+            nx += rng.uniform(-0.15, 0.15); nz += rng.uniform(-0.15, 0.15)
+            ny = rng.uniform(0.02, 0.17) - lean_x * nx
             l = math.sqrt(nx * nx + ny * ny + nz * nz)
             nx /= l; ny /= l; nz /= l
-            o = (nx * ex + nz * ez) * rng.uniform(0.92, 1.08) + ny * hgt * 0.15
+            o = (nx * ex + nz * ez) * rng.uniform(0.9, 1.08) + ny * hgt * 0.12
             pl.append([nx, ny, nz, o])
-        # irregular top: 2-3 steep planes
         for j in range(3):
             a = rng.uniform(0, 2 * math.pi)
-            sl = rng.uniform(0.35, 1.1) if j else rng.uniform(0.05, 0.4)
-            nx = math.cos(a) * sl; nz = math.sin(a) * sl * 0.5; ny = 1.0
+            sl = rng.uniform(0.5, 1.4) if j else rng.uniform(0.1, 0.5)
+            nx = math.cos(a) * sl; nz = math.sin(a) * sl * 0.4; ny = 1.0
             l = math.sqrt(nx * nx + ny * ny + nz * nz)
             nx /= l; ny /= l; nz /= l
-            cxp = rng.uniform(-0.2, 0.2) * wid
-            o = nx * cxp + ny * hgt * rng.uniform(0.92, 1.0) + rng.uniform(0.0, 0.25)
+            cxp = rng.uniform(-0.25, 0.25) * wid
+            o = nx * cxp + ny * hgt * rng.uniform(0.93, 1.0) + (rng.uniform(0.0, 0.2) if j else 0.0)
             pl.append([nx, ny, nz, o])
         planes.append(pl)
-    if S[10] == 99.0:
-        pass
     return np.array(st, dtype=np.float64), np.array(planes, dtype=np.float64)
+
 
 STONES, PLANES = make_stones()
 
@@ -138,9 +132,11 @@ STONES, PLANES = make_stones()
 @njit(cache=True)
 def terrain(x, z):
     dx = (x - XC) / 15.0
-    dz = (z - ZC) / 13.0
+    dz = (z - ZC) / 16.0
     r2 = dx * dx + dz * dz
     h = HC * math.exp(-0.5 * r2 ** 1.5)
+    # knoll the camera stands on
+    h += 2.4 * math.exp(-(z / 6.0) ** 2) * math.exp(-(x / 30.0) ** 2)
     h += (fbm2(x * 0.035 + 11.0, z * 0.035, 3, 3) - 0.5) * 2.2
     h += (fbm2(x * 0.55 + 3.1, z * 0.55, 4, 17) - 0.5) * 0.45   # tussocks
     h += (fbm2(x * 2.2, z * 2.2, 3, 41) - 0.5) * 0.10
@@ -173,7 +169,7 @@ def stone_sdf(px, py, pz, S, P, detail):
     lx = c * x + s * z
     lz = -s * x + c * z
     # smooth max of facet planes (rounded edges)
-    k = 0.07
+    k = 0.04
     m = -1e9
     np_ = P.shape[0]
     for j in range(np_):
@@ -188,10 +184,11 @@ def stone_sdf(px, py, pz, S, P, detail):
     d = max(d, -y - 0.2 + 0.0 * y)
     if detail and d < 0.35:
         sd = S[10] * 13.7
-        n1 = fbm3(px * 0.7 + sd, py * 0.7, pz * 0.7, 3, 5)
-        n2 = fbm3(px * 3.0, py * 3.0 + sd, pz * 3.0, 4, 9)
-        run = vnoise2(lx * 7.0 + sd, y * 0.5, 23)
-        d += (n1 - 0.5) * 0.16 + (n2 - 0.5) * 0.06 + (run - 0.5) * 0.02
+        n1 = fbm3(px * 0.8 + sd, py * 0.45, pz * 0.8, 3, 5)
+        n2 = fbm3(px * 3.2, py * 2.2 + sd, pz * 3.2, 4, 9)
+        run = vnoise2(lx * 6.0 + sd, y * 0.4, 23)
+        cr = abs(vnoise2(lx * 2.5 + sd, y * 1.7 + lz * 2.0, 29) - 0.5)
+        d += (n1 - 0.5) * 0.14 + (n2 - 0.5) * 0.07 + (run - 0.5) * 0.03 - 0.015 * math.exp(-cr * 14.0)
     return d
 
 
@@ -391,9 +388,9 @@ def render_region(W, H, f, eye_y, pitch, x0, y0, x1, y1, t, with_fig, Lk, out_L,
 
 def camera(scale=1.0):
     W = int(round(1080 * scale)); H = int(round(1920 * scale))
-    f = 2600.0 * scale
-    eye_y = 2.3
-    pitch = math.radians(10.8)
+    f = 2000.0 * scale
+    eye_y = terrain(XC, ZC) + 0.75
+    pitch = math.radians(6.6)
     return W, H, f, eye_y, pitch
 
 

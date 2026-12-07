@@ -75,12 +75,12 @@ SKY_HOR = col(0.97, 0.76, 0.58)
 HAZE = col(0.93, 0.78, 0.64)
 
 # ---------------------------------------------------------------- vessel geometry (1x coords)
-PROW = (905.0, 975.0)
+PROW = (905.0, 1012.0)
 XL = -80.0
-SPINE_L = 640.0
-SHOULDER_L = 742.0
-KEEL_L = 1032.0
-UNDER_L = 1215.0
+SPINE_L = 690.0
+SHOULDER_L = 792.0
+KEEL_L = 1080.0
+UNDER_L = 1250.0
 
 def line_y(yl, x):
     # line from (XL, yl) to PROW
@@ -123,7 +123,7 @@ def planet_layer(c):
     nz = np.sqrt(S(1 - r2))
     L = np.array([0.74, 0.50, 0.10]); L /= np.linalg.norm(L)
     ndl = dx * L[0] + dy * L[1] + nz * L[2]
-    lit = smoothstep(-0.18, 0.45, ndl)
+    lit = smoothstep(-0.10, 0.32, ndl)
     # surface: soft maria and faint craters in sphere coordinates
     lon = np.arcsin(np.clip(dx / np.maximum(np.sqrt(S(1 - dy * dy)), 1e-3), -1, 1))
     lat = np.arcsin(np.clip(dy, -1, 1))
@@ -138,7 +138,7 @@ def planet_layer(c):
         cx_, cy_ = rng.uniform(0, 1024, 2)
         rad = rng.uniform(6, 40) * (1 if rng.random() < 0.8 else 2.2)
         d = np.sqrt((gx_ - cx_) ** 2 + (gy_ - cy_) ** 2) / rad
-        cr += 0.6 * np.exp(-((d - 1.0) ** 2) / 0.02) - 0.35 * (d < 1) * (1 - d * d)
+        cr += 0.25 * np.exp(-((d - 1.0) ** 2) / 0.02) - 0.35 * (d < 1) * (1 - d * d)
     tex = base + 0.25 * cr
     tex = map_coordinates(tex, [np.clip(v, 0, 1023), np.clip(u, 0, 1023)], order=1)
     albedo = 0.80 + 0.11 * tex
@@ -168,7 +168,7 @@ def clouds_and_stars(c):
     # long thin airbrushed stratus bands near the horizon
     n1 = noise(h, w, 30, 420, 71)
     n2 = noise(h, w, 9, 160, 72)
-    bands = [(1020, 26, 0.35), (1085, 18, 0.45), (1130, 12, 0.55), (930, 14, 0.22), (560, 9, 0.12)]
+    bands = [(1020, 26, 0.35), (1085, 18, 0.45), (1130, 12, 0.55), (950, 14, 0.22)]
     for (yc, th, a) in bands:
         yc2 = yc + 30 * noise(1, w, 1, 380, int(yc))[0][None, :]
         d = (yy - yc2) / th
@@ -260,23 +260,53 @@ def vessel_layer():
         f = uc - i0
         return tab[ri, i0] * (1 - f) + tab[ri, i0 + 1] * f
 
-    # ---------------- side face
+    # ---------------- side face: broad airbrushed bands + long panel lines + greeble belts
     th_side = (keel - shoulder) * SS
-    lum = (panels(along, v_side, 12, th_side / 12, 160, 21, 0.85) * 0.55
-           + panels(along, v_side, 44, th_side / 44, 60, 22, 0.75) * 0.7
-           + panels(along, v_side, 130, th_side / 130, 22, 23, 0.6) * 0.55)
-    lum += 0.10 * streaks(v_side, 70, 14, 13) + 0.05 * streaks(v_side, 240, 40, 14)
-    tiers = np.zeros_like(v_side)
-    for (va, vb, dk) in [(0.12, 0.17, -0.45), (0.33, 0.36, -0.5), (0.50, 0.61, -0.25),
-                         (0.71, 0.74, -0.55), (0.86, 0.92, -0.3)]:
-        band = S((v_side - va) * th_side + 0.5) * S((vb - v_side) * th_side + 0.5)
-        tiers += band * dk
-        tiers += S(1.0 - np.abs((v_side - va) * th_side + 1.5) / 1.6) * 0.9 * (u < 0.97)
-    side = mix(col(0.33, 0.40, 0.45), col(0.17, 0.21, 0.27), S(v_side)[..., None])
-    side = side + (smoothstep(0.6, 1.0, v_side)[..., None]) * col(0.08, 0.04, 0.01)
-    side = side * np.maximum(1 + lum + tiers, 0.15)[..., None]
-    # cool highlight colour shift on the lit ledges
-    side = side + (S(lum + tiers - 0.4) * 0.10)[..., None] * col(0.6, 0.8, 0.9)
+    rb = np.random.default_rng(501)
+    nb = 11
+    edges = np.sort(np.concatenate([[0.0, 1.0], rb.uniform(0.03, 0.97, nb - 1)]))
+    lum = np.zeros_like(v_side)
+    mach = np.zeros_like(v_side)
+    for i in range(nb):
+        va, vb = edges[i], edges[i + 1]
+        inb = S((v_side - va) * th_side + 0.5) * S((vb - v_side) * th_side + 0.5)
+        fb = S((v_side - va) / max(vb - va, 1e-4))
+        tone = rb.uniform(-0.22, 0.18)
+        kind = rb.random()
+        # airbrushed step: lit near the top of each band, falling into shade lower down
+        grad = 0.28 * (1 - fb) ** 2 - 0.30 * fb ** 3
+        if kind < 0.3:      # recessed trench: darker, with shadow from the ledge above
+            grad = -0.30 - 0.35 * np.exp(-fb * (vb - va) * th_side / 6.0)
+        lum += inb * (tone + grad)
+        if 0.3 <= kind < 0.65:
+            mach += inb
+        # crisp ledge highlight at the top edge of every band, cast shadow just below it
+        dpx = (v_side - va) * th_side
+        lum += 1.1 * S(1.0 - np.abs(dpx - 0.9) / 1.1) * (u < 0.985)
+        lum -= 0.5 * S((dpx - 1.6) / 1.0) * S((5.5 - dpx) / 2.0)
+    # long linear panel lines (rows), random lengths along the hull
+    def lines(nrows, seed, amp):
+        r = np.random.default_rng(seed)
+        vr = v_side * nrows
+        ri = np.clip(np.floor(vr).astype(np.int64), 0, nrows)
+        rowh = th_side / nrows
+        fy = (vr - np.floor(vr)) * rowh
+        kind = r.random(nrows + 1)
+        ua = r.uniform(-0.2, 1.0, nrows + 1)
+        ub = ua + r.uniform(0.08, 0.7, nrows + 1)
+        on = (u >= ua[ri]) & (u <= ub[ri])
+        prof = S(1.0 - np.abs(fy - rowh * 0.5) / 0.9)
+        sgn = np.where(kind[ri] < 0.45, 1.0, np.where(kind[ri] < 0.9, -0.8, 0.0))
+        return amp * sgn * on * prof * smoothstep(1.8, 4.0, rowh)
+    lum += lines(140, 601, 0.55) + lines(330, 602, 0.35)
+    # greeble belts: hard little boxes with lit tops and shadowed undersides
+    gb = panels(along, v_side, 90, th_side / 90, 18, 23, 0.65) * 0.9 + panels(along, v_side, 36, th_side / 36, 44, 24, 0.6) * 0.6
+    lum += gb * S(mach)
+    lum += 0.10 * streaks(v_side, 60, 14, 13) * (1 - S(mach))
+    side = mix(col(0.34, 0.41, 0.46), col(0.15, 0.19, 0.25), S(v_side ** 0.8)[..., None])
+    side = side + (smoothstep(0.65, 1.0, v_side)[..., None]) * col(0.07, 0.035, 0.0)
+    side = side * np.maximum(1 + lum, 0.12)[..., None]
+    side = side + (S(lum - 0.5) * 0.12)[..., None] * col(0.7, 0.85, 0.9)
 
     # ---------------- top chamfer (faces the sky)
     th_top = (shoulder - spine) * SS
@@ -318,38 +348,44 @@ def vessel_layer():
         d.polygon([P(s, base), P(s, h_), P(s + w_, h_), P(s + w_, base)], fill=255)
         dL.polygon([P(s + w_ * (1 - lit), h_), P(s + w_, h_), P(s + w_, base), P(s + w_ * (1 - lit), base)], fill=255)
         dL.polygon([P(s, h_), P(s + w_, h_), P(s + w_, h_ - 0.6), P(s, h_ - 0.6)], fill=255)
+    centres = [(90, 70, 1.0), (330, 50, 0.8), (520, 40, 0.9), (700, 35, 0.6), (880, 25, 0.5)]
+    def dens(s):
+        return 0.12 + sum(a * math.exp(-((s - c) / w) ** 2) for c, w, a in centres)
+    # a great command tower complex near the stern
+    box(60, 70, 18, lit=0.15); box(75, 40, 34, lit=0.15); box(85, 18, 58, lit=0.2); box(91, 5, 92, lit=0.4)
+    box(100, 1.2, 120, lit=0.5); box(140, 30, 12, lit=0.2)
     s = 0.0
     while s < ln - 22:
         frac = s / ln
         scale = 1.0 - 0.5 * frac
+        dn = dens(s)
         r = rng.random()
-        if r < 0.45:   # low hab blocks, layered
-            w_ = rng.uniform(5, 26) * scale
-            h_ = rng.uniform(2, 10) * scale
-            box(s, w_, h_)
-            if rng.random() < 0.5:
-                box(s + w_ * rng.uniform(0.1, 0.5), w_ * rng.uniform(0.2, 0.5), h_ + rng.uniform(2, 8) * scale)
+        if r < 0.55:   # low hab blocks, layered
+            w_ = rng.uniform(4, 22) * scale
+            h_ = rng.uniform(1.5, 7 + 6 * dn) * scale
+            box(s, w_, h_, lit=0.15)
+            if rng.random() < 0.4 + 0.4 * min(dn, 1):
+                box(s + w_ * rng.uniform(0.1, 0.5), w_ * rng.uniform(0.2, 0.5), h_ + rng.uniform(2, 10) * scale, lit=0.2)
+            s += w_ * rng.uniform(0.4, 1.0) + rng.uniform(0, 30) * (1 - min(dn, 1)) ** 2
+        elif r < 0.55 + 0.35 * min(dn, 1):  # stepped tower (only in clusters)
+            w_ = rng.uniform(5, 13) * scale
+            h_ = rng.uniform(10, 26 + 30 * dn) * scale
+            box(s, w_, h_ * 0.45, lit=0.15)
+            box(s + w_ * 0.2, w_ * 0.6, h_ * 0.8, lit=0.18)
+            box(s + w_ * 0.35, w_ * 0.3, h_, lit=0.25)
+            if rng.random() < 0.4:
+                box(s + w_ * 0.48, 0.8, h_ + rng.uniform(8, 30) * scale, lit=0.5)
             s += w_ * rng.uniform(0.5, 1.1)
-        elif r < 0.72:  # stepped tower
-            w_ = rng.uniform(5, 14) * scale
-            h_ = rng.uniform(12, 40) * scale
-            box(s, w_, h_ * 0.45)
-            box(s + w_ * 0.2, w_ * 0.6, h_ * 0.8)
-            box(s + w_ * 0.35, w_ * 0.3, h_)
-            if rng.random() < 0.5:   # antenna
-                box(s + w_ * 0.48, 0.9, h_ + rng.uniform(8, 25) * scale, lit=0.5)
-            s += w_ * rng.uniform(0.7, 1.4)
-        elif r < 0.84:  # needle spire with fins
-            w_ = rng.uniform(2.5, 5.5) * scale
-            h_ = rng.uniform(40, 140) * scale
-            d.polygon([P(s, -2), P(s + w_ * 0.4, h_), P(s + w_ * 0.5, h_ + 8 * scale), P(s + w_ * 0.6, h_), P(s + w_, -2)], fill=255)
-            dL.polygon([P(s + w_ * 0.5, h_ + 8 * scale), P(s + w_ * 0.6, h_), P(s + w_, -2), P(s + w_ * 0.5, -2)], fill=255)
-            hf = h_ * rng.uniform(0.15, 0.45)
-            d.polygon([P(s - 5 * scale, -2), P(s + w_ * 0.45, hf), P(s + w_ + 5 * scale, -2)], fill=255)
-            dL.polygon([P(s + w_ * 0.45, hf), P(s + w_ + 5 * scale, -2), P(s + w_ * 0.45, -2)], fill=255)
-            s += rng.uniform(8, 30)
-        else:
-            s += rng.uniform(3, 18)
+        elif r < 0.97:
+            s += rng.uniform(2, 10)
+        else:  # rare needle spire
+            w_ = rng.uniform(2.5, 4.5) * scale
+            h_ = rng.uniform(45, 120) * scale
+            d.polygon([P(s, -2), P(s + w_ * 0.42, h_), P(s + w_ * 0.5, h_ + 10 * scale), P(s + w_ * 0.58, h_), P(s + w_, -2)], fill=255)
+            dL.polygon([P(s + w_ * 0.5, h_ + 10 * scale), P(s + w_ * 0.58, h_), P(s + w_, -2), P(s + w_ * 0.75, -2)], fill=255)
+            hf = h_ * rng.uniform(0.12, 0.3)
+            d.polygon([P(s - 4 * scale, -2), P(s + w_ * 0.45, hf), P(s + w_ + 4 * scale, -2)], fill=255)
+            s += rng.uniform(10, 30)
     im = np.asarray(im.resize((ww, hh), Image.BOX), np.float32) / 255
     imL = np.asarray(imL.resize((ww, hh), Image.BOX), np.float32) / 255
     above = S((spine - Y) / px + 1.0)
@@ -358,17 +394,17 @@ def vessel_layer():
     sp_dark = col(0.30, 0.36, 0.43)
     sp_lit = col(1.0, 0.78, 0.52)
     hgt = S((spine - Y) / 80)
-    spc = mix(sp_dark * (1 + 0.3 * hgt)[..., None], sp_lit, (litf * (0.55 + 0.45 * hgt))[..., None])
+    spc = mix(sp_dark * (1 + 0.35 * hgt)[..., None], sp_lit, (litf * (0.45 + 0.55 * hgt))[..., None])
     rgb = rgb * a_body[..., None] * (1 - sp_a[..., None]) + spc * sp_a[..., None]
     alpha = S(a_body + sp_a)
 
     # ---------------- atmospheric haze: underside lost, far stern paler than near prow
-    hazec = mix(col(0.58, 0.68, 0.68), HAZE, smoothstep(760, 1170, Y)[..., None])
-    hz = 0.10 + 0.30 * (1 - u) ** 1.5 + 0.75 * smoothstep(1010, 1190, Y)
+    hazec = mix(col(0.56, 0.67, 0.68), HAZE, smoothstep(800, 1180, Y)[..., None])
+    hz = 0.08 + 0.30 * (1 - u) ** 1.5 + 0.80 * smoothstep(1060, 1200, Y)
     hz += 0.35 * m_under * smoothstep(0.0, 0.7, v_und)
     hz = S(hz)
     rgb = mix(rgb, hazec * alpha[..., None], hz[..., None])
-    fade = 1 - smoothstep(1120, 1200, Y)
+    fade = 1 - smoothstep(1150, 1205, Y)
     alpha = alpha * fade
     rgb = rgb * fade[..., None]
 
@@ -406,7 +442,7 @@ def field_light(Xw, Z):
         _FL = (noise(1000, 800, 22, 22, 707) * 0.7 + noise(1000, 800, 7, 7, 708) * 0.3).astype(np.float32)
     zi = np.clip(Z, 0, 999)
     xi = np.clip(Xw + 400, 0, 799)
-    return 1 + 0.16 * map_coordinates(_FL, [zi, xi], order=1)
+    return 1 + 0.26 * map_coordinates(_FL, [zi, xi], order=1)
 
 
 def ground_static():
@@ -419,7 +455,7 @@ def ground_static():
     near = smoothstep(YH, H, yy)
     gold_far = col(0.88, 0.76, 0.58)
     gold_mid = col(0.80, 0.66, 0.44)
-    gold_near = col(0.52, 0.42, 0.30)
+    gold_near = col(0.40, 0.31, 0.22)
     c = mix(gold_far, gold_mid, smoothstep(0, 0.25, near)[..., None])
     c = mix(c, gold_near, smoothstep(0.2, 1.0, near)[..., None])
     # horizontal streaky field texture (perspective compressed)
@@ -605,8 +641,9 @@ def make_blades(seed=7):
     near = np.clip((y - YH) / (H - YH), 0, 1)
     v = rng.uniform(0, 1, n)
     # base colours: shadowed ochre at the root, pale gold / straw tips catching sky light
-    base = np.stack([0.42 + 0.10 * v, 0.33 + 0.08 * v, 0.24 + 0.05 * v], 1)
-    tip = np.stack([0.90 + 0.08 * v, 0.80 + 0.08 * v, 0.60 + 0.08 * v], 1)
+    base = np.stack([0.34 + 0.10 * v, 0.25 + 0.08 * v, 0.18 + 0.05 * v], 1)
+    base = base * (1 + 0.5 * (1 - near))[:, None]
+    tip = np.stack([0.88 + 0.08 * v, 0.77 + 0.08 * v, 0.56 + 0.08 * v], 1) * (0.94 + 0.12 * (x / W))[:, None]
     # some cooler, greyer stalks, and some warm rusty ones
     sel = rng.random(n) < 0.18
     tip[sel] = tip[sel] * np.array([0.82, 0.86, 0.92])
@@ -648,7 +685,7 @@ def blades_at(B, t):
     Bt[:, 4] = B[:, 4] - 0.32 * gust + flutter
     Bt[:, 5] = B[:, 5] - 0.25 * gust
     # bent blades show their paler, sky-lit side
-    sheen = (1.0 + 0.16 * gust)[:, None]
+    sheen = (1.0 + 0.26 * gust)[:, None]
     Bt[:, 9:12] = np.clip(B[:, 9:12] * sheen, 0, 1)
     return Bt
 
@@ -667,22 +704,23 @@ def figure_layer(t):
     # cloak body silhouette (back view, hood up), wind pushing hem left
     top = fy - FIG_H
     body = [
-        (cx - 4 * s, top + 3 * s), (cx + 4.5 * s, top + 2.5 * s),          # hood peak
-        (cx + 8.5 * s, top + 10 * s), (cx + 9.5 * s, top + 17 * s),          # hood back
-        (cx + 14 * s, top + 22 * s), (cx + 16.5 * s, top + 30 * s),          # shoulder
-        (cx + 17.5 * s, top + 52 * s), (cx + 18.5 * s, top + 80 * s),
-        (cx + 19.5 * s + hem[0], fy - 4 * s), (cx + 16 * s + hem[1], fy + 1 * s),
-        (cx + 4 * s, fy + 2 * s), (cx - 8 * s + hem[2], fy + 1.5 * s),
-        (cx - 18 * s + 1.3 * hem[2], fy - 1 * s), (cx - 20.5 * s + 1.5 * hem[1], fy - 6 * s),
-        (cx - 18.5 * s, top + 70 * s), (cx - 16.5 * s, top + 40 * s),
-        (cx - 15 * s, top + 27 * s), (cx - 11 * s, top + 21 * s),          # left shoulder
-        (cx - 8.5 * s, top + 16 * s), (cx - 8.5 * s, top + 8 * s),
+        (cx - 3.5 * s, top + 1.5 * s), (cx + 1.0 * s, top + 0.0 * s), (cx + 4.0 * s, top + 1.0 * s),   # hood crown
+        (cx + 7.0 * s, top + 5 * s), (cx + 7.8 * s, top + 11 * s), (cx + 7.2 * s, top + 16 * s),        # hood back
+        (cx + 11 * s, top + 19 * s), (cx + 15.5 * s, top + 22.5 * s), (cx + 17 * s, top + 28 * s),     # right shoulder
+        (cx + 17.2 * s, top + 45 * s), (cx + 18.5 * s, top + 70 * s), (cx + 20.5 * s, top + 95 * s),
+        (cx + 22.5 * s + hem[0], fy - 3 * s), (cx + 17 * s + hem[1], fy + 0.5 * s),
+        (cx + 6 * s, fy + 1.5 * s), (cx - 6 * s + hem[2], fy + 1.0 * s),
+        (cx - 17 * s + 1.4 * hem[2], fy - 1.5 * s), (cx - 25 * s + 1.8 * hem[1], fy - 5 * s),        # trailing hem
+        (cx - 22 * s + 1.2 * hem[0], top + 92 * s), (cx - 18.5 * s, top + 62 * s),
+        (cx - 16.5 * s, top + 36 * s), (cx - 15.5 * s, top + 26 * s),
+        (cx - 12 * s, top + 21 * s), (cx - 8.0 * s, top + 17 * s),                                     # left shoulder
+        (cx - 8.6 * s, top + 10 * s), (cx - 7.0 * s, top + 4.5 * s),
     ]
     a_body = poly_mask(h, w, [body], ss=6, offset=(x0, y0))
     # staff held in the right hand, leaning slightly
     sx0, sy0 = cx + 24 * s, fy + 2
-    sx1, sy1 = cx + 19 * s, top - 22 * s
-    st = [(sx0 - 1.2, sy0), (sx1 - 0.9, sy1), (sx1 + 0.9, sy1 - 0.5), (sx0 + 1.2, sy0)]
+    sx1, sy1 = cx + 20.5 * s, top - 26 * s
+    st = [(sx0 - 1.3, sy0), (sx1 - 1.0, sy1), (sx1 - 2.6, sy1 - 3.0), (sx1 - 1.0, sy1 - 6.5), (sx1 + 1.6, sy1 - 6.0), (sx1 + 1.0, sy1 - 4.6), (sx1 - 0.4, sy1 - 4.8), (sx1 - 0.9, sy1 - 3.0), (sx1 + 0.9, sy1 - 0.5), (sx0 + 1.3, sy0)]
     hand = [(cx + 16 * s, top + 46 * s), (cx + 22.5 * s, top + 44 * s), (cx + 23.5 * s, top + 51 * s), (cx + 17 * s, top + 54 * s)]
     a_staff = poly_mask(h, w, [st], ss=6, offset=(x0, y0))
     a_hand = poly_mask(h, w, [hand], ss=6, offset=(x0, y0))
@@ -691,7 +729,7 @@ def figure_layer(t):
     Y = yy + y0 + 0.5
     # cloak shading: ochre-red, lit rim on the right (afterglow), folds
     rel = (X - cx) / (18 * s)
-    base = mix(col(0.36, 0.12, 0.07), col(0.66, 0.27, 0.12), S(0.5 + 0.6 * rel)[..., None])
+    base = mix(col(0.30, 0.10, 0.07), col(0.64, 0.25, 0.12), S(0.45 + 0.65 * rel)[..., None])
     fold = 0.0
     for fx_, k in [(-0.55, 0.9), (-0.15, 0.7), (0.25, 0.8), (0.6, 0.6)]:
         spread = fx_ * (1 + 0.6 * S((Y - top) / FIG_H))
