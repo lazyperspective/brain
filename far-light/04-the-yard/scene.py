@@ -147,34 +147,34 @@ def sd_ship(x, y, z):
             best = dsp; mat = 2; cid = 0.0
     # ---------------- plated hull with greeble
     face_half = r * np.tan(SECT * 0.5)
-    ucell = int(np.floor(u / 46.0 + 8.0))
+    ucell = int(np.floor(u / 64.0 + 8.0))
     ylim = plate_limit(face, ucell)
     plated = y < ylim
     if plated:
         dh = max(radial - r, dcap) * 0.85
         if dh < 30.0:
             # panel grid 46 x 42 with seams; per-cell raise
-            cu = (u / 46.0 + 8.0) - ucell - 0.5
-            yc = y / 42.0
+            cu = (u / 64.0 + 8.0) - ucell - 0.5
+            yc = y / 56.0
             cy = int(np.floor(yc))
             fy = yc - cy - 0.5
             h = hash1(face * 7919 + ucell * 104729 + cy * 1299709)
-            raise_ = 1.0 + 4.0 * h * h
-            panel = max(radial - r - raise_, max(abs(cu) * 46.0 - 21.5, abs(fy) * 42.0 - 19.5))
+            raise_ = 1.0 + 10.0 * h * h
+            panel = max(radial - r - raise_, max(abs(cu) * 64.0 - 30.0, abs(fy) * 56.0 - 26.5))
             dh = min(dh, panel)
             # small greeble boxes within the panel
-            su = cu * 46.0; sy = fy * 42.0
-            gi = int(np.floor(su / 9.0)); gj = int(np.floor(sy / 9.0))
+            su = cu * 64.0; sy = fy * 56.0
+            gi = int(np.floor(su / 12.0)); gj = int(np.floor(sy / 12.0))
             hh = hash1(gi * 31 + gj * 977 + cy * 131 + ucell * 7 + face * 3)
             if hh > 0.45:
-                lx = su - (gi + 0.5) * 9.0; ly = sy - (gj + 0.5) * 9.0
-                bh = 1.5 + 6.0 * hash1(gi * 7 + gj * 13 + cy * 5 + face)
-                bw = 2.0 + 2.2 * hh
-                db = max(radial - r - raise_ - bh, max(abs(lx) - bw, abs(ly) - 4.0 + hh))
+                lx = su - (gi + 0.5) * 12.0; ly = sy - (gj + 0.5) * 12.0
+                bh = 2.0 + 8.0 * hash1(gi * 7 + gj * 13 + cy * 5 + face)
+                bw = 2.5 + 3.0 * hh
+                db = max(radial - r - raise_ - bh, max(abs(lx) - bw, abs(ly) - 5.5 + hh))
                 dh = min(dh, db)
             # long linear conduits along the hull
             lane = su - 15.0
-            dl = max(np.sqrt(lane * lane + (radial - r - raise_ - 2.0) ** 2) - 2.2, abs(fy * 42.0) - 21.0)
+            dl = max(np.sqrt(lane * lane + (radial - r - raise_ - 2.0) ** 2) - 2.6, abs(fy * 56.0) - 28.0)
             if ucell % 3 == 0:
                 dh = min(dh, dl)
             cid = h + face * 0.1
@@ -452,7 +452,7 @@ def shade_px(sxp, syp, w, h, focal, fwd, right, up, sun, so, sr, ga, gu, gv1, gv
     # cool fill from the ice giant (upper right, in front)
     fx, fy, fz = -0.35, 0.6, -0.72
     fl = np.sqrt(fx * fx + fy * fy + fz * fz)
-    fill = max(0.0, (nx * fx + ny * fy + nz * fz) / fl) * 0.85 + 0.25 * (0.5 + 0.5 * ny)
+    fill = max(0.0, (nx * fx + ny * fy + nz * fz) / fl) * 0.7 + 0.15 * (0.5 + 0.5 * ny)
     sunlit = max(0.0, ndl) * sh
     fres = 1.0 - abs(nx * dx + ny * dy + nz * dz)
     # albedo patchwork per panel cell
@@ -464,8 +464,8 @@ def shade_px(sxp, syp, w, h, focal, fwd, right, up, sun, so, sr, ga, gu, gv1, gv
     # ink densities
     lit = min(1.0, sunlit * (0.75 + 0.8 * fres) * 1.3)   # rim-heavy sun
     fillv = min(1.0, fill * ao * alb)
-    B = 1.0 - 0.55 * fillv
-    Od = 0.55 * (1.0 - fillv) ** 2
+    B = 1.0 - 0.6 * fillv
+    Od = 0.7 * (1.0 - fillv) ** 2
     B = B * (1.0 - 0.85 * lit)
     O = max(Od * (1.0 - lit), lit * 1.15)
     if m == 6:

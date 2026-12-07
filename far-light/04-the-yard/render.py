@@ -51,10 +51,10 @@ class Static:
 
 
 # ------------------------------------------------------------------ planet --
-PLANET_DIR = np.array([-0.20, 0.56, 0.80])
+PLANET_DIR = np.array([-0.136, 0.501, 0.855])
 PLANET_DIR /= np.linalg.norm(PLANET_DIR)
 PLANET_DIST = 200000.0
-PLANET_R = 31000.0
+PLANET_R = 26500.0
 POLE = np.array([-0.32, 1.0, -0.38]); POLE /= np.linalg.norm(POLE)
 
 
@@ -77,9 +77,10 @@ def build_static():
     # stardust clouds: orange, concentrated low and in a diagonal drift
     c1 = fbm2_grid(H, W, 0.0026, 0.0026, 7.7, 2.2, 6)
     c2 = fbm2_grid(H, W, 0.009, 0.009, 1.9, 5.5, 4)
-    band = np.exp(-(((yy - 1500) + 0.55 * (xx - 540)) / 330.0) ** 2) * 1.0 \
-        + np.exp(-(((yy - 640) - 0.45 * (xx - 900)) / 170.0) ** 2) * 0.55 \
-        + smoothstep(1500, 1920, yy) * 0.6
+    band = np.exp(-(((yy - 1560) + 0.55 * (xx - 540)) / 300.0) ** 2) * 1.0 \
+        + np.exp(-(((yy - 900) - 0.9 * (xx - 900)) / 190.0) ** 2) * 0.75 \
+        + np.exp(-(((yy - 160) + 0.3 * (xx - 760)) / 150.0) ** 2) * 0.5 \
+        + smoothstep(1550, 1920, yy) * 0.5
     cloud = np.clip((c1 + 0.25) * 1.6 * band + 0.35 * c2 * band, 0, 1)
     st.cloud = cloud.astype(np.float32)
     # dense speckle (static grain of the dust itself)
@@ -197,7 +198,7 @@ def setup_dynamic(st):
                     navs.append((sx, sy, (j + k) % 2))
     st.navs = navs
     # stardust glints (particles with 2 s lives), two parallax layers
-    n = 1400
+    n = 3000
     ys = rng.uniform(0, H, n); xs = rng.uniform(0, W, n)
     keep = st.cloud[ys.astype(int), xs.astype(int)] > rng.rand(n) * 0.8
     st.glints = np.stack([xs[keep], ys[keep], rng.rand(keep.sum()), rng.uniform(0.6, 1.6, keep.sum()),
@@ -348,7 +349,7 @@ def render(st, tt):
                 ang += np.pi
             ang = np.clip(((ang + np.pi / 2) % np.pi) - np.pi / 2, -0.5, 0.5)
             alpha = smoothstep(0.0, 0.12, sfrac) * (1 - smoothstep(0.86, 1.0, sfrac))
-            scale = 0.9 * 2500.0 / z[0]
+            scale = 1.5 * 2500.0 / z[0]
             draw_tug(Bf, Of, Wk, sx[0], sy[0], scale, ang, alpha, z[0], st)
 
     # ---------------- stardust glints: each lives exactly 2 s, drifting with parallax
