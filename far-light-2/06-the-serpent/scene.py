@@ -110,8 +110,8 @@ def scribble_tree(C, x, y, rad, seed, dens=0.7):
     cy = y - rad * 1.1
     m = (((xx - x) / (rad * 1.05)) ** 2 + ((yy - cy) / (rad * 0.95)) ** 2 < 1).astype(np.float32)
     lower = m * (yy > cy - rad * 0.2)
-    C.wash(m, dens * 0.25, seed=seed + 1, pool=0.5)
-    C.wash(lower, dens * 0.35, seed=seed + 3, pool=0.4)
+    C.wash(m, dens * 0.22, seed=seed + 1, pool=0.15)
+    C.wash(lower, dens * 0.3, seed=seed + 3, pool=0.15)
     for k in range(int(6 + rad * 0.9)):
         a = r.uniform(0, TAU)
         rr = rad * np.sqrt(r.random()) * 0.85
@@ -276,12 +276,60 @@ def static_layer():
                      taper=(0.2, 0.4), wobble=1.2)
     hatch_lines(C, 1380, 1730, -20, W + 20, 15, 0.42, 1.6, 640, wav=1.0, gap=0.6, mask=fields,
                 lenrange=(8, 34), angle=-0.06)
-    # a few darker meadow patches
+    # organic bands of washed meadow, receding toward the right
+    bands = [(1395, 1450, 0.10, 1), (1450, 1525, 0.24, 2), (1525, 1600, 0.08, 3), (1600, 1690, 0.2, 4),
+             (1690, 1745, 0.34, 5)]
+    for (ya, yb, d, k) in bands:
+        top = ya + 9 * np.sin(xx / (90 + 13 * k) + k) + 5 * np.sin(xx / 31.0 + 2 * k) - 0.07 * (xx - 540)
+        bot = yb + 9 * np.sin(xx / (80 + 11 * k) + 2 * k) + 5 * np.sin(xx / 27.0 + k) - 0.07 * (xx - 540)
+        band = ((yy > top) & (yy < bot)).astype(np.float32) * fields
+        C.wash(band, d, seed=670 + k, angle=-0.07, pool=0.45, streak=0.6, edge_soft=0.8)
+        xs_ = np.linspace(-10, W + 10, 90)
+        tb = ya + 9 * np.sin(xs_ / (90 + 13 * k) + k) + 5 * np.sin(xs_ / 31.0 + 2 * k) - 0.07 * (xs_ - 540)
+        ok = tb > foot_y(xs_) + 6
+        if ok.sum() > 3 and d > 0.15:
+            C.stroke(np.stack([xs_[ok], tb[ok]], -1), 1.4, 0.6, seed=690 + k, dry=0.7, taper=(0.1, 0.3), wobble=0.8)
+    # ---------------- a farmstead on the left with its trees and a hay barn
+    fx, fy = 175.0, 1560.0
+    # farmhouse: gable end facing us, long roof behind
+    C.wash([(fx - 40, fy), (fx + 10, fy), (fx + 10, fy - 30), (fx - 40, fy - 30)], 0.16, seed=680)
+    C.wash([(fx + 10, fy), (fx + 90, fy), (fx + 90, fy - 26), (fx + 10, fy - 30)], 0.34, seed=681, angle=1.5)
+    C.wash([(fx - 46, fy - 30), (fx - 15, fy - 72), (fx + 16, fy - 30)], 0.55, seed=682, angle=0.9)
+    C.wash([(fx - 15, fy - 72), (fx + 80, fy - 66), (fx + 96, fy - 26), (fx + 16, fy - 30)], 0.7, seed=683, angle=0.4)
+    C.stroke([(fx - 40, fy), (fx - 40, fy - 30), (fx - 15, fy - 72), (fx + 10, fy - 30), (fx + 10, fy)], 2.0, 0.95, seed=684, taper=(0, 0))
+    C.stroke([(fx - 15, fy - 72), (fx + 80, fy - 66), (fx + 96, fy - 26)], 2.0, 0.95, seed=685, taper=(0, 0))
+    C.stroke([(fx + 10, fy), (fx + 92, fy)], 1.8, 0.9, seed=686, taper=(0, 0))
+    for k in range(5):
+        C.stroke([(fx - 8 + k * 22, fy - 62 + k * 1.2), (fx + 2 + k * 22, fy - 31)], 1.0, 0.7, seed=687 + k, taper=(0.1, 0.1))
+    C.wash([(fx - 30, fy - 8), (fx - 20, fy - 8), (fx - 20, fy - 22), (fx - 30, fy - 22)], 0.85, seed=693)
+    C.wash([(fx - 6, fy), (fx + 2, fy), (fx + 2, fy - 18), (fx - 6, fy - 18)], 0.85, seed=694)
+    C.stroke([(fx + 60, fy - 66), (fx + 60, fy - 82)], 4.0, 0.95, seed=695, taper=(0, 0))
+    # hay barn: roof on four poles over a stack
+    hx = fx + 150
+    C.wash([(hx - 26, fy - 50), (hx + 26, fy - 50), (hx, fy - 70)], 0.65, seed=696)
+    C.stroke([(hx - 28, fy - 50), (hx, fy - 70), (hx + 28, fy - 50), (hx - 28, fy - 50)], 1.6, 0.95, seed=697, taper=(0, 0))
+    for px in (hx - 22, hx + 22):
+        C.stroke([(px, fy - 50), (px, fy - 2)], 1.4, 0.9, seed=698 + int(px), taper=(0, 0))
+    C.wash([(hx - 20, fy - 2), (hx + 20, fy - 2), (hx + 18, fy - 24), (hx, fy - 34), (hx - 18, fy - 24)], 0.3, seed=699)
+    for k in range(5):
+        C.stroke([(hx - 16 + k * 8, fy - 4), (hx - 12 + k * 6, fy - 26)], 1.0, 0.6, seed=700 + k, taper=(0.1, 0.3))
+    for k, (tx, ts) in enumerate([(fx - 75, 26), (fx - 55, 20), (fx + 110, 22), (fx + 205, 17), (fx + 240, 13)]):
+        scribble_tree(C, tx, fy + 2, ts, 1100 + k, dens=0.75)
+    C.stroke([(fx - 110, fy + 2), (fx + 280, fy + 2)], 2.0, 0.85, seed=1120, taper=(0.1, 0.3), wobble=1.0)
+    # the lane from the farm toward the dyke
+    lane = catmull(np.array([(fx + 60, fy + 4), (fx + 180, fy - 40), (fx + 330, fy - 90), (fx + 420, fy - 130)]), 40)
+    C.stroke(lane, 1.6, 0.6, seed=1121, dry=0.6, taper=(0.1, 0.5), wobble=1.0)
+    C.stroke(lane + np.array((14, 6)), 1.6, 0.6, seed=1122, dry=0.6, taper=(0.1, 0.5), wobble=1.0)
+    # a row of trees along a ditch running into the distance
     for k in range(6):
-        px, py = rr2.uniform(0, W), rr2.uniform(1420, 1700)
-        pw, ph_ = rr2.uniform(60, 160), rr2.uniform(10, 22)
-        patch = (((xx - px) / pw) ** 2 + ((yy - py) / ph_) ** 2 < 1).astype(np.float32) * fields
-        C.wash(patch, 0.16, seed=670 + k, angle=-0.06, pool=0.3, streak=0.7, edge_soft=2.5)
+        f = k / 5.0
+        px = 545 + f * 250
+        py = 1690 - f * 222
+        sc = 1.0 - 0.72 * f
+        scribble_tree(C, px, py, 30 * sc, 1130 + k, dens=0.8)
+    dx = catmull(np.array([(470, 1712), (600, 1630), (720, 1530), (800, 1462)]), 40)
+    C.stroke(dx, np.linspace(3.0, 1.0, len(dx)), 0.8, seed=1210, taper=(0, 0.4), wobble=1.5)
+    C.stroke(dx + np.array((22, 4)), np.linspace(2.0, 0.8, len(dx)), 0.6, seed=1211, taper=(0, 0.4), wobble=1.5)
     # grazing cows (tiny) and a hay rick
     for k, (cx_c, cy_c) in enumerate([(470, 1500), (500, 1508), (700, 1470)]):
         C.wash([(cx_c - 7, cy_c - 5), (cx_c + 7, cy_c - 5), (cx_c + 7, cy_c), (cx_c - 7, cy_c)], 0.75, seed=650 + k)
@@ -312,7 +360,7 @@ def static_layer():
              1.4, 0.9, seed=747, taper=(0, 0))
     C.stroke([(cx_ + 20, vy - 38), (cx_ + 20, vy - 30), (cx_ + 24, vy - 30), (cx_ + 24, vy - 38)], 1.3, 0.9, seed=748, taper=(0, 0))
     for k, (tx, ts) in enumerate([(vx - 95, 16), (vx - 75, 12), (vx + 110, 14), (vx + 130, 18), (vx + 150, 11),
-                                  (480, 9), (510, 11), (690, 10), (995, 9), (1030, 12)]):
+                                  (505, 13), (690, 12), (995, 13), (1030, 16)]):
         ty = float(foot_y(tx)) + 10 if tx < 300 else float(foot_y(tx)) + 22
         scribble_tree(C, tx, ty, ts, 760 + k, dens=0.7)
 
@@ -346,12 +394,12 @@ def static_layer():
         C.stroke(catmull(pts, 12), rr.uniform(1.8, 3.6), rr.uniform(0.7, 1.0), seed=int(rr.integers(1 << 30)),
                  dry=0.4, taper=(0.05, 0.75))
     # reeds and bulrushes standing in the ditch, left and right
-    for k in range(30):
-        x = rr.uniform(-20, 260) if k < 18 else rr.uniform(900, 1100)
+    for k in range(26):
+        x = rr.uniform(-20, 230) if k < 15 else rr.uniform(920, 1100)
         y = bank_y(x) + rr.uniform(-6, 10)
         L = rr.uniform(110, 260)
-        a = rr.normal(0.12, 0.2)
-        bend = rr.normal(0, 0.12)
+        a = rr.normal(0.10, 0.28)
+        bend = rr.normal(0, 0.2)
         pts = np.array([(x, y), (x + L * a * 0.4, y - L * 0.5), (x + L * (a * 1.2 + bend), y - L)])
         C.stroke(catmull(pts, 16), rr.uniform(3.0, 5.0), 0.95, seed=950 + k, dry=0.3, taper=(0.02, 0.8))
         if k % 3 == 0:
@@ -549,7 +597,8 @@ def head(C, base, t, seed=5000, occ=None):
     C.stroke(catmull(np.array([(ex - 22, ey - 12), (ex - 2, ey - 17), (ex + 20, ey - 12)]), 16), 2.8, 0.95,
              seed=seed + 9, taper=(0.3, 0.3))
     horn = P([(60, -50), (36, -70), (6, -80), (-20, -78)])
-    C.stroke(catmull(horn, 30), np.linspace(6, 1.5, 30), 1.0, seed=seed + 10, taper=(0.02, 0.5))
+    hc = catmull(horn, 30)
+    C.stroke(hc, np.linspace(6, 1.5, len(hc)), 1.0, seed=seed + 10, taper=(0.02, 0.5))
     C.stroke(catmull(P([(66, -48), (40, -64), (8, -74)]), 20), 1.2, 0.7, seed=seed + 11, taper=(0.1, 0.5))
     # cheek frill: fan of spines behind the jaw, webbed with a wash
     roots, tips = [], []
