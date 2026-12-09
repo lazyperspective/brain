@@ -440,7 +440,7 @@ def sails(C, hub, sr, ang, seed, s):
     C.stroke([(hx - 3 * s, hy), (hx + 3 * s, hy)], max(2, 6 * s), 1.0, seed=seed + 99, taper=(0, 0))
 
 
-def tube(C, c, w, seed, dens=1.0, scales=True, crest=True, under=None, occ=None, light=1.0):
+def tube(C, c, w, seed, dens=1.0, scales=True, crest=True, under=None, occ=None, light=1.0, ref_len=None):
     """paint a serpent body along centreline c (n,2) with width w (n,)."""
     n = len(c)
     t = np.gradient(c, axis=0)
@@ -490,9 +490,15 @@ def tube(C, c, w, seed, dens=1.0, scales=True, crest=True, under=None, occ=None,
     r = rng(seed + 5)
     seg = np.hypot(*np.diff(c, axis=0).T)
     s = np.concatenate([[0], np.cumsum(seg)])
+    RL = ref_len if ref_len is not None else s[-1]
+
+    def stations(step, start):
+        # marks are fixed to the body: spaced on the rest length, stretched with the body
+        k = np.arange(start * step, RL, step)
+        return k / RL * s[-1]
     # belly plates: short transverse strokes across the underside
     pstep = max(np.median(w) * 0.26, 5)
-    for sv in np.arange(pstep * 0.5, s[-1], pstep):
+    for sv in stations(pstep, 0.5):
         i = np.searchsorted(s, sv)
         if i >= n:
             break
@@ -500,20 +506,22 @@ def tube(C, c, w, seed, dens=1.0, scales=True, crest=True, under=None, occ=None,
         b_ = c[i] - nrm[i] * w[i] * 0.30
         mid_ = (a_ + b_) / 2 + t[i] * w[i] * 0.05
         pts = np.array([a_, mid_, b_])
+        sd_p = int(r.integers(1 << 30))
         if under is not None and under[int(np.clip(mid_[1], 0, H - 1)), int(np.clip(mid_[0], 0, W - 1))] < 0.5:
             continue
-        C.stroke(pts, max(0.8, w[i] * 0.025), 0.6 * dens, seed=int(r.integers(1 << 30)), dry=0.5, taper=(0.1, 0.3),
+        C.stroke(pts, max(0.8, w[i] * 0.025), 0.6 * dens, seed=sd_p, dry=0.5, taper=(0.1, 0.3),
                  press=0.0)
     if scales:
         # rows of little crescents across the back
         for row, f in enumerate((0.32, 0.08, -0.16)):
             step = max(np.median(w) * 0.22, 5)
-            for sv in np.arange(step * (0.5 * (row % 2)), s[-1], step):
+            for sv in stations(step, 0.5 * (row % 2)):
                 i = np.searchsorted(s, sv)
                 if i >= n:
                     break
                 ww = w[i]
                 p = c[i] + nrm[i] * ww * f
+                sd_s = int(r.integers(1 << 30))
                 if under is not None and under[int(np.clip(p[1], 0, H - 1)), int(np.clip(p[0], 0, W - 1))] < 0.5:
                     continue
                 rad = ww * 0.085
@@ -521,24 +529,25 @@ def tube(C, c, w, seed, dens=1.0, scales=True, crest=True, under=None, occ=None,
                 # crescent opening toward the tail
                 tt, nn = t[i], -nrm[i]
                 arc = p[None, :] + (np.cos(th)[:, None] * nn[None, :] + np.sin(th)[:, None] * (-tt)[None, :]) * rad
-                C.stroke(arc, max(0.8, ww * 0.022), (0.55 - 0.1 * row) * dens, seed=int(r.integers(1 << 30)),
+                C.stroke(arc, max(0.8, ww * 0.022), (0.55 - 0.1 * row) * dens, seed=sd_s,
                          dry=0.4, taper=(0.2, 0.2))
     if crest:
         # dorsal spines along the top edge
         step = max(np.median(w) * 0.42, 8)
-        for sv in np.arange(step * 0.5, s[-1] - step * 0.3, step):
+        for sv in stations(step, 0.5)[:-1]:
             i = np.searchsorted(s, sv)
             if i >= n:
                 break
             ww = w[i]
             base = top[i]
+            sd1, sd2 = int(r.integers(1 << 30)), int(r.integers(1 << 30))
             if under is not None and under[int(np.clip(base[1], 0, H - 1)), int(np.clip(base[0], 0, W - 1))] < 0.5:
                 continue
             tip = base + nrm[i] * ww * 0.42 - t[i] * ww * 0.18
             b2 = base + t[i] * ww * 0.35
-            C.stroke(np.array([base, tip, b2]), max(1.0, ww * 0.03), 0.9 * dens, seed=int(r.integers(1 << 30)),
+            C.stroke(np.array([base, tip, b2]), max(1.0, ww * 0.03), 0.9 * dens, seed=sd1,
                      dry=0.2, taper=(0.05, 0.3))
-            C.wash(np.array([base, tip, b2]), 0.3 * dens, seed=int(r.integers(1 << 30)), pool=0.5)
+            C.wash(np.array([base, tip, b2]), 0.3 * dens, seed=sd2, pool=0.5)
     return M
 
 
@@ -664,12 +673,14 @@ def dynamic_layer(t):
         rise = 7.0 * (ry / 150) * np.sin(TAU * (t + ph))
         th = np.linspace(np.pi * 1.0, 0.0, 90)
         c = np.stack([cx + rx * np.cos(th), wl + 18 - (ry + 18 + rise) * np.sin(th)], -1)
+        c0 = np.stack([cx + rx * np.cos(th), wl + 18 - (ry + 18) * np.sin(th)], -1)
+        rl = float(np.hypot(*np.diff(c0, axis=0).T).sum())
         wv = np.full(len(c), w)
         if k == len(ARCHES) - 1:
             # last arch: the tail rising out and ending in a fluke
             wv = w * (1 - 0.65 * np.linspace(0, 1, len(c)) ** 1.5)
         under = (yy < wl + 1.5 * np.sin(xx / 9.0)).astype(np.float32)
-        tube(C, c, wv, 3000 + 100 * k, dens=1.0 - 0.1 * k, under=under, occ=occ)
+        tube(C, c, wv, 3000 + 100 * k, dens=1.0 - 0.1 * k, under=under, occ=occ, ref_len=rl)
         if k == len(ARCHES) - 1:
             tip = c[-12]
             C.stroke(np.array([tip, tip + (14, -30), tip + (6, -18), tip + (30, -22)]), 2.0, 0.9, seed=3990, taper=(0.1, 0.4))
@@ -696,7 +707,9 @@ def dynamic_layer(t):
     s = np.linspace(0, 1, len(c))
     wv = 78 - 30 * s
     under = (yy < NECK_BASE[1] + 1.5 * np.sin(xx / 9.0)).astype(np.float32)
-    tube(C, c, wv, 4000, dens=1.0, under=under, occ=occ)
+    c0 = catmull([NECK_BASE, (226, 1060), (232, 900), (268, 760), (318, 650), (346, 575), (372.0, 505.0)], 160)
+    rl = float(np.hypot(*np.diff(c0, axis=0).T).sum())
+    tube(C, c, wv, 4000, dens=1.0, under=under, occ=occ, ref_len=rl)
     water_ring(C, NECK_BASE[0], NECK_BASE[1], 70, t, 4500, dens=0.85)
     head(C, (hb[0] + 6, hb[1] - 2), t, occ=occ)
 
@@ -715,6 +728,7 @@ def dynamic_layer(t):
         while x < W + 20:
             xj = x + r.uniform(-0.3, 0.3) * sp
             yj = y + r.uniform(-0.25, 0.25) * (3 + 6 * dpt)
+            sd_w = int(r.integers(1 << 30))
             if 0 <= int(yj) < H and 0 <= int(xj) < W and free[int(yj), int(xj)] > 0.5:
                 ph = TAU * (2 * t - xj / 260.0 - row * 0.11)
                 dy = amp * np.sin(ph)
@@ -723,7 +737,7 @@ def dynamic_layer(t):
                 u = (xs - xj) / (L / 2)
                 ys = yj + dy - curl * L * 0.18 * (1 - u * u) + 0.08 * L * u
                 d = (0.45 + 0.35 * dpt) * (0.85 + 0.2 * np.sin(ph + 1.0))
-                C.stroke(np.stack([xs, ys], -1), 1.2 + 1.6 * dpt, d, seed=int(r.integers(1 << 30)), dry=0.4,
+                C.stroke(np.stack([xs, ys], -1), 1.2 + 1.6 * dpt, d, seed=sd_w, dry=0.4,
                          taper=(0.25, 0.45))
             x += sp
         y += 4 + 14 * dpt
