@@ -146,11 +146,11 @@ def build_water(img):
     lf = lowfreq((H, W), 160, 21)
     # surface glow at the top, deep indigo below, vignette into the corners
     cx = np.abs(XX - 560) / 560.0
-    deep = sstep(820, 1750, y) * 0.55 + 0.25 * sstep(0.55, 1.0, cx) * sstep(300, 1500, y)
+    deep = sstep(800, 1450, y) * 0.48 * (1 - 0.55 * sstep(1450, 1600, y)) + 0.25 * sstep(0.55, 1.0, cx) * sstep(300, 1500, y)
     lay(img, deposit(0.34 * sstep(200, 900, y) + 0.04 * lf, T["water"], tooth), PRUSS, 0.85)
     lay(img, deposit(deep + 0.05 * lf, T["water2"], tooth), INDIGO, 0.85)
     lay(img, deposit(0.42 * (1 - sstep(0, 1150, y)) + 0.06 * lf, T["water"], tooth), SKY, 0.9)
-    lay(img, deposit(0.30 * (1 - sstep(0, 650, y)), T["water2"], tooth), WHITE, 0.9)
+    lay(img, deposit(0.42 * (1 - sstep(0, 560, y)), T["shaft"], tooth, burnish=0.8), WHITE, 0.85)
     lay(img, deposit(0.28 * sstep(300, 900, y) * (1 - sstep(1200, 1700, y)) + 0.05 * lf, T["gen"], tooth), TEALP, 0.7)
 
 
@@ -176,37 +176,50 @@ def shaft_field(t):
 
 
 # ================================================================== whale
-WP = [(40, 175), (390, 250), (700, 470), (1040, 565)]
+WP = [(-380, -70), (150, 105), (610, 415), (985, 612)]
 
 
 def whale_w(u):
-    us = [0.0, 0.08, 0.25, 0.45, 0.62, 0.78, 0.9, 0.96, 1.0]
-    ws = [20, 30, 64, 102, 114, 110, 95, 78, 70]
+    us = [0.0, 0.1, 0.25, 0.45, 0.62, 0.75, 0.87, 0.95, 1.0]
+    ws = [10, 30, 74, 120, 138, 140, 136, 130, 126]
     w = np.interp(u, us, ws)
-    return w * np.sqrt(np.clip((1.0 - u) / 0.065, 0, 1))
+    return w * np.sqrt(np.clip((1.0 - u) / 0.07, 0, 1))
 
 
 def whale_frame():
-    us = np.linspace(0, 1, 1400)
+    us = np.linspace(0, 1, 1800)
     sp = bez(WP, us)
     tg = np.gradient(sp, axis=0)
     tg /= np.linalg.norm(tg, axis=1, keepdims=True)
-    nm = np.stack([-tg[:, 1], tg[:, 0]], 1)  # points "down-left" (near side) for this spine
-    if nm[700, 1] < 0:
+    nm = np.stack([-tg[:, 1], tg[:, 0]], 1)
+    if nm[900, 1] < 0:      # +f = near (lower) side
         nm = -nm
     return us, sp, tg, nm
 
 
+def ellipse_dabs(shape, centers, tg_angles, radii, aspect=1.9):
+    m = np.zeros(shape, np.float32)
+    for (cx, cy), a, r in zip(centers, tg_angles, radii):
+        R = int(r * aspect + 3)
+        ys, xs = int(cy - R), int(cx - R)
+        if ys < 0 or xs < 0 or ys + 2 * R > shape[0] or xs + 2 * R > shape[1]:
+            continue
+        yy2, xx2 = np.mgrid[ys:ys + 2 * R, xs:xs + 2 * R].astype(np.float32)
+        e1 = ((xx2 - cx) * np.cos(a) + (yy2 - cy) * np.sin(a)) / (r * aspect)
+        e2 = (-(xx2 - cx) * np.sin(a) + (yy2 - cy) * np.cos(a)) / r
+        m[ys:ys + 2 * R, xs:xs + 2 * R] = np.maximum(m[ys:ys + 2 * R, xs:xs + 2 * R], np.clip(1.3 - (e1 ** 2 + e2 ** 2), 0, 1))
+    return m
+
+
 def build_whale():
-    """returns RGBA layer covering the whale (static), and its body mask"""
+    """RGBA layer for the whale body (static); pleat-ridge mask kept for the shaft highlights"""
     T = textures()
-    tooth = T["tooth"]
     us, sp, tg, nm = whale_frame()
     tree = cKDTree(sp)
     y0, y1 = 0, 900
+    hh = y1 - y0
     yy, xx = YY[y0:y1], XX[y0:y1]
-    pts = np.stack([xx.ravel(), yy.ravel()], 1)
-    dist, idx = tree.query(pts)
+    dist, idx = tree.query(np.stack([xx.ravel(), yy.ravel()], 1))
     idx = idx.reshape(xx.shape)
     u = us[idx]
     dvec = np.stack([xx - sp[idx, 0], yy - sp[idx, 1]], -1)
@@ -215,100 +228,101 @@ def build_whale():
     w = whale_w(u)
     f = d / np.maximum(w, 1e-3)
     inside = np.abs(d) - w
-    # beyond the tip / tail: exclude points whose nearest is an end with along-offset
-    endcut = ((idx == 0) & (along < -1)) | ((idx == len(us) - 1) & (along > 0.5))
+    endcut = (idx == len(us) - 1) & (along > 0.5)
     M = sstep(1.2, -1.2, inside) * (~endcut)
-    # flukes at the tail
-    t0, n0 = tg[0], nm[0]
-    base = sp[0]
-    fl = []
-    for sgn in (1, -1):
-        tip = base + n0 * sgn * 210 - t0 * 70
-        lead = [base + t0 * 20 + n0 * sgn * 10, base + n0 * sgn * 120 + t0 * 4, tip + t0 * 18 + n0 * sgn * 10, tip]
-        trail = [tip - t0 * 6, base + n0 * sgn * 140 - t0 * 64, base + n0 * sgn * 30 - t0 * 30, base - t0 * 26]
-        fl.append(np.array(lead + trail))
-    FM = poly_mask_full([p for p in fl], shape=(y1 - y0, W))
-    M = np.maximum(M, FM)
     af = np.abs(f)
-    belly = sstep(0.42, 0.6, u) * (1 - sstep(0.985, 1.0, u))
-
-    L = RGBA(y1 - y0, W)
-    tw = stroke_tex((y1 - y0, W), np.arctan2(tg[idx, 1], tg[idx, 0]).astype(np.float32), L=26, seed=31, width=0.7)
-    tx = stroke_tex((y1 - y0, W), (np.arctan2(tg[idx, 1], tg[idx, 0]) + 1.1).astype(np.float32), L=14, seed=32, width=0.7)
-    to = tooth[y0:y1]
-    lfm = lowfreq((y1 - y0, W), 30, 33)
-    # base: prussian everywhere, indigo deepening to the flanks and far (upper) side
-    L.lay(deposit(M * 0.78, tw, to, burnish=0.6), PRUSS)
+    throat = sstep(0.50, 0.62, u) * (1 - sstep(0.985, 1.0, u))
     far = sstep(0.0, -1.0, f)
-    L.lay(deposit(M * (0.30 + 0.45 * sstep(0.35, 1.0, af) + 0.22 * far) * (1 - 0.55 * belly * (1 - sstep(0.2, 0.8, af))),
-                  tx, to, burnish=0.5), INDIGO)
-    L.lay(deposit(M * 0.55 * far * sstep(0.5, 1.0, af), tw, to), DKNAVY, 0.8)
-    # mottling: pale dabs scattered over the flanks and tail stock
+    tang = np.arctan2(tg[idx, 1], tg[idx, 0]).astype(np.float32)
+    tw = stroke_tex((hh, W), tang, L=28, seed=31, width=0.55, spacing=4.0)
+    tx = stroke_tex((hh, W), tang + 1.25, L=18, seed=32, width=0.55, spacing=4.4)
+    to = textures()["tooth"][y0:y1]
+    lfm = lowfreq((hh, W), 40, 33)
+    L = RGBA(hh, W)
+    # cylindrical value structure seen from below: thin bright rim on the far (upper) edge, a dark
+    # core shadow just inside it, a softly lit belly, darker again toward the near edge
+    core = np.exp(-((f + 0.72) / 0.22) ** 2)
+    nearsh = sstep(0.35, 1.0, f)
+    L.lay(deposit(M * 0.78, tw, to, burnish=0.5), BLUEGREY)
+    L.lay(deposit(M * (0.22 + 0.30 * core + 0.22 * nearsh + 0.05 * lfm), tx, to), PRUSS, 0.85)
+    L.lay(deposit(M * (0.55 * core + 0.35 * nearsh * sstep(0.6, 1.0, f)) * (1 - 0.3 * throat), tw, to,
+                  burnish=0.4), INDIGO, 0.9)
+    L.lay(deposit(M * 0.45 * core * sstep(-0.3, -0.75, f), tw, to), DKNAVY, 0.7)
+    belly_l = M * np.exp(-((f - 0.05) / 0.5) ** 2) * (1 - throat * 0.3)
+    L.lay(deposit(belly_l * 0.40, tw, to), SKY, 0.7)
+    # mottling: pale and dark dabs everywhere but the throat
     rng = np.random.default_rng(5)
-    mot = np.zeros_like(M)
-    for _ in range(420):
-        k = rng.integers(40, 1300)
+    cs, an, rs = [], [], []
+    cs2, an2, rs2 = [], [], []
+    for _ in range(900):
+        k = rng.integers(200, 1760)
         ff = rng.uniform(-1, 1)
-        if belly[0, 0] * 0 + (us[k] > 0.5 and abs(ff) < 0.55):
+        if us[k] > 0.6 and abs(ff) < 0.75:
             continue
         c = sp[k] + nm[k] * whale_w(us[k]) * ff
-        r = rng.uniform(3, 9)
-        cy, cx = c[1], c[0]
-        ys, xs = int(cy - 12), int(cx - 14)
-        if ys < 0 or xs < 0 or ys + 24 > y1 or xs + 28 > W:
-            continue
-        a = np.arctan2(tg[k, 1], tg[k, 0])
-        yy2, xx2 = np.mgrid[ys:ys + 24, xs:xs + 28]
-        e1 = ((xx2 - cx) * np.cos(a) + (yy2 - cy) * np.sin(a)) / (r * 1.8)
-        e2 = (-(xx2 - cx) * np.sin(a) + (yy2 - cy) * np.cos(a)) / r
-        mot[ys:ys + 24, xs:xs + 28] = np.maximum(mot[ys:ys + 24, xs:xs + 28], np.clip(1.2 - (e1 ** 2 + e2 ** 2), 0, 1))
-    L.lay(deposit(mot * M * 0.45, tw, to), BLUEGREY)
-    L.lay(deposit(mot * M * 0.28, tw, to), SKY, 0.8)
-    # belly: paler, cool grey-blue with aqua reflected light
-    L.lay(deposit(M * belly * (1 - sstep(0.15, 0.85, af)) * 0.55, tw, to, burnish=0.4), BLUEGREY)
-    L.lay(deposit(M * belly * (1 - sstep(0.05, 0.8, af)) * 0.36, tw, to), AQUA, 0.75)
-    # rim light along the upper (far) silhouette against the bright surface water
-    rim = M * sstep(-0.78, -0.97, f) * (1 - sstep(0.97, 1.0, u))
-    L.lay(deposit(rim * 0.55, tw, to), SKY)
-    L.lay(deposit(rim * 0.35, tw, to), WHITE, 0.8)
-    # throat pleats: dark grooves with white ridges
-    pleat_lines = []
-    pleat_hi = []
-    nP = 26
-    for j, fj in enumerate(np.linspace(-0.86, 0.86, nP)):
-        ustart = 0.53 + 0.05 * np.abs(np.sin(j * 1.9)) + 0.04 * abs(fj)
-        uu = np.linspace(ustart, 0.992, 140)
+        a = np.arctan2(tg[k, 1], tg[k, 0]) + rng.uniform(-0.3, 0.3)
+        if rng.random() < 0.6:
+            cs.append(c); an.append(a); rs.append(rng.uniform(2.5, 7))
+        else:
+            cs2.append(c); an2.append(a); rs2.append(rng.uniform(2, 5))
+    mot = ellipse_dabs((hh, W), cs, an, rs) * M
+    mot2 = ellipse_dabs((hh, W), cs2, an2, rs2) * M
+    L.lay(deposit(mot * 0.55, tw, to), SKY, 0.75)
+    L.lay(deposit(mot * 0.25, tw, to), WHITE, 0.6)
+    L.lay(deposit(mot2 * 0.55, tw, to), INDIGO, 0.8)
+    # throat: pale with aqua reflected light, burnished
+    pale = M * throat * (1 - sstep(0.35, 1.0, af))
+    L.lay(deposit(pale * 0.66, tw, to, burnish=0.7), SKY, 0.9)
+    L.lay(deposit(pale * 0.25, tw, to), AQUA, 0.6)
+    L.lay(deposit(pale * 0.38 * (1 - sstep(0.0, 0.7, af)), tw, to, burnish=0.6), WHITE, 0.75)
+    # rim light on the far silhouette from the bright water above
+    rim = M * sstep(-0.80, -0.98, f)
+    L.lay(deposit(rim * 0.62, tw, to, burnish=0.5), SKY)
+    L.lay(deposit(rim * 0.40, tw, to), WHITE, 0.8)
+    # ventral pleats: dark grooves, pale ridges just beside them
+    grooves, ridges = [], []
+    nP = 34
+    for j, fj in enumerate(np.linspace(-0.92, 0.92, nP)):
+        ustart = 0.50 + 0.05 * abs(np.sin(j * 2.3)) + 0.06 * fj * fj
+        uu = np.linspace(ustart, 0.994, 160)
         ii = np.clip((uu * (len(us) - 1)).astype(int), 0, len(us) - 1)
         p = sp[ii] + nm[ii] * (whale_w(uu) * fj)[:, None]
-        q = p + nm[ii] * 2.2
-        pleat_lines.append(p)
-        pleat_hi.append(q)
-    PL = line_mask(pleat_lines, 1.6, shape=(y1 - y0, W)) * M
-    PH = line_mask(pleat_hi, 1.6, shape=(y1 - y0, W)) * M
-    L.lay(deposit(PL * 0.85, tw, to, burnish=0.6), DKNAVY, 0.9)
+        grooves.append(p)
+        ridges.append(p + nm[ii] * 2.4)
+    PL = line_mask(grooves, 1.5, shape=(hh, W)) * M
+    PH = line_mask(ridges, 1.7, shape=(hh, W)) * M
+    L.lay(deposit(PL * 0.88, tw, to, burnish=0.5), INDIGO, 0.95)
+    L.lay(deposit(PH * 0.45, tw, to, burnish=0.4), WHITE, 0.8)
     L.shaftmask_hi = PH
-    # outline: a firm indigo contour pencilled around the silhouette
-    edge = M * (1 - sstep(-2.5, -0.5, inside)) * (FM < 0.5)
-    L.lay(deposit(edge * 0.8, tw, to), DKNAVY, 0.8)
+    # lower jaw line and the chin
+    jaw = []
+    for fj in (-0.985, 0.985):
+        uu = np.linspace(0.80, 0.999, 60)
+        ii = np.clip((uu * (len(us) - 1)).astype(int), 0, len(us) - 1)
+        jaw.append(sp[ii] + nm[ii] * (whale_w(uu) * fj)[:, None])
+    JM = line_mask(jaw, 2.2, shape=(hh, W))
+    L.lay(deposit(JM * 0.8, tw, to), DKNAVY, 0.8)
+    # firm contour
+    edge = M * (1 - sstep(-3.0, -0.6, inside))
+    L.lay(deposit(edge * 0.75, tw, to), DKNAVY, 0.75)
     L.mask = M
-    L.u, L.f = u, f
     return L
 
 
 def fin_geometry():
     us, sp, tg, nm = whale_frame()
-    k = int(0.665 * (len(us) - 1))
-    root = sp[k] + nm[k] * whale_w(us[k]) * 0.72
-    dirv = np.array([-0.62, 0.78])
+    k = int(0.70 * (len(us) - 1))
+    root = sp[k] + nm[k] * whale_w(us[k]) * 0.70
+    dirv = np.array([-0.50, 0.87])
     dirv /= np.linalg.norm(dirv)
-    perp = np.array([dirv[1], -dirv[0]])  # toward the head side
-    Ln = 245
-    v = np.linspace(0, 1, 40)
-    curve = 18 * v ** 2
-    halfw = 22 * (1 - v) ** 0.7 + 3
+    perp = np.array([dirv[1], -dirv[0]])  # toward the head
+    Ln = 300
+    v = np.linspace(0, 1, 50)
+    curve = 40 * v ** 1.6
+    halfw = 38 * (1 - v) ** 0.8 * (0.75 + 0.25 * np.sin(np.pi * np.clip(v * 1.4, 0, 1))) + 2.5
     cen = root[None] + dirv[None] * (Ln * v)[:, None] + perp[None] * curve[:, None]
-    lead = cen + perp[None] * (halfw * 1.15)[:, None]
-    trail = cen - perp[None] * (halfw * 0.85)[:, None]
+    lead = cen + perp[None] * (halfw * 1.1)[:, None]
+    trail = cen - perp[None] * (halfw * 0.9)[:, None]
     tip = cen[-1] + dirv * 6
     poly = np.concatenate([lead, [tip], trail[::-1]])
     return root, poly, lead, cen
@@ -317,26 +331,24 @@ def fin_geometry():
 def build_fin():
     T = textures()
     root, poly, lead, cen = fin_geometry()
-    x0, y0 = int(poly[:, 0].min()) - 30, int(poly[:, 1].min()) - 30
-    x1, y1 = int(poly[:, 0].max()) + 30, int(poly[:, 1].max()) + 30
+    x0, y0 = int(poly[:, 0].min()) - 40, int(poly[:, 1].min()) - 40
+    x1, y1 = int(poly[:, 0].max()) + 40, int(poly[:, 1].max()) + 40
     h, w = y1 - y0, x1 - x0
     M = poly_mask_full([poly], shape=(h, w), off=(x0, y0))
-    lm = line_mask([lead], 7, shape=(h, w), off=(x0, y0)) * M
-    v = np.zeros((h, w), np.float32)
-    # distance along fin for tip whitening
+    lm = line_mask([lead], 6, shape=(h, w), off=(x0, y0)) * M
     yy, xx = np.mgrid[y0:y1, x0:x1].astype(np.float32)
-    d = (xx - root[0]) * (cen[-1][0] - root[0]) + (yy - root[1]) * (cen[-1][1] - root[1])
-    d /= ((cen[-1] - root) ** 2).sum()
-    ang = np.arctan2(cen[-1][1] - root[1], cen[-1][0] - root[0])
-    tex = stroke_tex((h, w), np.float32(ang), L=18, seed=41, width=0.7)
+    dv = cen[-1] - root
+    d = ((xx - root[0]) * dv[0] + (yy - root[1]) * dv[1]) / (dv ** 2).sum()
+    ang = np.float32(np.arctan2(dv[1], dv[0]))
+    tex = stroke_tex((h, w), ang, L=20, seed=41, width=0.55)
     to = T["tooth"][y0:y1, x0:x1]
     L = RGBA(h, w)
-    L.lay(deposit(M * 0.8, tex, to, burnish=0.5), PRUSS)
-    L.lay(deposit(M * (0.35 + 0.3 * (1 - sstep(0.0, 0.6, d))), tex, to), INDIGO)
-    L.lay(deposit(M * sstep(0.55, 0.95, d) * 0.7, tex, to, burnish=0.6), SKY)
-    L.lay(deposit(M * sstep(0.7, 1.0, d) * 0.75, tex, to, burnish=0.7), WHITE)
-    L.lay(deposit(lm * 0.6, tex, to), WHITE, 0.85)
-    edge = M * (1 - sstep(0.0, 0.5, ndi.distance_transform_edt(M > 0.5) / 2.0))
+    L.lay(deposit(M * 0.8, tex, to, burnish=0.5), BLUEGREY)
+    L.lay(deposit(M * (0.25 + 0.35 * (1 - sstep(0.0, 0.5, d))), tex, to), INDIGO, 0.85)
+    L.lay(deposit(M * sstep(0.35, 0.9, d) * 0.62, tex, to, burnish=0.6), SKY)
+    L.lay(deposit(M * sstep(0.62, 1.0, d) * 0.7, tex, to, burnish=0.7), WHITE)
+    L.lay(deposit(lm * 0.45, tex, to), WHITE, 0.8)
+    edge = M * (1 - sstep(0.0, 1.0, ndi.distance_transform_edt(M > 0.5) / 2.2))
     L.lay(deposit(edge * 0.7, tex, to), DKNAVY, 0.8)
     return L, (x0, y0), root
 
@@ -356,7 +368,7 @@ def rotate_layer(L, center, ang):
 
 
 # ================================================================== seabed
-HORIZON = 1555
+HORIZON = 1575
 
 
 def build_seabed(L):
@@ -396,7 +408,7 @@ def build_seabed(L):
         L.lay(deposit(R * (0.25 + 0.5 * (1 - lit)), T["gen"], tooth), INDIGO)
         L.lay(deposit(R * lit * 0.45, T["gen"], tooth), SANDP, 0.8)
     # shadow beneath the diver
-    sh = np.exp(-(((XX - 548) / 70.0) ** 2 + ((YY - 1652) / 9.0) ** 2))
+    sh = np.exp(-(((XX - DX) / 80.0) ** 2 + ((YY - DY) / 10.0) ** 2))
     L.lay(deposit(sh * 0.65, T["sand"], tooth), INDIGO, 0.8)
 
 
@@ -426,102 +438,106 @@ def coral_fans(L):
 
 
 # ================================================================== kelp
-KELP = [  # x0, base y, height, bend, depth(0 far,1 mid,2 front), phase
-    (150, 1585, 760, 60, 0, 0.1), (300, 1580, 640, -40, 0, 0.6), (880, 1585, 820, -70, 0, 0.35),
-    (1000, 1590, 700, 30, 0, 0.8),
-    (60, 1700, 1050, 90, 1, 0.25), (250, 1690, 900, 50, 1, 0.55), (790, 1700, 980, -60, 1, 0.9),
-    (930, 1720, 1080, -40, 1, 0.15),
-    (-30, 1960, 1500, 130, 2, 0.45), (1090, 1960, 1400, -150, 2, 0.7),
+KELP = [  # x0, base y, height, lean, depth(0 far,1 mid,2 front), phase
+    (175, 1590, 700, 40, 0, 0.1), (330, 1585, 560, -30, 0, 0.6), (860, 1592, 760, -50, 0, 0.35),
+    (985, 1596, 620, 30, 0, 0.8), (700, 1588, 520, 20, 0, 0.5),
+    (95, 1720, 1020, 70, 1, 0.25), (285, 1705, 860, 40, 1, 0.55), (810, 1712, 940, -50, 1, 0.9),
+    (955, 1735, 1080, -30, 1, 0.15),
+    (-10, 1990, 1560, 120, 2, 0.45), (1085, 1990, 1460, -140, 2, 0.7),
 ]
 
 
 def kelp_strand(spec, seed):
-    x0, yb, hgt, bend, depth, ph = spec
+    """giant kelp: a slender stipe with long, ruffled ribbon blades streaming upward, each with a
+    gas bladder at its base; drawn at rest, swayed later by a row warp"""
+    x0, yb, hgt, lean, depth, ph = spec
     rng = np.random.default_rng(seed)
-    sc = (0.6, 0.85, 1.25)[depth]
-    s = np.linspace(0, 1, 200)
-    xs = x0 + bend * s ** 2 + 10 * sc * np.sin(3.1 * s + ph * 6)
+    sc = (0.62, 0.85, 1.3)[depth]
+    s = np.linspace(0, 1, 240)
+    xs = x0 + lean * s ** 2 + 8 * sc * np.sin(2.6 * s + ph * 6)
     ys = yb - hgt * s
     stipe = np.stack([xs, ys], 1)
-    pad = int(170 * sc)
+    pad = int(200 * sc)
     bx0, bx1 = int(xs.min()) - pad, int(xs.max()) + pad
     by0, by1 = int(ys.min()) - pad, int(yb) + 10
     h, w = by1 - by0, bx1 - bx0
     off = (bx0, by0)
-    blades_lit, blades_sh, bladders, veins, angs = [], [], [], [], []
-    n = int(hgt / (46 * sc))
+    shape = (h, w)
+    lits, shs, veins, blads, angpolys = [], [], [], [], []
+    n = int(hgt / (62 * sc)) + 1
     for i in range(n):
-        sv = 0.06 + 0.92 * (i + rng.uniform(-0.2, 0.2)) / n
-        k = int(np.clip(sv, 0, 1) * 199)
+        sv = 0.05 + 0.95 * (i + rng.uniform(-0.25, 0.25)) / n
+        sv = float(np.clip(sv, 0.02, 0.995))
+        k = int(sv * 239)
         base = stipe[k]
-        side = 1 if i % 2 == 0 else -1
-        ang = -np.pi / 2 + side * rng.uniform(0.35, 0.75)
-        ln = rng.uniform(70, 125) * sc * (1.0 - 0.35 * sv)
-        wid = rng.uniform(9, 14) * sc
-        droop = rng.uniform(-0.25, 0.1) * side
-        v = np.linspace(0, 1, 28)
+        side = 1 if (i + seed) % 2 == 0 else -1
+        ang = -np.pi / 2 + side * rng.uniform(0.10, 0.42)
+        if sv > 0.92:
+            ang = -np.pi / 2 + side * rng.uniform(0.02, 0.2)
+        ln = rng.uniform(170, 290) * sc * (1.0 - 0.3 * sv)
+        wid = rng.uniform(6.0, 9.5) * sc
+        sway = rng.uniform(-0.12, 0.30) * side
+        v = np.linspace(0, 1, 48)
         dvec = np.array([np.cos(ang), np.sin(ang)])
         pvec = np.array([-dvec[1], dvec[0]])
-        cen = base[None] + dvec[None] * (ln * v)[:, None] + pvec[None] * (droop * ln * v ** 2)[:, None]
-        hw = wid * np.sin(np.pi * np.clip(v * 0.95 + 0.04, 0, 1)) ** 0.7 * (1 - 0.25 * v)
-        up = cen + pvec[None] * hw[:, None]
-        dn = cen - pvec[None] * hw[:, None]
-        # which half faces the light (up-left)?
-        if (pvec[1] < 0):
-            lit, sh = up, dn
-        else:
-            lit, sh = dn, up
-        blades_lit.append(np.concatenate([lit, cen[::-1]]))
-        blades_sh.append(np.concatenate([cen, sh[::-1]]))
-        veins.append(cen)
-        bladders.append((base + dvec * 4 * sc, 5.0 * sc))
-        angs.append((np.concatenate([lit, sh[::-1]]), ang))
-    shape = (h, w)
-    STP = line_mask([stipe], (5.0 if depth < 2 else 9.0) * (1.0 if depth else 0.8), shape=shape, off=off)
-    ML = poly_mask_full(blades_lit, shape=shape, off=off)
-    MS = poly_mask_full(blades_sh, shape=shape, off=off)
-    VN = line_mask(veins, 1.1 * sc, shape=shape, off=off)
-    BL = np.zeros(shape, np.float32)
+        wav = 9.0 * sc * np.sin(v * rng.uniform(5, 8) + i)
+        cen = base[None] + dvec[None] * (ln * v)[:, None] + pvec[None] * (sway * ln * v ** 2 + wav * v)[:, None]
+        ruff = 1 + 0.22 * np.sin(v * rng.uniform(20, 30) + i * 1.7)
+        hw = wid * np.clip(v / 0.08, 0, 1) ** 0.6 * (1 - v) ** 0.3 * ruff
+        a_side = cen + pvec[None] * hw[:, None]
+        b_side = cen - pvec[None] * hw[:, None]
+        lit, sh = (a_side, b_side) if pvec[0] < 0 else (b_side, a_side)   # light from the left
+        lits.append(np.concatenate([lit, cen[::-1]]))
+        shs.append(np.concatenate([cen, sh[::-1]]))
+        veins.append(cen[: int(48 * 0.85)])
+        blads.append((base + dvec * 5 * sc, 4.5 * sc, ang))
+        angpolys.append((np.concatenate([lit, sh[::-1]]), ang))
+    ML = poly_mask_full(lits, shape=shape, off=off)
+    MS = poly_mask_full(shs, shape=shape, off=off)
+    STP = line_mask([stipe], 3.6 * sc + 1.0, shape=shape, off=off)
+    VN = line_mask(veins, 0.9 * sc, shape=shape, off=off)
     yy, xx = np.mgrid[by0:by1, bx0:bx1].astype(np.float32)
-    for (c, r) in bladders:
-        BL = np.maximum(BL, np.clip(r + 0.5 - np.hypot(xx - c[0], yy - c[1]), 0, 1))
-    # direction field for strokes: blades along their own angle, stipe vertical
-    angf = np.full(shape, -np.pi / 2 + 0.05, np.float32)
-    for poly, a in angs:
-        m = poly_mask_full([poly], shape=shape, off=off, ss=1) > 0.5
-        angf[m] = a
-    tex = stroke_tex(shape, angf, L=int(16 * sc) + 6, seed=seed + 100, width=0.65)
+    BL = np.zeros(shape, np.float32)
+    for (c, r, a) in blads:
+        e1 = ((xx - c[0]) * np.cos(a) + (yy - c[1]) * np.sin(a)) / (r * 1.6)
+        e2 = (-(xx - c[0]) * np.sin(a) + (yy - c[1]) * np.cos(a)) / r
+        BL = np.maximum(BL, sstep(1.15, 0.85, e1 ** 2 + e2 ** 2))
+    angf = np.full(shape, -np.pi / 2 + 0.03, np.float32)
+    for poly, a in angpolys:
+        angf[poly_mask_full([poly], shape=shape, off=off, ss=1) > 0.5] = a
+    tex = stroke_tex(shape, angf, L=int(18 * sc) + 8, seed=seed + 100, width=0.55, hatch=0.25, spacing=3.6 + 0.8 * sc)
     tooth = textures()["tooth"]
     to = tooth[np.clip(np.arange(by0, by1), 0, H - 1)][:, np.clip(np.arange(bx0, bx1), 0, W - 1)]
     M = np.clip(ML + MS + STP + BL, 0, 1)
+    along = sstep(by1, by0, yy)  # 0 at base, 1 at top (light from above)
     L = RGBA(h, w)
-    if depth == 0:   # far: hazy, blue, low contrast
-        L.lay(deposit(M * 0.62, tex, to), BLUEGREY, 0.85)
-        L.lay(deposit(MS * 0.4 + STP * 0.3, tex, to), PRUSS, 0.6)
-        L.lay(deposit(ML * 0.38, tex, to), AQUA, 0.6)
-        L.lay(deposit(ML * 0.16, tex, to), OCHRE, 0.5)
+    if depth == 0:   # far: hazy blue silhouettes
+        L.lay(deposit(M * 0.58, tex, to), BLUEGREY, 0.8)
+        L.lay(deposit(MS * 0.35 + STP * 0.3, tex, to), PRUSS, 0.55)
+        L.lay(deposit(ML * 0.30, tex, to), AQUA, 0.5)
+        L.lay(deposit(ML * 0.14 * along, tex, to), OCHRE, 0.45)
     elif depth == 1:
-        L.lay(deposit(M * 0.78, tex, to, burnish=0.5), OLIVE)
-        L.lay(deposit(MS * 0.62 + STP * 0.4, tex, to), TEALP, 0.85)
-        L.lay(deposit(MS * 0.38, tex, to), INDIGO, 0.8)
-        L.lay(deposit(ML * 0.6, tex, to, burnish=0.4), OCHRE, 0.85)
-        L.lay(deposit(ML * 0.3, tex, to), SANDP, 0.6)
-        L.lay(deposit(VN * M * 0.55, tex, to), BURNT, 0.7)
-        L.lay(deposit(BL * 0.7, tex, to, burnish=0.6), BRASS)
-        L.lay(deposit(BL * 0.4, tex, to), CREAMP, 0.6)
-        # haze toward the water colour
-        L.lay(deposit(M * 0.22, tex, to), BLUEGREY, 0.5)
-    else:            # front: rich, dark, warm-edged
-        L.lay(deposit(M * 0.85, tex, to, burnish=0.7), OLIVE)
-        L.lay(deposit(MS * 0.7 + STP * 0.5, tex, to, burnish=0.5), INDIGO, 0.9)
-        L.lay(deposit(ML * 0.25 + MS * 0.35, tex, to), TEALP, 0.7)
-        L.lay(deposit(ML * 0.62, tex, to, burnish=0.5), BRASS)
-        L.lay(deposit(ML * 0.35, tex, to), OCHRE, 0.8)
+        L.lay(deposit(M * 0.72, tex, to, burnish=0.4), OLIVE)
+        L.lay(deposit(M * 0.30, tex, to), TEALP, 0.55)
+        L.lay(deposit(ML * (0.25 + 0.4 * along), tex, to, burnish=0.5), OCHRE, 0.9)
+        L.lay(deposit(MS * 0.55 + STP * 0.45, tex, to), BURNT, 0.8)
+        L.lay(deposit(MS * 0.35, tex, to), TEALP, 0.6)
+        L.lay(deposit(ML * 0.28 * along, tex, to), CREAMP, 0.55)
+        L.lay(deposit(VN * M * 0.5, tex, to), BURNT, 0.75)
+        L.lay(deposit(BL * 0.85, tex, to, burnish=0.7), BRASS)
+        L.lay(deposit(BL * 0.35, tex, to), CREAMP, 0.6)
+        L.lay(deposit(M * (0.30 - 0.18 * along), tex, to), BLUEGREY, 0.55)   # haze lower down
+    else:            # front: rich and dark, warm-lit edges
+        L.lay(deposit(M * 0.84, tex, to, burnish=0.7), OLIVE)
+        L.lay(deposit(MS * 0.68 + STP * 0.55, tex, to, burnish=0.5), SEPIA, 0.85)
+        L.lay(deposit(MS * 0.3, tex, to), INDIGO, 0.6)
+        L.lay(deposit(ML * (0.55 + 0.2 * along), tex, to, burnish=0.6), BRASS)
+        L.lay(deposit(ML * 0.38 * along, tex, to), OCHRE, 0.85)
         L.lay(deposit(VN * M * 0.6, tex, to), SEPIA, 0.8)
-        L.lay(deposit(BL * 0.8, tex, to, burnish=0.7), OCHRE)
-    # edge accent: a thin darker contour
-    e = M * (1 - sstep(0.3, 0.9, ndi.gaussian_filter(M, 1.0) * M))
-    L.lay(deposit(e * (0.5 if depth else 0.35), tex, to), INDIGO if depth else PRUSS, 0.7)
+        L.lay(deposit(BL * 0.85, tex, to, burnish=0.7), OCHRE)
+        L.lay(deposit(BL * 0.35, tex, to), WHITE, 0.5)
+    e = M * (1 - sstep(0.35, 0.9, ndi.gaussian_filter(M, 0.9) * M))
+    L.lay(deposit(e * (0.5 if depth else 0.3), tex, to), SEPIA if depth else PRUSS, 0.7)
     return dict(L=L, off=off, yb=yb, hgt=hgt, depth=depth, ph=ph)
 
 
@@ -553,127 +569,153 @@ def over_clip(img, L, x0, y0):
 
 
 # ================================================================== diver
-DX, DY = 548, 1652   # feet
+DX, DY = 545, 1690   # feet
+
+
+def chaikin(pts, n=2):
+    p = np.asarray(pts, float)
+    for _ in range(n):
+        q = np.roll(p, -1, 0)
+        p = np.stack([0.75 * p + 0.25 * q, 0.25 * p + 0.75 * q], 1).reshape(-1, 2)
+    return p
 
 
 def build_diver():
     T = textures()
-    x0, y0, x1, y1 = DX - 140, DY - 340, DX + 140, DY + 16
+    x0, y0, x1, y1 = DX - 170, DY - 420, DX + 170, DY + 16
     h, w = y1 - y0, x1 - x0
     off = (x0, y0)
     sh = (h, w)
 
-    def P(pts):
-        return [(DX + x, DY + y) for x, y in pts]
+    def P(pts, smooth=2):
+        q = chaikin(pts, smooth) if smooth else np.asarray(pts, float)
+        return [(DX + x, DY + y) for x, y in q]
 
-    def pm(pts, ss=4):
-        return poly_mask_full([P(pts)], shape=sh, off=off, ss=ss)
+    def pm(pts, smooth=2):
+        return poly_mask_full([P(pts, smooth)], shape=sh, off=off, ss=4)
 
     yy, xx = np.mgrid[y0:y1, x0:x1].astype(np.float32)
     lx, ly = xx - DX, yy - DY
     to = T["tooth"][y0:y1, x0:x1]
-    tv = stroke_tex(sh, np.float32(np.radians(80)), L=12, seed=71, width=0.6)
-    tg = stroke_tex(sh, np.float32(np.radians(35)), L=10, seed=72, width=0.6)
+    tv = stroke_tex(sh, np.float32(np.radians(78)), L=12, seed=71, width=0.5, spacing=3.4)
+    tg = stroke_tex(sh, np.float32(np.radians(32)), L=10, seed=72, width=0.5, spacing=3.4)
     L = RGBA(h, w)
 
     def disc(cx, cy, r, sy=1.0):
         return np.clip(r + 0.5 - np.hypot(lx - cx, (ly - cy) / sy), 0, 1)
 
-    # -- canvas suit
-    legL = pm([(-31, -26), (-7, -26), (-5, -112), (-33, -112)])
-    legR = pm([(5, -26), (29, -26), (31, -112), (3, -112)])
-    torso = pm([(-38, -112), (36, -112), (40, -160), (44, -200), (-44, -200), (-41, -160)])
-    armL = pm([(-44, -200), (-30, -196), (-40, -150), (-46, -128), (-58, -130), (-56, -160)])
-    armR = pm([(30, -196), (46, -200), (60, -168), (64, -136), (52, -132), (46, -158)])
+    # ---- canvas suit (bulky, creased)
+    legL = pm([(-44, -30), (-6, -30), (-4, -92), (-2, -146), (-48, -148), (-50, -92)])
+    legR = pm([(6, -30), (42, -30), (48, -92), (46, -148), (2, -146), (4, -92)])
+    torso = pm([(-50, -146), (48, -146), (56, -206), (62, -258), (-62, -258), (-56, -206)])
+    armL = pm([(-62, -258), (-42, -252), (-48, -206), (-54, -168), (-74, -166), (-78, -214)])
+    armR = pm([(42, -252), (62, -258), (80, -214), (84, -170), (64, -166), (58, -206)])
     suit = np.clip(legL + legR + torso + armL + armR, 0, 1)
-    # light from upper left: shade the right side and creases
-    shade = sstep(-20, 40, lx + 0.15 * (ly + 150))
-    L.lay(deposit(suit * 0.72, tv, to, burnish=0.4), CREAMP)
-    L.lay(deposit(suit * 0.30, tg, to), SANDP, 0.8)
-    L.lay(deposit(suit * (0.18 + 0.45 * shade), tg, to), BLUEGREY)
-    L.lay(deposit(suit * 0.35 * shade, tv, to), INDIGO, 0.7)
-    # creases
+    shade = sstep(-26, 52, lx + 0.18 * (ly + 180))
+    # per-limb roundness: light from the upper left, each form darkens away from it
+    form = np.zeros_like(suit)
+    for part in (legL, legR, torso, armL, armR):
+        lit_ = ndi.gaussian_filter(ndi.shift(part, (5, 6), order=1), 5.0)
+        form = np.maximum(form, part * sstep(0.85, 0.25, lit_ / (ndi.gaussian_filter(part, 5.0) + 1e-3)))
+    shade = np.clip(0.55 * shade + 0.75 * form, 0, 1)
+    L.lay(deposit(suit * 0.74, tv, to, burnish=0.4), CREAMP)
+    L.lay(deposit(suit * 0.32, tg, to), SANDP, 0.8)
+    L.lay(deposit(suit * (0.16 + 0.48 * shade), tg, to), BLUEGREY)
+    L.lay(deposit(suit * 0.34 * shade, tv, to), INDIGO, 0.7)
+    L.lay(deposit(suit * 0.30 * (1 - shade), tv, to), WHITE, 0.7)
+    # gaps between legs / arms and torso: darker seams
+    seams = [[(DX - 3, DY - 40), (DX - 1, DY - 146)], [(DX - 46, DY - 250), (DX - 52, DY - 175)],
+             [(DX + 46, DY - 250), (DX + 60, DY - 175)]]
+    L.lay(deposit(line_mask(seams, 2.2, shape=sh, off=off) * suit * 0.7, tv, to), INDIGO, 0.8)
     creases = []
-    for yc in (-40, -62, -84, -140, -172):
-        creases.append([(DX - 30, DY + yc), (DX - 18, DY + yc + 5), (DX - 8, DY + yc)])
-        creases.append([(DX + 6, DY + yc + 2), (DX + 17, DY + yc - 3), (DX + 28, DY + yc + 3)])
-    CR = line_mask(creases, 1.2, shape=sh, off=off) * suit
-    L.lay(deposit(CR * 0.55, tv, to), INDIGO, 0.6)
-    L.lay(deposit(ndi.shift(CR, (-1.5, 0)) * suit * 0.45 * (1 - shade), tv, to), WHITE, 0.7)
-    # aqua rim light on the right edge (water bounce)
+    for yc in (-48, -70, -100, -120, -176, -214):
+        creases.append([(DX - 44, DY + yc), (DX - 30, DY + yc + 6), (DX - 12, DY + yc + 1)])
+        creases.append([(DX + 8, DY + yc + 3), (DX + 24, DY + yc - 4), (DX + 42, DY + yc + 4)])
+    for yc in (-190, -226):
+        creases.append([(DX - 74, DY + yc), (DX - 60, DY + yc + 7), (DX - 46, DY + yc + 2)])
+        creases.append([(DX + 60, DY + yc + 2), (DX + 72, DY + yc - 5), (DX + 82, DY + yc + 3)])
+    CR = line_mask(creases, 1.4, shape=sh, off=off) * suit
+    L.lay(deposit(CR * 0.6, tv, to), INDIGO, 0.6)
+    L.lay(deposit(ndi.shift(CR, (-2.0, 0)) * suit * 0.5 * (1 - shade), tv, to), WHITE, 0.75)
     rimR = suit * (1 - sstep(0.3, 0.9, ndi.shift(suit, (0, 3), order=1)))
-    L.lay(deposit(rimR * 0.5, tv, to), AQUA, 0.8)
-    # -- belt, weights, boots
-    belt = pm([(-40, -110), (38, -110), (38, -121), (-40, -121)])
-    L.lay(deposit(belt * 0.9, tg, to, burnish=0.6), SEPIA)
-    L.lay(deposit(pm([(-6, -110), (6, -110), (6, -121), (-6, -121)]) * 0.9, tg, to, burnish=0.7), OCHRE)
-    wt = pm([(-30, -150), (24, -150), (28, -188), (-34, -188)])
-    L.lay(deposit(wt * 0.85, tg, to, burnish=0.5), C(66, 74, 88))
-    L.lay(deposit(wt * 0.4 * shade, tg, to), DKNAVY, 0.8)
-    L.lay(deposit(wt * 0.35 * (1 - shade), tg, to), SKY, 0.7)
-    bootL = pm([(-36, 0), (-2, 0), (-3, -26), (-33, -28), (-40, -10)])
-    bootR = pm([(2, 0), (40, 0), (38, -12), (31, -28), (4, -26)])
+    L.lay(deposit(rimR * 0.55, tv, to), AQUA, 0.8)
+    # ---- belt, back weights, boots, gloves
+    belt = pm([(-52, -142), (50, -142), (50, -156), (-52, -156)], 1)
+    L.lay(deposit(belt * 0.92, tg, to, burnish=0.6), SEPIA)
+    L.lay(deposit(pm([(-7, -141), (7, -141), (7, -157), (-7, -157)], 0) * 0.9, tg, to, burnish=0.8), OCHRE)
+    wt = pm([(-24, -204), (20, -204), (22, -238), (-26, -238)], 1)
+    L.lay(deposit(wt * 0.88, tg, to, burnish=0.5), C(62, 68, 80))
+    L.lay(deposit(wt * 0.45 * shade, tg, to), DKNAVY, 0.8)
+    L.lay(deposit(wt * 0.25 * (1 - shade), tg, to), BLUEGREY, 0.7)
+    bootL = pm([(-50, 0), (-2, 0), (-3, -32), (-44, -35), (-55, -14)])
+    bootR = pm([(2, 0), (52, 0), (50, -14), (40, -35), (4, -32)])
     boots = np.clip(bootL + bootR, 0, 1)
     L.lay(deposit(boots * 0.95, tg, to, burnish=0.7), SEPIA)
-    L.lay(deposit(boots * 0.35 * (1 - shade), tg, to), BLUEGREY, 0.7)
-    toes = np.clip(pm([(-38, 0), (-24, 0), (-26, -12), (-39, -9)]) + pm([(26, 0), (40, 0), (38, -11), (27, -12)]), 0, 1)
-    L.lay(deposit(toes * 0.9, tg, to, burnish=0.6), BRASS)
+    L.lay(deposit(boots * 0.4 * (1 - shade), tg, to), BLUEGREY, 0.7)
+    toes = np.clip(pm([(-54, 0), (-34, 0), (-36, -15), (-54, -11)]) + pm([(34, 0), (53, 0), (51, -13), (36, -15)]), 0, 1)
+    L.lay(deposit(toes * 0.92, tg, to, burnish=0.7), BRASS)
     L.lay(deposit(toes * 0.4, tg, to), WHITE, 0.6)
-    # gloves
-    gl = np.clip(disc(-52, -124, 7.5) + disc(58, -130, 7.5), 0, 1)
-    L.lay(deposit(gl * 0.9, tg, to, burnish=0.6), SEPIA)
-    # -- breastplate (corselet)
-    br = pm([(-50, -196), (50, -196), (46, -214), (30, -226), (-30, -226), (-46, -214)])
-    brl = sstep(30, -40, lx + 0.6 * (ly + 210))
-    L.lay(deposit(br * 0.9, tg, to, burnish=0.7), OCHRE)
-    L.lay(deposit(br * (0.25 + 0.5 * (1 - brl)), tg, to), BURNT, 0.85)
-    L.lay(deposit(br * brl * 0.5, tg, to), CREAMP, 0.8)
-    for bx in (-40, -26, -12, 2, 16, 30, 42):
-        b = disc(bx, -201, 2.2)
-        L.lay(deposit(b * 0.9, tg, to), SEPIA, 0.9)
-    # -- helmet: brass sphere, tilted back to look up-right
-    hc = (4, -258)
-    R = 33
+    gl = np.clip(disc(-64, -160, 10.5) + disc(74, -164, 10.5), 0, 1)
+    L.lay(deposit(gl * 0.92, tg, to, burnish=0.6), SEPIA)
+    L.lay(deposit(gl * 0.3 * (1 - shade), tg, to), SKY, 0.6)
+    # ---- corselet (breastplate)
+    br = pm([(-68, -254), (68, -254), (62, -278), (40, -294), (-40, -294), (-62, -278)])
+    brl = sstep(40, -50, lx + 0.6 * (ly + 270))
+    L.lay(deposit(br * 0.92, tg, to, burnish=0.8), OCHRE)
+    L.lay(deposit(br * (0.22 + 0.55 * (1 - brl)), tg, to, burnish=0.5), BURNT, 0.85)
+    L.lay(deposit(br * brl * 0.55, tg, to, burnish=0.6), CREAMP, 0.8)
+    L.lay(deposit(br * brl * 0.35 * sstep(-280, -262, ly) * (1 - sstep(-262, -256, ly)), tg, to), WHITE, 0.8)
+    for bx in np.linspace(-56, 56, 9):
+        L.lay(deposit(disc(bx, -261, 2.6) * 0.95, tg, to), SEPIA, 0.9)
+        L.lay(deposit(disc(bx - 0.8, -262, 1.0) * 0.9, tg, to), WHITE, 0.7)
+    # ---- helmet: burnished brass sphere tilted to look up-right
+    hc = (6, -330)
+    R = 43
     hm = disc(hc[0], hc[1], R)
-    dlx, dly = lx - (hc[0] - 12), ly - (hc[1] - 14)
-    spec = np.exp(-(dlx ** 2 + dly ** 2) / (2 * 9.0 ** 2))
-    body = np.hypot(lx - hc[0], ly - hc[1]) / R
-    form = sstep(-0.2, 1.0, ((lx - hc[0]) * 0.6 + (ly - hc[1]) * 0.8) / R)
-    L.lay(deposit(hm * 0.92, tg, to, burnish=0.8), OCHRE)
-    L.lay(deposit(hm * (0.15 + 0.7 * form), tg, to, burnish=0.6), BRASS)
-    L.lay(deposit(hm * 0.55 * sstep(0.35, 1.0, form), tg, to), BURNT, 0.9)
-    L.lay(deposit(hm * 0.45 * sstep(0.75, 1.0, body) * sstep(0.2, 0.8, form), tg, to), AQUA, 0.6)
-    L.lay(deposit(hm * spec * 1.1, tg, to, burnish=0.9), WHITE)
-    L.lay(deposit(hm * spec * 0.6, tg, to), CREAMP, 0.6)
-    # faceplate, facing up-right toward the whale
-    fc = (19, -270)
-    fr = disc(fc[0], fc[1], 14.5, 1.1)
-    fg = disc(fc[0], fc[1], 11.0, 1.1)
+    rr = np.hypot(lx - hc[0], ly - hc[1]) / R
+    form = sstep(-0.3, 1.0, ((lx - hc[0]) * 0.62 + (ly - hc[1]) * 0.78) / R)
+    spec = np.exp(-((lx - (hc[0] - 15)) ** 2 + (ly - (hc[1] - 17)) ** 2) / (2 * 10.0 ** 2))
+    L.lay(deposit(hm * 0.94, tg, to, burnish=0.9), OCHRE)
+    L.lay(deposit(hm * (0.12 + 0.70 * form), tg, to, burnish=0.7), BRASS)
+    L.lay(deposit(hm * 0.62 * sstep(0.4, 1.0, form), tg, to, burnish=0.5), BURNT, 0.9)
+    L.lay(deposit(hm * 0.5 * sstep(0.72, 1.0, rr) * sstep(0.3, 0.9, form), tg, to), AQUA, 0.65)
+    L.lay(deposit(hm * 0.5 * sstep(0.55, 0.2, form) * sstep(0.3, 0.6, rr), tg, to), CREAMP, 0.7)
+    L.lay(deposit(hm * spec * 1.15, tg, to, burnish=1.0), WHITE)
+    # bonnet ring where helmet meets corselet
+    ring = pm([(-40, -296), (44, -296), (40, -306), (-38, -306)], 1)
+    L.lay(deposit(ring * 0.9, tg, to, burnish=0.7), BURNT)
+    L.lay(deposit(ring * 0.4 * (1 - shade), tg, to), CREAMP, 0.6)
+    # faceplate (looking up toward the whale's head)
+    fc = (24, -344)
+    fr = disc(fc[0], fc[1], 19, 1.08)
+    fgl = disc(fc[0], fc[1], 14, 1.08)
     L.lay(deposit(fr * 0.95, tg, to, burnish=0.8), BRASS)
-    L.lay(deposit(fr * 0.4, tg, to), WHITE, 0.6)
-    L.lay(deposit(fg * 0.95, tg, to, burnish=0.8), DKNAVY)
-    gl1 = disc(fc[0] - 3, fc[1] - 4, 3.4)
-    L.lay(deposit(gl1 * 0.9, tg, to, burnish=0.8), SKY)
-    L.lay(deposit(disc(fc[0] + 4, fc[1] + 3, 1.6) * 0.8, tg, to), WHITE)
-    # side port and grille on the left
-    sp_ = disc(-20, -254, 8.5, 1.15)
-    L.lay(deposit(sp_ * 0.95, tg, to, burnish=0.8), BRASS)
-    L.lay(deposit(disc(-20, -254, 5.5, 1.15) * 0.95, tg, to, burnish=0.8), DKNAVY)
-    L.lay(deposit(disc(-22, -256, 1.8) * 0.8, tg, to), SKY)
-    # top port
-    L.lay(deposit(disc(-2, -287, 6, 0.6) * 0.9, tg, to, burnish=0.7), BRASS)
-    L.lay(deposit(disc(-2, -287, 3.5, 0.6) * 0.9, tg, to), DKNAVY)
-    # exhaust valve on the right
-    L.lay(deposit(pm([(30, -252), (40, -250), (40, -242), (30, -242)]) * 0.95, tg, to, burnish=0.6), BURNT)
-    # helmet outline
-    hed = hm * (1 - sstep(0.88, 0.97, body))
-    L.lay(deposit(hed * 0.6, tg, to), SEPIA, 0.8)
-    # -- air hose: from the back of the helmet, up and away to the left
-    hose = bez([(DX - 26, DY - 252), (DX - 90, DY - 300), (DX - 120, DY - 340), (DX - 150, DY - 350)], np.linspace(0, 1, 50))
-    HM = line_mask([hose], 7, shape=sh, off=off)
+    L.lay(deposit(fr * 0.45 * sstep(0.0, -12, (lx - fc[0]) + (ly - fc[1])), tg, to), CREAMP, 0.8)
+    L.lay(deposit(fgl * 0.96, tg, to, burnish=0.9), DKNAVY)
+    L.lay(deposit(fgl * 0.35, tg, to), PRUSS, 0.6)
+    L.lay(deposit(disc(fc[0] - 4, fc[1] - 5, 4.2) * 0.95, tg, to, burnish=0.8), SKY)
+    L.lay(deposit(disc(fc[0] + 5, fc[1] + 4, 1.8) * 0.85, tg, to), WHITE)
+    # guard bars over the faceplate
+    bars = [[(DX + fc[0] - 13, DY + fc[1] - 4), (DX + fc[0] + 13, DY + fc[1] - 7)],
+            [(DX + fc[0] - 12, DY + fc[1] + 6), (DX + fc[0] + 13, DY + fc[1] + 3)]]
+    L.lay(deposit(line_mask(bars, 1.6, shape=sh, off=off) * 0.85, tg, to), BRASS, 0.9)
+    # side port and top port
+    L.lay(deposit(disc(-26, -326, 11, 1.15) * 0.95, tg, to, burnish=0.8), BRASS)
+    L.lay(deposit(disc(-26, -326, 7.5, 1.15) * 0.95, tg, to, burnish=0.8), DKNAVY)
+    L.lay(deposit(disc(-28, -329, 2.4) * 0.85, tg, to), SKY)
+    L.lay(deposit(disc(-4, -370, 8, 0.6) * 0.92, tg, to, burnish=0.8), BRASS)
+    L.lay(deposit(disc(-4, -370, 4.5, 0.6) * 0.92, tg, to), DKNAVY)
+    # exhaust valve
+    L.lay(deposit(pm([(40, -322), (54, -320), (54, -308), (40, -308)], 1) * 0.95, tg, to, burnish=0.6), BURNT)
+    L.lay(deposit(disc(54, -314, 4) * 0.9, tg, to), OCHRE)
+    # careful contour
+    hed = hm * (1 - sstep(0.9, 0.98, rr))
+    L.lay(deposit(hed * 0.55, tg, to), SEPIA, 0.8)
+    # ---- air hose leaving the back of the helmet
+    hose = bez([(DX - 36, DY - 322), (DX - 90, DY - 352), (DX - 130, DY - 372), (DX - 165, DY - 380)], np.linspace(0, 1, 60))
+    HM = line_mask([hose], 8.5, shape=sh, off=off)
     L.lay(deposit(HM * 0.92, tg, to, burnish=0.6), SEPIA)
-    L.lay(deposit(line_mask([hose - [0, 2.2]], 1.6, shape=sh, off=off) * HM * 0.6, tg, to), SKY, 0.8)
-    # outline of the suit (careful dark pencil contour)
+    L.lay(deposit(line_mask([hose - [0, 2.6]], 1.8, shape=sh, off=off) * HM * 0.6, tg, to), SKY, 0.8)
     allm = np.clip(suit + boots + br + hm, 0, 1)
     ed = allm * (1 - sstep(0.4, 0.95, ndi.gaussian_filter(allm, 1.1)))
     L.lay(deposit(ed * 0.55, tg, to), INDIGO, 0.7)
@@ -681,13 +723,13 @@ def build_diver():
 
 
 def hose_up():
-    """the hose continues up out of frame (drawn as a static line behind the near kelp)"""
-    return bez([(DX - 150, DY - 350), (DX - 250, DY - 400), (DX - 430, DY - 620), (-30, DY - 780)],
+    """the hose continues up and out of frame on the left, behind the near kelp"""
+    return bez([(DX - 165, DY - 380), (DX - 260, DY - 400), (DX - 420, DY - 560), (-40, DY - 720)],
                np.linspace(0, 1, 80))
 
 
 # ================================================================== bubbles & fish
-VALVE = (DX + 40, DY - 248)
+VALVE = (DX + 56, DY - 316)
 
 
 def bubble_list(t):

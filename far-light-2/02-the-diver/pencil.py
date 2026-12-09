@@ -54,7 +54,8 @@ def stroke_tex(shape, ang, L=16, seed=0, width=0.9, density=1.0, hatch=0.6, spac
         wob /= wob.std() + 1e-9
         jit = ndi.gaussian_filter(rng.standard_normal(shape).astype(np.float32), 1.2)
         jit /= jit.std() + 1e-9
-        perp = -xx * np.sin(ang) + yy * np.cos(ang)
+        am = float(np.angle(np.mean(np.exp(1j * ang.astype(np.float64)))))
+        perp = -xx * np.sin(am) + yy * np.cos(am)
         hl = np.cos(2 * np.pi * perp / spacing + 2.0 * wob + 0.35 * jit)
         hl = np.sign(hl) * np.abs(hl) ** 0.6
         # strokes of finite length: modulate by a long LIC streak of coarse noise

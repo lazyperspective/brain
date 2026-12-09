@@ -593,10 +593,10 @@ class Scene:
                 if y > HZ + 12:
                     continue
                 v = G * age * pxm / 30.0
-                ln = int(max(2, v * 0.9))
+                ln = int(max(3, v * 1.6))
                 y0 = int(y)
-                sl = img[y0:y0 + ln, ax:ax + 1]
-                img[y0:y0 + ln, ax:ax + 1] = sl * 0.55 + np.array([0.95, 0.96, 0.98]) * 0.45
+                sl = img[y0:y0 + ln, ax:ax + 2]
+                img[y0:y0 + ln, ax:ax + 2] = sl * 0.3 + np.array([0.95, 0.96, 0.98]) * 0.7
 
 
 def save(img8, path):
@@ -625,7 +625,7 @@ def main():
         os.makedirs(OUT, exist_ok=True)
         cmd = ['ffmpeg', '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24',
                '-s', f'{W}x{H}', '-r', '30', '-i', '-', '-c:v', 'libx264', '-crf', '18',
-               '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an',
+               '-preset', 'slow', '-tune', 'grain', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an',
                os.path.join(OUT, 'clip.mp4')]
         p = subprocess.Popen(cmd, stdin=subprocess.PIPE)
         t0 = time.time()
