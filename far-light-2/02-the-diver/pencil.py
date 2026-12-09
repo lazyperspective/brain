@@ -88,7 +88,7 @@ def deposit(C, tex, tooth, burnish=0.0, grain=1.0):
     pressure fills the tooth and goes waxy-smooth."""
     p = np.clip(C, 0, 1)
     burn = burnish * sstep(0.55, 1.0, p)
-    D = p * 1.08 + (0.24 * tex + 0.26 * tooth) * (1 - 0.8 * burn) * (0.4 + 0.6 * np.sqrt(p)) * grain - 0.06
+    D = p * 1.06 + (0.19 * tex + 0.19 * tooth) * (1 - 0.8 * burn) * (0.5 + 0.5 * np.sqrt(p)) * grain - 0.05
     D = np.clip(D, 0, 1)
     return sstep(0, 1, D) * sstep(0.0, 0.05, p)
 

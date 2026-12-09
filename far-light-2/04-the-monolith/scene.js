@@ -89,8 +89,9 @@ function ribbon(P, widths) {
 function puffs(circles, opts = {}) {
   const sw = opts.sw ?? LWT, fill = opts.fill ?? C.cloud, sh = opts.sh ?? C.cloudSh;
   const lift = opts.lift ?? 0.22;
+  const ink = opts.ink ?? INK;
   let s = '<g>';
-  for (const [x, y, r] of circles) s += `<circle cx="${f2(x)}" cy="${f2(y)}" r="${f2(r + sw / 2)}" fill="${INK}"/>`;
+  for (const [x, y, r] of circles) s += `<circle cx="${f2(x)}" cy="${f2(y)}" r="${f2(r + sw / 2)}" fill="${ink}"/>`;
   for (const [x, y, r] of circles) s += `<circle cx="${f2(x)}" cy="${f2(y)}" r="${f2(Math.max(0, r - sw / 2))}" fill="${sh}"/>`;
   for (const [x, y, r] of circles) {
     const rr = Math.max(0, r - sw / 2) * (1 - lift * 0.25);
@@ -119,7 +120,7 @@ function cumulus(id, x, y, w, h, seed, t) {
   const ph = 2 * Math.PI * t / T;
   const sw = LWT;
   x += 2.5 * Math.sin(ph + seed);
-  const n = 6 + Math.floor(r() * 3);
+  const n = Math.max(4, Math.min(8, Math.round(w / h * 1.6)));
   const circ = [];
   for (let i = 0; i < n; i++) {
     const u = i / (n - 1);
@@ -140,7 +141,8 @@ function cumulus(id, x, y, w, h, seed, t) {
   let s = `<clipPath id="${id}"><rect x="0" y="0" width="${W}" height="${f2(y)}"/></clipPath><g clip-path="url(#${id})">`;
   for (const [cx, cy, rr] of circ) s += `<circle cx="${f2(cx)}" cy="${f2(cy)}" r="${f2(rr + sw / 2)}" fill="${INK}"/>`;
   for (const [cx, cy, rr] of circ) s += `<circle cx="${f2(cx)}" cy="${f2(cy)}" r="${f2(rr - sw / 2)}" fill="${C.cloudSh}"/>`;
-  for (const [cx, cy, rr] of circ) s += `<circle cx="${f2(cx - rr * 0.08)}" cy="${f2(cy - rr * 0.22)}" r="${f2((rr - sw / 2) * 0.96)}" fill="${C.cloud}"/>`;
+  s += `</g><clipPath id="${id}w"><rect x="0" y="0" width="${W}" height="${f2(y - h * 0.17)}"/></clipPath><g clip-path="url(#${id}w)">`;
+  for (const [cx, cy, rr] of circ) s += `<circle cx="${f2(cx - rr * 0.06)}" cy="${f2(cy - rr * 0.12)}" r="${f2((rr - sw / 2) * 0.97)}" fill="${C.cloud}"/>`;
   s += '</g>';
   s += pline([[xmin, y], [xmax, y]], INK, sw);
   return s;
@@ -151,9 +153,8 @@ function clouds(t) {
   s += cumulus('c1', 190, 300, 230, 62, 3, t);
   s += cumulus('c2', 935, 1040, 170, 44, 7, t);
   s += cumulus('c3', 120, 1150, 190, 46, 11, t);
-  s += cumulus('c4', 640, 1318, 120, 26, 19, t);
-  s += cumulus('c5', 1000, 1342, 110, 22, 23, t);
-  s += cumulus('c6', 330, 1352, 90, 18, 29, t);
+  s += cumulus('c4', 660, 1326, 150, 40, 19, t);
+  s += cumulus('c5', 1020, 1356, 110, 30, 23, t);
   return s;
 }
 
@@ -183,7 +184,7 @@ function ground() {
   let lines = { near: [], mid: [], far: [] };
   for (let row = 0; row < 120; row++) {
     const z0 = 3.0 + row * dz;
-    if (z0 > 80) break;
+    if (z0 > 46) break;
     const off = (row % 2) * dx / 2;
     const xr = (W / 2 + 40) * z0 / FOC + 4;
     for (let X = -xr + off - ((-xr) % dx); X < xr; X += dx) {
@@ -198,7 +199,7 @@ function ground() {
       lines[key].push([Pts[2], Pts[3], Pts[4], Pts[5]]);
     }
   }
-  const sty = { near: [C.saltLine, 1.7], mid: [C.saltLine, 1.2], far: ['#bccdd8', 0.8] };
+  const sty = { near: [C.saltLine, 1.7], mid: [C.saltLine, 1.15], far: ['#c9d7e0', 0.75] };
   for (const k of ['far', 'mid', 'near']) {
     let d = '';
     for (const L of lines[k]) d += 'M' + L.map((p) => f2(p[0]) + ',' + f2(p[1])).join('L');
@@ -300,7 +301,7 @@ function faceMap(f) {
   return { L, at: (u, v) => proj(MX + ax + (bx - ax) * u / L, v, MZ + az + (bz - az) * u / L) };
 }
 
-function detailFace(f) {
+function detailFace(f, t) {
   if (f.role !== 'side') return '';
   const sl = f.slab, { L, at } = faceMap(f);
   const r = rng(sl.seed * 1000 + f.idx * 37 + 5);
@@ -317,10 +318,10 @@ function detailFace(f) {
   };
   if (sl.kind === 'G') {
     // colonnade: pillars standing in the shadowed gallery
-    const step = 11.5;
+    const step = 16;
     const pc = l > 0.2 ? C.stoneLit : C.stoneMid;
-    for (let u = 4; u < L - 3; u += step) {
-      s += poly(quad(u, u + 3.6, sl.y0, sl.y1), pc, 1.3);
+    for (let u = 5; u < L - 4; u += step) {
+      s += poly(quad(u, u + 4.6, sl.y0, sl.y1), pc, 1.3);
     }
     // the gallery floor edge catches light
     return s;
@@ -346,30 +347,38 @@ function detailFace(f) {
     s += poly(arch(u, v, 9, 20), C.win, 1.3);
     s += poly(quad(u - 8, u + 8, v - 2, v), C.stoneLit, 1.2);
   }
-  // carved stair climbing the face
-  if (L > 90 && lit && sl.seed === 3) {
-    const u0 = L * 0.18, u1 = L * 0.55;
-    const P = [];
-    const nst = 16;
-    for (let k = 0; k <= nst; k++) {
-      const u = u0 + (u1 - u0) * k / nst, v = sl.y0 + 4 + (H - 8) * k / nst;
-      P.push(at(u, v), at(u + (u1 - u0) / nst, v));
+  // carved stair climbing the face: a sunken ramp with step lines
+  if (L > 90 && lit && sl.seed === 3 && f.idx % 2 === 0) {
+    const u0 = L * 0.12, u1 = L * 0.46, run = 9;
+    const band = [at(u0, sl.y0 + 2), at(u1, sl.y1 - 2), at(u1 + run, sl.y1 - 2), at(u0 + run, sl.y0 + 2)];
+    s += poly(band, C.stoneMid, 1.3);
+    const nst = 14;
+    let d = '';
+    for (let k = 1; k < nst; k++) {
+      const a = k / nst;
+      const A = at(u0 + (u1 - u0) * a, sl.y0 + 2 + (H - 4) * a), Bq = at(u0 + (u1 - u0) * a + run, sl.y0 + 2 + (H - 4) * a);
+      d += `M${f2(A[0])},${f2(A[1])}L${f2(Bq[0])},${f2(Bq[1])}`;
     }
-    s += pline(P, INK, 1.2);
-    const lo = [at(u0, sl.y0 + 4), at(u1, sl.y1 - 4), at(u1, sl.y1 - 12), at(u0, sl.y0 - 4)];
-    s += pline([lo[0], lo[1]], INK, 1.3);
+    s += `<path d="${d}" stroke="${INK}" stroke-width="1" fill="none"/>`;
   }
-  // rock strata: a few long, slightly wandering lines
-  const ns = H > 60 ? 2 : 1;
-  for (let k = 0; k < ns; k++) {
-    const v = sl.y0 + H * (0.25 + 0.5 * r());
+  // hanging banners on the broad faces
+  if (L > 70 && lit && (sl.seed === 3 || sl.seed === 5) && f.idx % 3 === 1) {
+    const u = L * 0.62, w = 6, len = sl.seed === 3 ? 46 : 38;
+    const sway = 0.8 * Math.sin(2 * Math.PI * (t || 0) / T + f.idx);
+    const P = [at(u, sl.y1 - 2), at(u + w, sl.y1 - 2), at(u + w + sway, sl.y1 - len), at(u + w / 2 + sway, sl.y1 - len + 5), at(u + sway, sl.y1 - len)];
+    s += poly(P, C.accent, 1.3);
+    s += poly([at(u + 2, sl.y1 - 2), at(u + 3.4, sl.y1 - 2), at(u + 3.4 + sway, sl.y1 - len + 3), at(u + 2 + sway, sl.y1 - len + 3)], '#fbf7ee', 0);
+  }
+  // rock strata: a long, nearly straight line
+  if (L > 40 && r() < 0.8) {
+    const v = sl.y0 + H * (0.3 + 0.45 * r());
     const P = [];
-    const ua = L * 0.05 * r(), ub = L * (0.7 + 0.3 * r());
-    for (let j = 0; j <= 6; j++) {
-      const u = ua + (ub - ua) * j / 6;
-      P.push(at(u, v + (r() - 0.5) * 3));
+    const ua = L * 0.08 * r(), ub = L * (0.75 + 0.25 * r());
+    for (let j = 0; j <= 4; j++) {
+      const u = ua + (ub - ua) * j / 4;
+      P.push(at(u, v + (r() - 0.5) * 1.2));
     }
-    s += pline(P, INK, 1.2);
+    s += pline(P, INK, 1.1);
   }
   return s;
 }
@@ -426,8 +435,9 @@ function monolith(t) {
   for (const f of faces) {
     const S = f.q.map((p) => proj(...p));
     const tone = faceTone(f.n, f.kind);
-    s += poly(S, tone, f.kind === 'rock' ? 0 : LWT);
-    if (f.kind !== 'rock') s += detailFace(f);
+    if (f.kind === 'rock') s += `<polygon points="${pts(S)}" fill="${tone}" stroke="${tone}" stroke-width="1" stroke-linejoin="round"/>`;
+    else s += poly(S, tone, LWT);
+    if (f.kind !== 'rock') s += detailFace(f, t);
   }
   s += rockLines(faces);
   return s;
@@ -483,15 +493,15 @@ function crown(t) {
     return { o, fr };
   };
   // tall slender tower, left
-  let b = box(-150, -124, -44, -18, 1130, 1236, 46, C.accent);
+  let b = box(-152, -122, -44, -14, 1130, 1262, 52, C.accent);
   s += b.o;
   for (let k = 0; k < 4; k++) {
     const y = 1150 + k * 22;
     s += poly([proj(MX - 140, y, MZ - 44), proj(MX - 134, y, MZ - 44), proj(MX - 134, y + 11, MZ - 44), proj(MX - 140, y + 11, MZ - 44)], C.win, 0);
   }
   // drum and dome, centre
-  const c = proj(MX - 6, 1172, MZ + 14);
-  const rx = FOC * 46 / (MZ + 14), ry = FOC * 52 / (MZ + 14);
+  const c = proj(MX - 6, 1196, MZ + 14);
+  const rx = FOC * 54 / (MZ + 14), ry = FOC * 62 / (MZ + 14);
   const drumTop = c[1], drumBot = proj(MX - 6, 1130, MZ - 30)[1];
   s += poly([[c[0] - rx * 0.86, drumBot], [c[0] + rx * 0.86, drumBot], [c[0] + rx * 0.86, drumTop], [c[0] - rx * 0.86, drumTop]], C.stoneLit, LWT);
   s += poly([[c[0] + rx * 0.35, drumBot], [c[0] + rx * 0.86, drumBot], [c[0] + rx * 0.86, drumTop], [c[0] + rx * 0.35, drumTop]], C.stoneMid, 0);
@@ -520,7 +530,7 @@ function crown(t) {
 function flags(t) {
   let s = '';
   const ph = 2 * Math.PI * t / T;
-  const poles = [[-137, 1282, -31], [119, 1182, -47]];
+  const poles = [[-137, 1314, -29], [119, 1182, -47]];
   poles.forEach(([x, y, z], i) => {
     const base = proj(MX + x, y, MZ + z);
     const top = [base[0], base[1] - 24];
@@ -545,80 +555,76 @@ function lipOf(slabIdx, pick, y) {
   return [best[0], y, best[1]];
 }
 const FALLS = [
-  { lip: () => lipOf(2, (p) => -p[0], 862), end: 1236, w0: 9, w1: 34, seed: 1 },
-  { lip: () => { const l = lipOf(4, (p) => -p[1] - 3 * Math.abs(p[0] + 30), 1002); return [l[0] + 4, l[1], l[2]]; }, end: 1290, w0: 11, w1: 40, seed: 2 },
-  { lip: () => lipOf(2, (p) => -p[1] - 2.0 * Math.abs(p[0] - 150), 862), end: 1262, w0: 8, w1: 30, seed: 3 },
-  { lip: () => lipOf(0, (p) => p[0], 700), end: 1218, w0: 9, w1: 30, seed: 4 },
+  { lip: () => lipOf(2, (p) => -p[0], 862), end: 1190, w0: 12, w1: 46, seed: 1, dir: -1 },
+  { lip: () => { const l = lipOf(4, (p) => -p[1] - 3 * Math.abs(p[0] + 30), 1002); return [l[0] + 4, l[1], l[2]]; }, end: 1236, w0: 14, w1: 56, seed: 2, dir: 0 },
+  { lip: () => lipOf(0, (p) => p[0], 700), end: 1170, w0: 11, w1: 40, seed: 4, dir: 1 },
 ];
 
 function waterfalls(t, bob) {
   let s = '';
   const ph = t / T;
+  const tw = 2 * Math.PI * ph;
   for (const fl of FALLS) {
     const lp = fl.lip();
     const lip = proj(MX + lp[0], lp[1], MZ + lp[2]);
     lip[1] += bob;
-    fl.len = fl.end - lip[1];
-    const n = 30;
+    const len = fl.end - lip[1];
+    const n = 40, brk = 0.86;
+    const cx = (u) => lip[0] - 10 * u * u + fl.dir * 16 * (1 - Math.exp(-u * 22)); // arcs off the lip, wind leans it
+    const wd = (u) => fl.w0 + (fl.w1 - fl.w0) * Math.pow(u / 0.86, 1.25);
     const L = [], R = [];
-    const end = fl.len * 0.80;
     for (let i = 0; i <= n; i++) {
-      const u = i / n, y = lip[1] + u * end;
-      const w = fl.w0 + (fl.w1 - fl.w0) * Math.pow(u, 0.8);
-      const wob = 1.2 * Math.sin(u * 9 + fl.seed + 2 * Math.PI * ph) * u;
-      L.push([lip[0] - w / 2 + wob, y]);
-      R.push([lip[0] + w / 2 + wob * 0.7, y]);
+      const u = brk * i / n, y = lip[1] + u * len;
+      const wob = 1.6 * u * Math.sin(u * 14 + fl.seed + tw);
+      L.push([cx(u) - wd(u) / 2 + wob, y]);
+      R.push([cx(u) + wd(u) / 2 + wob * 0.6, y]);
     }
-    // body of the fall: white, outlined along its sides only
+    // sheet
     s += poly(L.concat(R.slice().reverse()), C.water, 0);
-    // a pale blue shadow strip on the right side
-    const Rs = R.map(([x, y], i) => [x - (fl.w0 + (fl.w1 - fl.w0) * Math.pow(i / n, 0.8)) * 0.28, y]);
+    if (fl.dir !== 0) {
+      // the water curls over the lip of the terrace
+      const e = fl.dir;
+      s += path(`M${f2(lip[0] - e * 10)},${f2(lip[1] - 3)} Q${f2(lip[0] + e * 8)},${f2(lip[1] - 7)} ${f2(cx(0.05) + e * wd(0.05) / 2)},${f2(lip[1] + 0.05 * len)} L${f2(cx(0.05) - e * wd(0.05) / 2)},${f2(lip[1] + 0.05 * len)} Q${f2(lip[0])},${f2(lip[1] + 2)} ${f2(lip[0] - e * 10)},${f2(lip[1] + 3)}Z`, C.water, LWT);
+    }
+    const Rs = R.map(([x, y], i) => [x - wd(brk * i / n) * 0.26, y]);
     s += poly(R.concat(Rs.slice().reverse()), C.waterSh, 0);
-    // flowing streaks (dash pattern scrolls exactly 2 patterns per loop)
-    const pat = [16, 9, 7, 12];
-    const pl = pat.reduce((a, b) => a + b, 0);
-    for (let k = 1; k <= 3; k++) {
-      const f = k / 4;
+    // flowing streaks: the dash pattern scrolls exactly two repeats per loop
+    const pat = [22, 9, 8, 13];
+    const pl = pat.reduce((x, y) => x + y, 0);
+    for (let k = 1; k <= 4; k++) {
+      const f = k / 5;
       const S = L.map((p, i) => [p[0] + (R[i][0] - p[0]) * f, p[1]]);
-      const off = -(ph * 2 * pl) - k * 11;
-      s += pline(S, C.waterLine, 1.5, `stroke-dasharray="${pat.join(' ')}" stroke-dashoffset="${f2(off)}"`);
+      s += pline(S, C.waterLine, 1.5, `stroke-dasharray="${pat.join(' ')}" stroke-dashoffset="${f2(-(ph * 2 * pl) - k * 13)}"`);
     }
-    // edges, breaking up toward the bottom
-    const cut = Math.floor(n * 0.72);
-    s += pline(L.slice(0, cut + 1), INK, LWT);
-    s += pline(R.slice(0, cut + 1), INK, LWT);
-    const tailL = L.slice(cut), tailR = R.slice(cut);
-    const pat2 = [10, 8, 6, 10, 3, 14];
-    const pl2 = pat2.reduce((a, b) => a + b, 0);
-    s += pline(tailL, INK, LWT, `stroke-dasharray="${pat2.join(' ')}" stroke-dashoffset="${f2(-ph * 2 * pl2)}"`);
-    s += pline(tailR, INK, LWT, `stroke-dasharray="${pat2.join(' ')}" stroke-dashoffset="${f2(-ph * 2 * pl2 - 7)}"`);
-    // spray: droplets streaming down from the broken bottom
+    s += pline(L, INK, LWT);
+    s += pline(R, INK, LWT);
+    // spray droplets streaming from the strand tips (stream repeats every loop)
     const r = rng(fl.seed * 17);
-    const bottom = lip[1] + end;
-    const wb = fl.w1;
-    let drops = '';
-    for (let i = 0; i < 14; i++) {
-      const x = lip[0] + (r() - 0.5) * wb * 1.3;
-      const p = (i / 14 + ph * 2) % 1;
-      const y = bottom - 10 + p * fl.len * 0.3;
-      const rr = 2.4 * (1 - p) + 0.4;
-      drops += `<circle cx="${f2(x + (r() - 0.5) * 6 * p)}" cy="${f2(y)}" r="${f2(rr)}" fill="${C.water}" stroke="${INK}" stroke-width="1.2"/>`;
+    const yb = lip[1] + brk * len, wb = wd(brk);
+    const tipY = yb + 6;
+    for (let i = 0; i < 16; i++) {
+      const x = cx(0.95) + (r() - 0.5) * wb * 2.2;
+      const p = (i / 16 + ph * 2) % 1;
+      const y = tipY - 70 + p * 60;
+      const rr = 2.6 * (1 - p) + 0.6;
+      s += `<circle cx="${f2(x - 6 * p)}" cy="${f2(y)}" r="${f2(rr)}" fill="${C.water}" stroke="${INK}" stroke-width="1.1"/>`;
     }
-    s += drops;
-    // mist: puffs born at the bottom, drifting right and down, swelling then shrinking
+    // mist: a billowing core, and puffs that drift off to the left, swell and thin away
     const circ = [];
-    const NP = 7;
+    const base = tipY - 4;
+    const NP = 9;
     for (let i = 0; i < NP; i++) {
       const p = (i / NP + ph) % 1;
-      const jx = (r() - 0.5) * 8;
-      const rad = (fl.w1 * 0.55 + 26 * p) * Math.pow(Math.sin(Math.PI * Math.min(1, p * 1.05)), 0.55);
-      if (rad < 1.5) continue;
-      circ.push([lip[0] + 8 + 90 * p + jx, bottom + 22 + 55 * p - 18 * p * p, rad]);
+      const jx = (r() - 0.5) * 12, jy = (r() - 0.5) * 10;
+      const rad = (wb * 0.38 + 34 * p) * Math.pow(Math.sin(Math.PI * Math.min(1, p * 1.03)), 0.6);
+      if (rad < 2) continue;
+      circ.push([cx(1) - 18 - 150 * p + jx, base + 14 + 30 * p + jy, rad]);
     }
-    // fixed core of the mist
-    circ.push([lip[0], bottom + 18, fl.w1 * 0.8], [lip[0] - fl.w1 * 0.6, bottom + 30, fl.w1 * 0.55],
-      [lip[0] + fl.w1 * 0.7, bottom + 26, fl.w1 * 0.7 + 3 * Math.sin(2 * Math.PI * ph + fl.seed)]);
-    s += puffs(circ, { sw: LWT, lift: 0.28 });
+    const breathe = (k) => 1 + 0.06 * Math.sin(tw + k * 1.9 + fl.seed);
+    circ.push([cx(1), base - 14, wb * 0.62 * breathe(0)], [cx(1) - wb * 0.75, base + 2, wb * 0.55 * breathe(1)],
+      [cx(1) + wb * 0.7, base + 0, wb * 0.5 * breathe(2)], [cx(1) - wb * 0.2, base + 18, wb * 0.62 * breathe(3)],
+      [cx(1) + wb * 0.3, base - 34, wb * 0.45 * breathe(4)], [cx(1) - wb * 0.35, base - 30, wb * 0.42 * breathe(5)]);
+    s += puffs(circ, { sw: 1.8, lift: 0.26, ink: '#6fa9cf', sh: '#ddeef8' });
   }
   return s;
 }
@@ -638,190 +644,214 @@ function underMist(t, bob) {
 }
 
 // ------------------------------------------------------------ rider & bird
+function scallopEdge(P, n, depth) {
+  // replace a polyline by a chain of small outward arcs (feather tips)
+  const out = [];
+  for (let i = 0; i < P.length - 1; i++) {
+    const a = P[i], b = P[i + 1];
+    for (let k = 0; k < n; k++) {
+      const u0 = k / n, u1 = (k + 1) / n;
+      const p0 = [a[0] + (b[0] - a[0]) * u0, a[1] + (b[1] - a[1]) * u0];
+      const p1 = [a[0] + (b[0] - a[0]) * u1, a[1] + (b[1] - a[1]) * u1];
+      const dx = p1[0] - p0[0], dy = p1[1] - p0[1], l = Math.hypot(dx, dy) || 1;
+      out.push(p0, [(p0[0] + p1[0]) / 2 - dy / l * depth, (p0[1] + p1[1]) / 2 + dx / l * depth]);
+    }
+  }
+  out.push(P[P.length - 1]);
+  return out;
+}
+
 function riderBird(t) {
   const ph = 2 * Math.PI * t / T;
-  // weight shift: body bob and slight sway, legs stay planted
-  const bob = 2.6 * Math.sin(ph);
-  const tilt = 0.012 * Math.sin(ph - 0.6);
-  const ox = 330, oy = 1800;     // between the feet, on the ground
-  // body-frame transform around the hip
-  const hip = [ox, oy - 222];
+  const bob = 2.4 * Math.sin(ph);                 // weight shift
+  const tilt = 0.010 * Math.sin(ph - 0.7);
+  const piv = [330, 1610];
+  const LIFT = 46;
   const B = (x, y) => {
-    const dx = x - hip[0], dy = y - hip[1];
-    return [hip[0] + dx * Math.cos(tilt) - dy * Math.sin(tilt), hip[1] + dx * Math.sin(tilt) + dy * Math.cos(tilt) + bob];
+    const dx = x - piv[0], dy = y - piv[1];
+    return [piv[0] + dx * Math.cos(tilt) - dy * Math.sin(tilt), piv[1] + dx * Math.sin(tilt) + dy * Math.cos(tilt) + bob - LIFT];
   };
   const BB = (P) => P.map(([x, y]) => B(x, y));
   let s = '';
-  // ---------------- ground shadow
-  s += path(smoothClosed([[ox - 70, oy + 6], [ox + 10, oy - 2], [ox + 150, oy - 14], [ox + 230, oy - 18],
-    [ox + 250, oy - 10], [ox + 150, oy + 2], [ox + 40, oy + 12]]), C.shadow, 0);
-  // ---------------- far leg (behind)
-  const legFar = (hipP) => {
-    const knee = [ox - 22, oy - 118 + bob * 0.4];
-    const foot = [ox - 8, oy - 4];
-    return [hipP, knee, foot];
-  };
-  const legNear = (hipP) => {
-    const knee = [ox + 18, oy - 112 + bob * 0.4];
-    const foot = [ox + 34, oy + 2];
-    return [hipP, knee, foot];
-  };
-  const drawLeg = (L, col, toesDir) => {
+  const circ = (c, r, fill, sw = LW) => `<circle cx="${f2(c[0])}" cy="${f2(c[1])}" r="${r}" fill="${fill}" stroke="${INK}" stroke-width="${sw}"/>`;
+  // ---------------- ground shadow (sun from the upper left, behind us)
+  s += path(smoothClosed([[262, 1806], [330, 1792], [430, 1780], [560, 1768], [600, 1774], [520, 1792], [380, 1810]]), C.shadow, 0);
+  // ---------------- legs
+  const leg = (kneeTop, foot, heelBack, col, toeCol) => {
+    const knee = B(...kneeTop);
+    const heel = [foot[0] - heelBack + (knee[0] - kneeTop[0]) * 0.4, foot[1] - 84 + (knee[1] - kneeTop[1] + LIFT) * 0.35];
     let o = '';
-    o += path(smoothClosed(ribbon([L[0], [(L[0][0] + L[1][0]) / 2, (L[0][1] + L[1][1]) / 2], L[1]], [26, 17, 11])), col === C.leg ? C.birdSh : C.birdSh, LW);
-    o += poly(ribbon([L[1], [(L[1][0] + L[2][0]) / 2, (L[1][1] + L[2][1]) / 2], L[2]], [10, 8, 8]), col, LW);
-    // knee joint
-    o += `<circle cx="${f2(L[1][0])}" cy="${f2(L[1][1])}" r="6.5" fill="${col}" stroke="${INK}" stroke-width="${LW}"/>`;
-    // toes
-    const f = L[2];
-    o += poly(ribbon([[f[0] - 4, f[1] - 2], [f[0] + 18 * toesDir, f[1] + 2], [f[0] + 34 * toesDir, f[1] + 4]], [9, 6, 3]), col, LW - 0.4);
-    o += poly(ribbon([[f[0], f[1] - 3], [f[0] + 14 * toesDir, f[1] + 6], [f[0] + 24 * toesDir, f[1] + 9]], [8, 5, 3]), col, LW - 0.4);
-    o += poly(ribbon([[f[0] + 2, f[1] - 3], [f[0] - 12 * toesDir, f[1] + 2]], [7, 3]), col, LW - 0.4);
+    o += poly(ribbon([knee, [(knee[0] + heel[0]) / 2, (knee[1] + heel[1]) / 2], heel], [16, 12, 12]), col, LW);
+    o += poly(ribbon([heel, [(heel[0] + foot[0]) / 2, (heel[1] + foot[1]) / 2], foot], [12, 9.5, 9.5]), col, LW);
+    o += circ(heel, 7.5, col);
+    // toes: two forward, one back
+    o += poly(ribbon([[foot[0] - 2, foot[1] - 3], [foot[0] + 20, foot[1] + 1], [foot[0] + 38, foot[1] + 3]], [10, 7, 3]), toeCol, LW - 0.4);
+    o += poly(ribbon([[foot[0], foot[1] - 2], [foot[0] + 16, foot[1] + 5], [foot[0] + 28, foot[1] + 9]], [9, 6, 3]), toeCol, LW - 0.4);
+    o += poly(ribbon([[foot[0] + 2, foot[1] - 2], [foot[0] - 14, foot[1] + 3]], [8, 3]), toeCol, LW - 0.4);
     return o;
   };
-  s += drawLeg(legFar(B(ox - 18, oy - 205)), '#e29a43', 1);
-  // ---------------- tail plumes (behind body)
+  // far leg (behind the body)
+  s += leg([300, 1676], [292, 1797], 20, '#dc9a45', '#dc9a45');
+  // ---------------- tail plumes
   const plumes = [
-    [[ox - 70, oy - 250], [ox - 140, oy - 300], [ox - 190, oy - 320], [ox - 232, oy - 300]],
-    [[ox - 72, oy - 240], [ox - 150, oy - 270], [ox - 205, oy - 262], [ox - 240, oy - 236]],
-    [[ox - 70, oy - 230], [ox - 140, oy - 228], [ox - 190, oy - 206], [ox - 214, oy - 176]],
-    [[ox - 66, oy - 222], [ox - 120, oy - 196], [ox - 150, oy - 160], [ox - 156, oy - 128]],
+    { P: [[226, 1572], [176, 1520], [126, 1500], [84, 1512]], w: [14, 24, 20, 2], c: C.plume },
+    { P: [[222, 1582], [164, 1556], [110, 1556], [70, 1582]], w: [14, 26, 22, 2], c: C.bird },
+    { P: [[222, 1592], [170, 1596], [124, 1618], [100, 1656]], w: [14, 24, 20, 2], c: C.plume },
+    { P: [[226, 1600], [190, 1624], [166, 1666], [162, 1706]], w: [12, 20, 16, 2], c: C.bird },
+    { P: [[232, 1566], [200, 1500], [176, 1462], [150, 1446]], w: [10, 18, 14, 2], c: C.bird },
   ];
-  plumes.forEach((P, i) => {
-    const Q = P.map(([x, y], k) => {
-      const a = k / (P.length - 1);
-      return B(x + 0 * a, y + 6 * a * Math.sin(ph + i * 0.9 - a * 1.6));
+  plumes.forEach((pl, i) => {
+    const Q = pl.P.map(([x, y], k) => {
+      const a = k / (pl.P.length - 1);
+      return B(x + 3 * a * Math.sin(ph + i * 1.3 - a * 2.0), y + 7 * a * Math.sin(ph + i * 0.9 - a * 1.7));
     });
-    const wd = [10, 22, 20, 2];
-    s += path(smoothClosed(ribbon(Q, wd)), i % 2 === 0 ? C.plume : C.bird, LW);
-    // quill line
-    s += path(smoothOpen(Q.slice(0, 3)), 'none', 1.4);
+    s += path(smoothClosed(ribbon(Q, pl.w)), pl.c, LW);
+    s += path(smoothOpen(Q.slice(0, 3)), 'none', 1.3);
   });
   // ---------------- body
-  const body = BB([[ox - 92, oy - 236], [ox - 60, oy - 270], [ox + 10, oy - 284], [ox + 70, oy - 272],
-    [ox + 98, oy - 240], [ox + 86, oy - 204], [ox + 30, oy - 184], [ox - 40, oy - 190], [ox - 84, oy - 208]]);
+  const body = BB([[212, 1584], [248, 1548], [306, 1528], [372, 1530], [420, 1550], [446, 1590], [432, 1634],
+    [376, 1660], [296, 1660], [236, 1636]]);
   s += path(smoothClosed(body), C.bird, LW);
-  // belly shadow
-  s += path(smoothOpen(BB([[ox - 80, oy - 206], [ox - 30, oy - 194], [ox + 30, oy - 190], [ox + 80, oy - 208]])), 'none', 1.4);
-  const bellySh = BB([[ox - 84, oy - 208], [ox - 40, oy - 190], [ox + 30, oy - 184], [ox + 86, oy - 204],
-    [ox + 70, oy - 210], [ox + 20, oy - 198], [ox - 40, oy - 200]]);
-  s += path(smoothClosed(bellySh), C.birdSh, 0);
-  // folded wing
-  const wing = BB([[ox - 50, oy - 252], [ox + 10, oy - 262], [ox + 64, oy - 246], [ox + 44, oy - 222],
-    [ox - 10, oy - 214], [ox - 72, oy - 222], [ox - 108, oy - 232]]);
-  s += path(smoothClosed(wing), C.wing, LW);
-  for (const k of [0.25, 0.5, 0.75]) {
-    const a = B(ox - 108 + 60 * k, oy - 232 + 6 * k), b = B(ox - 30 + 60 * k, oy - 236 + 10 * k);
-    s += pline([a, b], INK, 1.4);
+  const belly = BB([[236, 1636], [296, 1660], [376, 1660], [432, 1634], [420, 1628], [370, 1644], [296, 1646], [246, 1626]]);
+  s += path(smoothClosed(belly), C.birdSh, 0);
+  s += path(smoothClosed(body), 'none', LW);
+  // ---------------- near thigh + leg
+  const thigh = BB([[318, 1600], [356, 1592], [380, 1616], [372, 1660], [354, 1694], [336, 1692], [318, 1650]]);
+  s += leg([346, 1690], [338, 1800], 22, C.leg, C.leg);
+  s += path(smoothClosed(thigh), C.bird, LW);
+  s += path(smoothOpen(BB([[330, 1650], [344, 1672], [352, 1690]])), 'none', 1.3);
+  // ---------------- folded wing: a long teardrop pointing back, layered primaries
+  const wingTop = BB([[404, 1578], [360, 1562], [300, 1566], [246, 1590], [214, 1616]]);
+  const wingLow = scallopEdge(BB([[214, 1616], [262, 1622], [318, 1626], [374, 1618], [404, 1596]]), 2, 6);
+  s += poly(wingTop.concat(wingLow), C.wing, LW);
+  // covert row
+  const cov = scallopEdge(BB([[396, 1586], [352, 1596], [300, 1598], [252, 1604]]), 2, 5);
+  s += pline(cov, INK, 1.4);
+  s += path(smoothOpen(BB([[300, 1608], [262, 1612], [226, 1614]])), 'none', 1.3);
+  // ---------------- neck, ruff and head (head raised toward the monolith)
+  const neckP = BB([[414, 1566], [440, 1506], [442, 1446], [452, 1388], [470, 1344], [490, 1320]]);
+  s += path(smoothClosed(ribbon(neckP, [58, 40, 31, 27, 25, 22])), C.bird, LW);
+  // feather lines down the neck
+  s += path(smoothOpen(BB([[430, 1500], [434, 1450], [442, 1400]])), 'none', 1.3);
+  // ruff of pink feathers at the base of the neck
+  const ruffTop = BB([[404, 1540], [420, 1512], [446, 1508], [462, 1530]]);
+  const ruffLow = [];
+  const rl = BB([[462, 1530], [452, 1566], [428, 1584], [404, 1572]]);
+  for (let i = 0; i < rl.length - 1; i++) {
+    const a = rl[i], b = rl[i + 1];
+    for (let k = 0; k < 3; k++) {
+      const u = (k + 0.5) / 3;
+      const m = [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+      ruffLow.push([a[0] + (b[0] - a[0]) * k / 3, a[1] + (b[1] - a[1]) * k / 3], [m[0] + 4, m[1] + 10]);
+    }
   }
-  // ---------------- near leg
-  s += drawLeg(legNear(B(ox + 14, oy - 200)), C.leg, 1);
-  // ---------------- neck & head, looking up toward the monolith
-  const neckP = BB([[ox + 74, oy - 248], [ox + 104, oy - 300], [ox + 104, oy - 360], [ox + 122, oy - 410], [ox + 148, oy - 436]]);
-  s += path(smoothClosed(ribbon(neckP, [46, 30, 24, 22, 22])), C.bird, LW);
-  // neck ruff of pink feathers
-  const ruff = BB([[ox + 62, oy - 262], [ox + 84, oy - 300], [ox + 110, oy - 300], [ox + 124, oy - 262], [ox + 96, oy - 246]]);
-  s += path(smoothClosed(ruff), C.plume, LW);
-  for (let k = 0; k < 3; k++) {
-    const a = B(ox + 74 + k * 14, oy - 296 + k * 2), b = B(ox + 80 + k * 14, oy - 272);
-    s += pline([a, b], INK, 1.3);
-  }
-  // head
-  const hc = B(ox + 156, oy - 446);
-  s += `<ellipse cx="${f2(hc[0])}" cy="${f2(hc[1])}" rx="20" ry="16" transform="rotate(-28 ${f2(hc[0])} ${f2(hc[1])})" fill="${C.bird}" stroke="${INK}" stroke-width="${LW}"/>`;
-  // beak, pointing up-right
-  s += poly([[hc[0] + 12, hc[1] - 12], [hc[0] + 46, hc[1] - 34], [hc[0] + 16, hc[1] - 2]], C.leg, LW);
-  s += pline([[hc[0] + 14, hc[1] - 7], [hc[0] + 40, hc[1] - 28]], INK, 1.3);
-  s += `<circle cx="${f2(hc[0] + 4)}" cy="${f2(hc[1] - 6)}" r="2.6" fill="${INK}"/>`;
+  s += poly(ruffTop.concat(ruffLow), C.plume, LW);
+  const hc = B(500, 1306);
+  s += `<ellipse cx="${f2(hc[0])}" cy="${f2(hc[1])}" rx="23" ry="17" transform="rotate(-34 ${f2(hc[0])} ${f2(hc[1])})" fill="${C.bird}" stroke="${INK}" stroke-width="${LW}"/>`;
+  // beak
+  s += poly([[hc[0] + 13, hc[1] - 14], [hc[0] + 58, hc[1] - 44], [hc[0] + 20, hc[1] - 2]], C.leg, LW);
+  s += pline([[hc[0] + 16, hc[1] - 8], [hc[0] + 50, hc[1] - 37]], INK, 1.3);
+  s += circ([hc[0] + 4, hc[1] - 6], 3.2, INK, 0);
+  s += `<circle cx="${f2(hc[0] + 5)}" cy="${f2(hc[1] - 7)}" r="1" fill="#fff"/>`;
   // crest plumes stirring
   for (let k = 0; k < 3; k++) {
-    const base = [hc[0] - 8, hc[1] - 10];
-    const sw = 5 * Math.sin(ph + k * 1.1);
-    const P = [base, [base[0] - 24 - 6 * k, base[1] - 14 - 8 * k + sw * 0.3], [base[0] - 52 - 8 * k, base[1] - 8 - 12 * k + sw]];
-    s += path(smoothClosed(ribbon(P, [5, 7, 1.5])), C.plume, 1.8);
+    const base = [hc[0] - 10, hc[1] - 10];
+    const sw = 6 * Math.sin(ph + k * 1.1);
+    const P = [base, [base[0] - 26 - 6 * k, base[1] - 16 - 9 * k + sw * 0.3], [base[0] - 56 - 9 * k, base[1] - 10 - 13 * k + sw]];
+    s += path(smoothClosed(ribbon(P, [5, 8, 1.5])), C.plume, 1.8);
   }
-  // bridle and reins
-  const hand = B(ox + 52, oy - 330);
-  s += pline([[hc[0] + 10, hc[1] + 4], [hc[0] - 14, hc[1] + 8]], INK, 1.6);
-  s += path(smoothOpen([[hc[0] - 12, hc[1] + 8], [hc[0] - 40, hc[1] + 40], [hand[0] + 4, hand[1] + 6]]), 'none', 1.6);
-  // ---------------- saddle and blanket
-  const blanket = BB([[ox - 52, oy - 276], [ox + 30, oy - 282], [ox + 40, oy - 226], [ox - 46, oy - 220]]);
-  s += poly(blanket, C.accent, LW);
-  const st = BB([[ox - 50, oy - 236], [ox + 38, oy - 242], [ox + 39, oy - 233], [ox - 48, oy - 227]]);
-  s += poly(st, C.stoneLit, 1.4);
-  const saddle = BB([[ox - 40, oy - 284], [ox + 30, oy - 290], [ox + 36, oy - 312], [ox + 24, oy - 302], [ox - 34, oy - 298], [ox - 48, oy - 304]]);
-  s += path(smoothClosed(saddle, 0.6), C.saddle, LW);
-  // ---------------- rider (seated, leaning back, face turned up to the monolith)
-  // leg hanging down the bird's flank
-  const thigh = BB([[ox - 14, oy - 296], [ox + 30, oy - 300], [ox + 34, oy - 270], [ox + 26, oy - 236], [ox + 6, oy - 236], [ox + 6, oy - 270]]);
-  s += path(smoothClosed(thigh, 0.5), C.coatSh, LW);
-  const boot = BB([[ox + 4, oy - 242], [ox + 28, oy - 242], [ox + 30, oy - 214], [ox + 42, oy - 208], [ox + 42, oy - 200], [ox + 4, oy - 200]]);
+  // ---------------- saddle blanket draped over the back
+  const blTop = BB([[312, 1530], [342, 1524], [376, 1526], [394, 1534]]);
+  const blLow = BB([[392, 1590], [352, 1598], [314, 1590]]);
+  s += poly(blTop.concat(blLow), C.accent, LW);
+  s += poly(BB([[392, 1578], [352, 1586], [314, 1578], [314, 1570], [352, 1578], [392, 1570]]), C.stoneLit, 1.3);
+  // tassels
+  for (let k = 0; k < 5; k++) {
+    const p = B(318 + k * 18, 1592 + (k % 2) * 2);
+    s += pline([p, [p[0] + 1.5 * Math.sin(ph + k), p[1] + 9]], INK, 1.6);
+  }
+  // ---------------- rider
+  // stirrup strap and boot
+  const hip = B(358, 1508);
+  const knee = B(400, 1540), ankle = B(392, 1600);
+  s += pline([B(372, 1532), [ankle[0] + 4, ankle[1] + 6]], INK, 1.8);
+  // coat skirt over the flank, tails stirring
+  const sk = BB([[332, 1500], [376, 1502], [392, 1538], [384, 1576 + 3 * Math.sin(ph)], [356, 1580 + 4 * Math.sin(ph - 0.6)], [330, 1570 + 4 * Math.sin(ph - 1.2)], [322, 1528]]);
+  s += path(smoothClosed(sk, 0.6), C.coatSh, LW);
+  // near leg: thigh forward, shin down
+  s += path(smoothClosed(ribbon([hip, knee], [26, 21])), C.coat, LW);
+  s += path(smoothClosed(ribbon([knee, ankle], [20, 16])), C.coat, LW);
+  const boot = [[ankle[0] - 9, ankle[1] - 14], [ankle[0] + 9, ankle[1] - 14], [ankle[0] + 10, ankle[1] - 2], [ankle[0] + 24, ankle[1] + 4], [ankle[0] + 24, ankle[1] + 11], [ankle[0] - 10, ankle[1] + 11]];
   s += poly(boot, C.boot, LW);
-  // torso
-  const torso = BB([[ox - 30, oy - 296], [ox + 22, oy - 300], [ox + 30, oy - 340], [ox + 18, oy - 386], [ox - 10, oy - 396], [ox - 30, oy - 370], [ox - 36, oy - 330]]);
+  // torso, leaning back to look up
+  const torso = BB([[334, 1512], [380, 1512], [384, 1470], [374, 1436], [346, 1426], [330, 1452]]);
   s += path(smoothClosed(torso, 0.7), C.coat, LW);
-  // coat shadow side
-  const tsh = BB([[ox - 30, oy - 296], [ox - 8, oy - 298], [ox - 14, oy - 340], [ox - 22, oy - 384], [ox - 30, oy - 370], [ox - 36, oy - 330]]);
+  const tsh = BB([[334, 1512], [350, 1512], [346, 1470], [344, 1430], [330, 1452]]);
   s += path(smoothClosed(tsh, 0.7), C.coatSh, 0);
   s += path(smoothClosed(torso, 0.7), 'none', LW);
-  // belt
-  s += pline(BB([[ox - 34, oy - 318], [ox + 26, oy - 322]]), INK, 4.5);
-  // arm forward to the reins
-  const arm = BB([[ox + 6, oy - 378], [ox + 34, oy - 352], [ox + 52, oy - 334]]);
-  s += path(smoothClosed(ribbon(arm, [18, 15, 12])), C.coat, LW);
-  s += `<circle cx="${f2(hand[0] + 2)}" cy="${f2(hand[1] + 2)}" r="6.5" fill="${C.skin}" stroke="${INK}" stroke-width="${LW - 0.6}"/>`;
-  // scarf: tied at the neck, trailing back in the wind (travelling wave)
-  const neck = B(ox - 2, oy - 392);
+  s += pline(BB([[331, 1494], [382, 1494]]), INK, 4.5);
+  s += circ(B(372, 1494), 3.2, C.leg, 1.3);
+  // scarf: knotted at the throat, trailing back in the wind (travelling wave)
+  const neck = B(356, 1426);
   const sc = [];
-  const NS = 14;
+  const NS = 16;
   for (let i = 0; i <= NS; i++) {
     const u = i / NS;
-    const x = neck[0] - 8 - 150 * u;
-    const y = neck[1] + 6 + 30 * u + 10 * u * Math.sin(2 * Math.PI * (u * 1.6 - t / T)) + 4 * u * Math.sin(2 * Math.PI * (u * 3.1 - 2 * t / T));
+    const x = neck[0] - 10 - 170 * u;
+    const y = neck[1] + 8 + 28 * u * u + 11 * u * Math.sin(2 * Math.PI * (u * 1.5 - t / T)) + 3.5 * u * Math.sin(2 * Math.PI * (u * 3.0 - 2 * t / T));
     sc.push([x, y]);
   }
-  const widths = sc.map((_, i) => 16 - 6 * (i / NS) + 2 * Math.sin(2 * Math.PI * (i / NS * 2 - t / T)));
+  const widths = sc.map((_, i) => 18 - 5 * (i / NS) + 3 * Math.sin(2 * Math.PI * (i / NS * 2 - t / T)));
   s += path(smoothClosed(ribbon(sc, widths)), C.accent, LW);
-  // scarf fringe stripes
-  for (const k of [4, 8, 11]) {
+  // fold lines and fringe
+  for (const k of [5, 9, 13]) {
     const a = sc[k], wv = widths[k] / 2;
-    s += pline([[a[0], a[1] - wv], [a[0] + 2, a[1] + wv]], INK, 1.3);
+    s += pline([[a[0], a[1] - wv + 2], [a[0] + 3, a[1] + wv - 2]], INK, 1.3);
   }
-  // collar knot
-  s += `<ellipse cx="${f2(neck[0] - 2)}" cy="${f2(neck[1] + 4)}" rx="15" ry="9" fill="${C.accent}" stroke="${INK}" stroke-width="${LW}"/>`;
-  // head: hooded, face turned up-right
-  const hd = B(ox + 2, oy - 414);
-  const hood = [[hd[0] - 22, hd[1] + 14], [hd[0] - 24, hd[1] - 6], [hd[0] - 12, hd[1] - 24], [hd[0] + 8, hd[1] - 28], [hd[0] + 18, hd[1] - 16], [hd[0] + 10, hd[1] + 12]];
-  s += path(smoothClosed(hood, 0.8), C.hood, LW);
-  // face in profile looking up
-  const face = [[hd[0] + 8, hd[1] - 18], [hd[0] + 20, hd[1] - 22], [hd[0] + 26, hd[1] - 14], [hd[0] + 22, hd[1] - 9], [hd[0] + 24, hd[1] - 4], [hd[0] + 16, hd[1] + 4], [hd[0] + 8, hd[1] + 6]];
+  const tail = sc[NS];
+  for (let k = -1; k <= 1; k++) s += pline([[tail[0], tail[1] + k * 5], [tail[0] - 9, tail[1] + k * 6 + 1.5 * Math.sin(ph * 2 + k)]], INK, 1.5);
+  s += `<ellipse cx="${f2(neck[0] - 2)}" cy="${f2(neck[1] + 6)}" rx="17" ry="10" fill="${C.accent}" stroke="${INK}" stroke-width="${LW}"/>`;
+  // arm to the reins
+  const sh = B(366, 1440), el = B(390, 1478), hand = B(420, 1474);
+  s += path(smoothClosed(ribbon([sh, el, hand], [20, 16, 13])), C.coat, LW);
+  s += circ(hand, 7, C.skin, LW - 0.6);
+  // reins, slack, to the bird's beak corner
+  s += path(smoothOpen([[hand[0] + 4, hand[1]], [hand[0] + 40, hand[1] - 8], [hc[0] - 6, hc[1] + 30], [hc[0] + 10, hc[1] + 2]]), 'none', 1.6);
+  s += pline([[hc[0] + 14, hc[1] + 2], [hc[0] - 10, hc[1] + 8]], INK, 1.6);
+  // head: white hood, face turned up toward the monolith
+  const hd = B(360, 1398);
+  const hood = [[hd[0] - 24, hd[1] + 22], [hd[0] - 28, hd[1] - 2], [hd[0] - 16, hd[1] - 24], [hd[0] + 4, hd[1] - 31], [hd[0] + 18, hd[1] - 20], [hd[0] + 14, hd[1] + 10], [hd[0] + 4, hd[1] + 24]];
+  s += path(smoothClosed(hood, 0.85), C.hood, LW);
+  const hsh = [[hd[0] - 24, hd[1] + 22], [hd[0] - 28, hd[1] - 2], [hd[0] - 18, hd[1] - 22], [hd[0] - 12, hd[1] - 4], [hd[0] - 10, hd[1] + 20]];
+  s += path(smoothClosed(hsh, 0.8), C.hoodSh, 0);
+  s += path(smoothClosed(hood, 0.85), 'none', LW);
+  const face = [[hd[0] + 6, hd[1] - 22], [hd[0] + 20, hd[1] - 26], [hd[0] + 29, hd[1] - 17], [hd[0] + 25, hd[1] - 11], [hd[0] + 28, hd[1] - 6], [hd[0] + 19, hd[1] + 4], [hd[0] + 8, hd[1] + 6]];
   s += path(smoothClosed(face, 0.5), C.skin, LW - 0.6);
-  s += `<circle cx="${f2(hd[0] + 16)}" cy="${f2(hd[1] - 14)}" r="1.8" fill="${INK}"/>`;
-  // hood shadow fold
-  s += path(smoothOpen([[hd[0] - 16, hd[1] + 10], [hd[0] - 14, hd[1] - 8], [hd[0] - 4, hd[1] - 22]]), 'none', 1.4);
+  s += `<circle cx="${f2(hd[0] + 18)}" cy="${f2(hd[1] - 15)}" r="2" fill="${INK}"/>`;
   return s;
 }
 
 // footprints leading in from the lower left
 function tracks() {
-  // three-toed prints leading in from the lower left (ground plane, perspective)
+  // three-toed prints pressed into the salt, leading in from the lower left
   let s = '';
-  const col = '#a3bccd';
-  const N = 9;
-  for (let i = 0; i < N; i++) {
-    const u = i / (N - 1);
-    // trail on the ground: from near-left to the bird's feet
-    const X = -3.9 + 2.75 * u + (i % 2 ? 0.16 : -0.16), Z = 2.65 + 2.25 * u;
-    const c = proj(X, 0, Z);
-    const sc = FOC / Z / 330;
-    const dir = Math.atan2(-(proj(X + 0.2, 0, Z + 0.3)[1] - c[1]), proj(X + 0.2, 0, Z + 0.3)[0] - c[0]);
-    let d = '';
-    for (const a of [-0.45, 0, 0.45]) {
-      const L = 26 * sc;
-      d += `M${f2(c[0])},${f2(c[1])}l${f2(Math.cos(dir + a) * L)},${f2(-Math.sin(dir + a) * L * 0.45)}`;
+  const col = '#a9c1d1';
+  const prints = [[-1.95, 4.75, 1], [-1.62, 5.05, -1], [-1.36, 5.42, 1]];
+  for (const [X, Z, side] of prints) {
+    const c = proj(X + side * 0.07, 0, Z);
+    const sc = FOC / Z / 290;
+    const ahead = proj(X + 0.35, 0, Z + 0.45);
+    const dir = Math.atan2(ahead[1] - c[1], ahead[0] - c[0]);
+    let o = '';
+    for (const a of [-0.55, 0, 0.55]) {
+      const L = (a === 0 ? 34 : 27) * sc;
+      const tip = [c[0] + Math.cos(dir + a) * L, c[1] + Math.sin(dir + a) * L * 0.55];
+      o += poly(ribbon([c, [(c[0] + tip[0]) / 2, (c[1] + tip[1]) / 2], tip], [8 * sc, 6 * sc, 2 * sc]), col, 0);
     }
-    d += `M${f2(c[0])},${f2(c[1])}l${f2(-Math.cos(dir) * 10 * sc)},${f2(Math.sin(dir) * 10 * sc * 0.45)}`;
-    s += `<path d="${d}" stroke="${col}" stroke-width="${f2(4.2 * sc)}" stroke-linecap="round" fill="none"/>`;
+    const back = [c[0] - Math.cos(dir) * 12 * sc, c[1] - Math.sin(dir) * 12 * sc * 0.55];
+    o += poly(ribbon([c, back], [7 * sc, 3 * sc]), col, 0);
+    o += `<ellipse cx="${f2(c[0])}" cy="${f2(c[1])}" rx="${f2(7 * sc)}" ry="${f2(4 * sc)}" fill="${col}"/>`;
+    s += o;
   }
   return s;
 }
