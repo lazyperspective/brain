@@ -364,6 +364,50 @@ def sea_noise():
     return dict(n1=n1, n2=n2, n3=n3, n4=n4)
 
 
+def child_layer(X, Y):
+    """the child in her white smock, seen from behind, flying the kite. returns colour, alpha."""
+    cx, cy = CHILD
+    skin = srgb8((222, 160, 116))
+    white_l = srgb8((255, 252, 242))
+    white_s = srgb8((170, 180, 230))
+    hair = srgb8((150, 100, 58))
+    col = np.zeros(X.shape + (3,), np.float32)
+    al = np.zeros(X.shape, np.float32)
+
+    def put(c, a):
+        nonlocal col, al
+        col = col * (1 - a[..., None]) + c * a[..., None]
+        al = al + (1 - al) * a
+
+    legs = np.minimum(sdf_capsule(X, Y, cx - 2.6, cy - 14, cx - 3.2, cy - 1, 1.5),
+                      sdf_capsule(X, Y, cx + 2.6, cy - 14, cx + 3.4, cy - 1, 1.5))
+    put(mix(skin * 0.7, skin, smoothstep(cx + 2, cx - 3, X)), cov(legs))
+    yt, yb = cy - 37, cy - 12
+    frac = np.clip((Y - yt) / (yb - yt), 0, 1)
+    halfw = 4.2 + 6.0 * frac ** 0.9
+    hem = yb + 1.2 * np.sin((X - cx) / 2.2)
+    smock = np.maximum(np.abs(X - cx - 0.5) - halfw, np.maximum(yt - Y, Y - hem))
+    lit_side = smoothstep(cx + 4, cx - 6, X)
+    folds = 0.5 + 0.5 * np.cos((X - cx) / (halfw + 0.1) * 5.5)
+    scol = mix(white_s, white_l, np.clip(0.25 + 0.75 * lit_side - 0.15 * folds * (1 - lit_side), 0, 1))
+    put(scol, cov(smock))
+    hx, hy = HAND
+    arm_up = sdf_capsule(X, Y, cx - 3.5, cy - 35, hx, hy, 1.5)
+    put(mix(skin, skin * 1.08, 0.5), cov(arm_up))
+    sx, sy = cx - 3.5 + 0.3 * (hx - cx + 3.5), cy - 35 + 0.3 * (hy - cy + 35)
+    put(white_l, cov(sdf_capsule(X, Y, cx - 3.5, cy - 35, sx, sy, 2.4)))
+    arm_dn = sdf_capsule(X, Y, cx + 5.5, cy - 34, cx + 8, cy - 21, 1.5)
+    put(skin * 0.75, cov(arm_dn))
+    put(white_s * 1.05, cov(sdf_capsule(X, Y, cx + 5.5, cy - 34, cx + 6.5, cy - 29, 2.3)))
+    neck = sdf_capsule(X, Y, cx, cy - 37, cx, cy - 40, 1.8)
+    put(skin * 0.9, cov(neck))
+    hd_ = np.hypot((X - cx + 0.3) / 1.0, (Y - (cy - 43)) / 1.08) - 5.0
+    put(mix(hair * 0.75, hair * 1.3, smoothstep(cx + 3, cx - 4, X) * smoothstep(cy - 38, cy - 47, Y)), cov(hd_))
+    ribbon = sdf_capsule(X, Y, cx - 4.5, cy - 44.5, cx + 4.5, cy - 45.5, 0.8)
+    put(srgb8((220, 50, 50)), cov(ribbon) * (hd_ < 0.6))
+    return col, al
+
+
 def build_static():
     t0 = __import__('time').time()
     yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
@@ -402,7 +446,7 @@ def build_static():
     # trough in the lee of the foreground dune crest
     lit -= 0.22 * smoothstep(-90, -6, crest_d) * (crest_d < 0) * smoothstep(-130, -60, crest_d + 0 * X)
     lit = np.clip(lit, 0.45, 1.2)
-    sand_lit = srgb8((248, 226, 178))
+    sand_lit = srgb8((250, 232, 194))
     sand_shade = srgb8((206, 188, 206))
     sand = mix(sand_shade, sand_lit, smoothstep(0.62, 1.0, lit)) * (0.9 + 0.1 * lit)[..., None]
     far = smoothstep(1250, 950, Y)
@@ -464,44 +508,13 @@ def build_static():
     hs = ndimage.gaussian_filter(hs, 4) * (~headm) * beach
     ref = mix(ref, ref * srgb8((150, 150, 215)) * 1.5, 0.75 * hs)
 
-    # ---- child (static part)
+    # ---- child: only her shadow is on the canvas layer; she is painted as a sprite
     cx, cy = CHILD
-    ch = np.zeros((H, W), np.float32)
     sub = (slice(int(cy - 70), int(cy + 40)), slice(int(cx - 40), int(cx + 40)))
     Xs, Ys = X[sub], Y[sub]
-    skin = srgb8((214, 156, 112))
-    white_l = srgb8((255, 252, 240))
-    white_s = srgb8((176, 184, 226))
-    hair = srgb8((136, 92, 56))
     col = ref[sub].copy()
-    # reflection in the wet sand / shallow water, then shadow on the sand
-    refl = cov(sdf_capsule(Xs, 2 * cy - Ys, cx, cy - 26, cx, cy - 12, 6.0), 2.5) * 0.35
-    col = mix(col, srgb8((236, 236, 240)), refl)
-    shadow = cov(sdf_capsule(Xs, Ys, cx + 2, cy, cx + 26, cy - 10, 3.0), 2.0)
-    col = mix(col, col * srgb8((140, 140, 210)) * 1.6, 0.8 * shadow)
-    legs = np.minimum(sdf_capsule(Xs, Ys, cx - 3, cy - 14, cx - 3.5, cy - 1, 1.6),
-                      sdf_capsule(Xs, Ys, cx + 3, cy - 14, cx + 3.5, cy - 1, 1.6))
-    col = mix(col, skin * 0.85, cov(legs))
-    # smock: trapezoid
-    yt, yb = cy - 37, cy - 13
-    frac = np.clip((Ys - yt) / (yb - yt), 0, 1)
-    halfw = 4.5 + 6.5 * frac
-    smock = np.maximum(np.abs(Xs - cx - 0.5) - halfw, np.maximum(yt - Ys, Ys - yb - 1.5 * np.sin((Xs - cx) / 2.5)))
-    lit_side = smoothstep(cx + 3, cx - 5, Xs)
-    scol = mix(white_s, white_l, 0.35 + 0.65 * lit_side)
-    col = mix(col, scol, cov(smock))
-    # arms: right arm raised to the string, left arm down
-    arm_up = sdf_capsule(Xs, Ys, cx - 3, cy - 35, HAND[0], HAND[1], 1.7)
-    sleeve = sdf_capsule(Xs, Ys, cx - 3, cy - 35, cx - 6.5, cy - 44, 2.6)
-    arm_dn = sdf_capsule(Xs, Ys, cx + 5, cy - 34, cx + 8, cy - 21, 1.6)
-    col = mix(col, skin, cov(arm_up))
-    col = mix(col, skin * 0.8, cov(arm_dn))
-    col = mix(col, white_l, cov(sleeve))
-    # head (seen from behind: mostly hair)
-    hd_ = np.hypot(Xs - cx + 0.5, Ys - (cy - 42)) - 5.2
-    col = mix(col, mix(hair * 0.8, hair * 1.25, smoothstep(cx + 3, cx - 4, Xs)), cov(hd_))
-    ear = np.hypot(Xs - cx + 5, Ys - (cy - 41)) - 1.3
-    col = mix(col, skin, cov(ear) * 0.8)
+    shadow = cov(sdf_capsule(Xs, Ys, cx + 2, cy, cx + 24, cy - 9, 2.6), 2.0)
+    col = mix(col, col * srgb8((140, 140, 210)) * 1.5, 0.8 * shadow)
     ref[sub] = col
     tier[int(cy - 75):int(cy + 30), int(cx - 35):int(cx + 40)] = 1.0
 

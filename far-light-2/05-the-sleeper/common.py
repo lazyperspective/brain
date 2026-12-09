@@ -38,7 +38,7 @@ def smoothstep(e0, e1, x):
 
 def mix(a, b, t):
     t = np.asarray(t)
-    if t.ndim and np.ndim(a) and np.shape(a)[-1] == 3 and t.shape[-1:] != (3,):
+    if t.ndim and t.shape[-1] not in (1, 3):
         t = t[..., None]
     return a + (b - a) * t
 

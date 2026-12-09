@@ -129,8 +129,8 @@ def pj(P):
 
 
 # ------------------------------------------------------------------ scene constants
-SUN = np.array([636.0, 742.0])
-SUN_R = 74.0
+SUN = np.array([628.0, 704.0])
+SUN_R = 84.0
 
 
 # ================================================================== sky
@@ -194,9 +194,9 @@ def rock(kind, top, bot):
         if kind == "lit2":
             return mix(GOLD, mix(ORANGE, DEEP, 0.15), sstep(0.0, 0.7, t))
         if kind == "mid":
-            return mix(mix(ORANGE, DEEP, 0.15), mix(ORANGE, DEEP, 0.62), t)
+            return mix(mix(ORANGE, DEEP, 0.35), mix(ORANGE, DEEP, 0.75), t)
         if kind == "shade":
-            return mix(mix(TEAL, ORANGE, 0.18), DEEP, sstep(0.0, 0.8, t))
+            return mix(mix(TEAL, DEEP, 0.3), DEEP, sstep(0.0, 0.8, t))
         if kind == "cool":
             return mix(mix(TEAL, SLATE, 0.3), DEEP, sstep(0.0, 0.9, t))
         if kind == "coolmid":
@@ -275,17 +275,19 @@ def prow(L, side, top_in, top_edge, bot_in, bot_edge, peak, rng, lit_frac, kinds
     L.poly(faceA, rock(kinds[0], top - 20, bot + 100))
     # strata: thin tilted shadow lines with sunlit lips, interrupted
     for y in ys:
-        if rng.random() < 0.25:
+        if rng.random() < 0.55:
             continue
         xs = np.interp(y, eA[:, 1], eA[:, 0])
         xe = np.interp(y, eR[:, 1], eR[:, 0])
-        tilt = -0.10 * side
+        tilt = -0.16 * side * rng.uniform(0.6, 1.4)
         L.poly([(xs, y + tilt * 0 + 10), (xe, y + 10 + tilt * (xe - xs)), (xe, y + 18 + tilt * (xe - xs)),
                 (xs, y + 14)], DEEP, 0.45)
         L.poly([(xs, y + 8.5), (xe, y + 8.5 + tilt * (xe - xs)), (xe, y + 10.5 + tilt * (xe - xs)),
                 (xs, y + 10.5)], lip, 0.9)
     # sunlit edge along the arete on the summit side
     L.poly(np.concatenate([[peak], eA[:3], (eA[:3] + [side * -4, 0])[::-1]]), lip, 0.7)
+    if side > 0:
+        L.poly(np.concatenate([eR, (eR + [5, 0])[::-1]]), lip, 0.8)
     # vertical fracture lines in the turned face
     for j in range(2):
         f = rng.uniform(0.3, 0.8)
@@ -300,11 +302,11 @@ def build_walls(L):
     lipL = mix(GOLD, CREAM, 0.3)
     # ---------- left wall: three receding prows, canyon faces take the sun
     L.poly([(-20, -20), (240, -20), (300, 1600), (-20, 1600)], rock("shade", 0, 1600))
-    prow(L, -1, (150, 470), (262, 440), (180, 1610), (380, 1610), (232, 380), rng, 0.55,
+    prow(L, -1, (150, 470), (262, 440), (180, 1610), (380, 1610), (232, 380), rng, 0.42,
          ("lit", "shade"), lipL)
-    prow(L, -1, (40, 170), (215, 150), (60, 1610), (318, 1610), (180, 90), rng, 0.6,
+    prow(L, -1, (40, 170), (215, 150), (60, 1610), (318, 1610), (180, 90), rng, 0.40,
          ("lit2", "mid"), lipL)
-    prow(L, -1, (-30, -20), (150, -20), (-30, 1610), (215, 1610), (100, -40), rng, 0.62,
+    prow(L, -1, (-30, -20), (150, -20), (-30, 1610), (215, 1610), (100, -40), rng, 0.45,
          ("lit", "shade"), lipL)
     # ---------- right wall: two prows in shadow with gold rims
     lipR = mix(GOLD, ORANGE, 0.25)
@@ -558,12 +560,12 @@ def plume_lobes(t):
             ph = rng.uniform(0, 1)
             for k in range(K):
                 s = ((k + 2 * t + ph) / K) % 1.0
-                y = base_y - 50 - 360 * s ** 0.85
-                x = gx + lat * (0.6 + 0.8 * s) + lean * s ** 1.4 + 18 * np.sin(TAU * (s * 1.3 + 0.27 * i + 0.4 * stream))
-                r = 58 + 80 * s ** 0.8
-                a = sstep(0.0, 0.06, s) * (1 - sstep(0.6, 1.0, s))
-                soft = 90 * sstep(0.3, 0.95, s)
-                out.append((-(s + 0.01 * stream) * 10 - 0.0, x, y, r, a, soft))
+                # rise fast then stall; grow, then sink back behind the newer lobes below
+                y = base_y - 40 - 250 * (1 - (1 - s) ** 1.6)
+                x = gx + lat * (0.6 + 0.8 * s) + lean * s ** 1.2 + 18 * np.sin(TAU * (s * 1.3 + 0.27 * i + 0.4 * stream))
+                r = (46 + 80 * s ** 0.8) * (1 - 0.75 * sstep(0.72, 1.0, s))
+                a = sstep(0.0, 0.05, s)
+                out.append((-(s + 0.01 * stream) * 10 - 0.0, x, y, r, a, i))
         # churning base: lobes that orbit and breathe in place
         for k in range(9):
             ang = np.pi * (0.0 + k / 8.0)
@@ -577,12 +579,36 @@ def plume_lobes(t):
         # the burst at the gate mouth
         for k in range(4):
             f = ((k + 2 * t) / 4) % 1.0
-            x = gx + (k - 1.5) * 4 + 30 * np.sin(TAU * (f + 0.25 * i)) * f
+            x = gx + 30 * np.sin(TAU * (f + 0.25 * i)) * f
             y = gy + 8 + 70 * f
             r = 14 + 34 * f
-            out.append((0.5 + f * 0.4, x, y, r, sstep(0.0, 0.1, f), 0.0))
+            out.append((0.5 + f * 0.4, x, y, r, sstep(0.0, 0.1, f), i))
     out.sort(key=lambda q: q[0])
     return out
+
+
+def lobe_masks(x, y, r, light=(0.10, -0.30)):
+    pm = disc(x, y, r)
+    if pm is None:
+        return None
+    reg, m = pm
+    xx = XX[reg[0]:reg[1], reg[2]:reg[3]]
+    yy = YY[reg[0]:reg[1], reg[2]:reg[3]]
+    lx, ly = light
+    lit = np.clip(0.5 - (np.hypot(xx - (x + lx * r), yy - (y + ly * r)) - r * 0.90), 0, 1)
+    mid = np.clip(0.5 - (np.hypot(xx - (x + lx * 0.4 * r), yy - (y + ly * 0.4 * r)) - r * 0.97), 0, 1)
+    return reg, m, mid * m, lit * m
+
+
+def draw_mass(L, lobes):
+    """paint a billow mass in passes, so shading only shows on the mass's underside and in the
+    scallop gaps, like a lithographer's cut-stencil cloud"""
+    ms = [(lobe_masks(x, y, r), a) for _, x, y, r, a, _s in lobes if a > 0.003]
+    for k, col in ((2, SHADE), (3, MIDT), (4, FOAM)):
+        for mk, a in ms:
+            if mk is None:
+                continue
+            L.paint((mk[0], mk[1 if k == 2 else k - 1]), col, a)
 
 
 def draw_plumes(L, t):
@@ -590,24 +616,28 @@ def draw_plumes(L, t):
     for P in plume_specs():
         gx, gy = P["g"]
         L.poly([(gx - 16, gy - 4), (gx + 16, gy - 4), (gx + 52, gy + 90), (gx - 52, gy + 90)], FOAM)
-    for _, x, y, r, a, soft in plume_lobes(t):
-        draw_lobe(L, x, y, r, a, soft=soft)
+    lobes = plume_lobes(t)
+    cols = [q for q in lobes if q[0] < 1.0]
+    base = [q for q in lobes if q[0] >= 1.0]
+    for P in plume_specs():
+        draw_mass(L, [q for q in cols if q[5] == P["i"]])
+    draw_mass(L, base)
 
 
 def mist(t):
     acc = np.zeros((H, W), np.float32)
     rng = np.random.default_rng(11)
-    for j in range(26):
-        x0 = rng.uniform(260, 1000)
-        y0 = rng.uniform(1300, 1560)
-        rise = rng.uniform(220, 460)
-        drift = rng.uniform(-60, 60)
-        rad = rng.uniform(80, 170)
+    for j in range(14):
+        x0 = rng.uniform(300, 960)
+        y0 = rng.uniform(1250, 1450)
+        rise = rng.uniform(220, 420)
+        drift = rng.uniform(-50, 50)
+        rad = rng.uniform(140, 230)
         ph = rng.uniform(0, 1)
         f = (t + ph) % 1.0
         cy, cx = y0 - rise * f, x0 + drift * f
         r = rad * (0.7 + 0.7 * f)
-        a = np.sin(np.pi * f) ** 1.5 * 0.42
+        a = np.sin(np.pi * f) ** 1.5 * 0.24
         pad = int(r * 1.8)
         y0i, y1i = int(max(cy - pad, 0)), int(min(cy + pad, H))
         x0i, x1i = int(max(cx - pad * 1.3, 0)), int(min(cx + pad * 1.3, W))
@@ -623,29 +653,37 @@ def mist(t):
 def draw_river(img, t):
     top = 1515
     m = sstep(top - 1.5, top + 1.5, YY)
-    col = vgrad(mix(TEAL, SLATE, 0.2), DEEP, top, H)(YY, XX)
+    col = vgrad(mix(TEAL, SLATE, 0.25), DEEP, top, H)(YY, XX)
     img[:] = mix(img, col, m[..., None])
     L = Layer(img)
-    rng = np.random.default_rng(21)
-    for row in range(16):
-        y = 1535 + row * 20 + row * row * 1.15
-        n = 5
-        off = rng.uniform(0, 1)
-        for k in range(n):
-            x = ((k + t + off) / n % 1.0) * (W + 500) - 250
-            ln = 30 + row * 8
-            th = 1.2 + row * 0.3
-            L.poly([(x - ln, y), (x, y - th), (x + ln, y), (x, y + th)], mix(CREAM, TEAL, 0.35), 0.8, cover=False)
+    # rows of foam dashes drifting toward the viewer; a row's pattern depends only on its
+    # position, so the stream repeats exactly every 2 s
+    K = 12
+    for k in range(K):
+        s = ((k + 2 * t) / K) % 1.0
+        y = 1600 + 330 * s ** 1.6
+        sc = 0.35 + 1.1 * s
+        a = sstep(0.0, 0.08, s)
+        for j in range(9):
+            x = 60 + j * 125 + 40 * np.sin(j * 2.1 + s * 3.0) + (j % 2) * 30
+            ln = (22 + 26 * ((j * 7) % 3)) * sc
+            th = (1.0 + 1.0 * ((j * 5) % 2)) * sc
+            L.poly([(x - ln, y), (x - ln * 0.2, y - th), (x + ln, y), (x - ln * 0.2, y + th)],
+                   mix(CREAM, TEAL, 0.32), 0.85 * a, cover=False)
 
 
 def build_foreground(L):
     left = [(-10, 1650), (110, 1600), (240, 1650), (330, 1700), (410, 1790), (455, 1930), (-10, 1930)]
     L.poly(left, vgrad(mix(DEEP, TEAL, 0.25), DEEP * 0.75, 1600, 1920))
     facet = [(110, 1608), (240, 1658), (330, 1708), (290, 1930), (140, 1930)]
-    L.poly(facet, vgrad(mix(DEEP, ORANGE, 0.3), DEEP * 0.8, 1600, 1920))
+    L.poly(facet, vgrad(mix(DEEP, TEAL, 0.55), DEEP * 0.8, 1600, 1920))
     rim = [(-10, 1650), (110, 1600), (240, 1650), (330, 1700), (410, 1790),
            (404, 1797), (325, 1708), (238, 1660), (110, 1609), (-10, 1659)]
     L.poly(rim, mix(ORANGE, GOLD, 0.45))
+    plane = [(240, 1660), (330, 1708), (404, 1797), (440, 1930), (330, 1930)]
+    L.poly(plane, vgrad(mix(TEAL, SLATE, 0.4), DEEP, 1660, 1930))
+    for y0, x0, x1 in ((1760, 150, 300), (1830, 120, 340)):
+        L.poly([(x0, y0), (x1, y0 + 14), (x1, y0 + 17), (x0, y0 + 3)], mix(ORANGE, GOLD, 0.45), 0.7)
     right = [(1090, 1690), (990, 1720), (905, 1800), (865, 1930), (1090, 1930)]
     L.poly(right, vgrad(mix(DEEP, SLATE, 0.25), DEEP * 0.75, 1690, 1920))
     rimr = [(1090, 1690), (990, 1720), (905, 1800), (911, 1803), (993, 1728), (1090, 1699)]
@@ -653,18 +691,22 @@ def build_foreground(L):
 
 
 def draw_birds(img, t):
+    """two gulls circling in the canyon, one loop per 2 s, three wingbeats per loop"""
     L = Layer(img)
     for j in range(2):
         ang = TAU * (t + 0.5 * j)
-        cx = 560 + 165 * np.cos(ang)
-        cy = 1010 + 52 * np.sin(ang) + 14 * j
-        sc = 1.0 + 0.2 * np.sin(ang)
+        cx = 600 + 175 * np.cos(ang)
+        cy = 905 + 46 * np.sin(ang) + 18 * j
+        sc = 1.0 + 0.22 * np.sin(ang)        # nearer when lower in the loop
         flap = np.sin(TAU * (3 * t + 0.3 * j))
-        wing = 3.2 * flap
-        sp = 11 * sc
-        pts = [(-sp, -2 + wing), (-sp * 0.45, -3.0 + wing * 0.4), (0, 0), (sp * 0.45, -3.0 + wing * 0.4),
-               (sp, -2 + wing), (sp * 0.45, -1.1 + wing * 0.3), (0, 2.0), (-sp * 0.45, -1.1 + wing * 0.3)]
-        L.poly([(cx + x, cy + y * sc) for x, y in pts], DEEP, ss=8)
+        wing = 5.5 * flap
+        sp = 19 * sc
+        bank = 0.18 * np.cos(ang)
+        pts = [(-sp, -3 + wing), (-sp * 0.5, -5.0 + wing * 0.45), (-1.2, -0.6), (0, 0.4), (1.2, -0.6),
+               (sp * 0.5, -5.0 + wing * 0.45), (sp, -3 + wing), (sp * 0.48, -1.4 + wing * 0.35),
+               (1.4, 1.6), (0, 3.2), (-1.4, 1.6), (-sp * 0.48, -1.4 + wing * 0.35)]
+        pts = [(cx + x * sc, cy + (y + bank * x) * sc) for x, y in pts]
+        L.poly(pts, DEEP * 0.9, ss=8)
 
 
 # ================================================================== print simulation
@@ -749,9 +791,9 @@ def render(fi):
     raycol = mix(mix(CREAM, GOLD, 0.65), CREAM, sstep(150, 700, rr)[..., None])
     img = mix(img, raycol, np.clip(rayamt, 0, 1)[..., None])
     # sun disc, half sunk behind the crest
-    sd = disc(SUN[0], SUN[1], SUN_R)
     Ls = Layer(img)
-    Ls.paint(sd, mix(CREAM, PAPER, 0.5))
+    Ls.paint(disc(SUN[0], SUN[1], SUN_R + 7), mix(CREAM, GOLD, 0.35))
+    Ls.paint(disc(SUN[0], SUN[1], SUN_R), mix(CREAM, PAPER, 0.3) * 1.015)
     img = over(img, S["back"])
     img = over(img, S["mid"])
     draw_engineer(img, t)
@@ -764,7 +806,7 @@ def render(fi):
     J = Layer(img)
     draw_plumes(J, t)
     m2 = mist(t + 0.5)
-    img = mix(img, mix(CREAM, SLATE, 0.06), (np.clip(m2 * 1.3, 0, 1) * 0.75 * sstep(1520, 1200, YY))[..., None])
+    img = mix(img, mix(CREAM, SLATE, 0.06), (np.clip(m2, 0, 1) * 0.5 * sstep(1450, 1150, YY))[..., None])
     # foreground spray veil in front of everything low
     veil = sstep(1560, 1700, YY) * (1 - sstep(1760, 1920, YY)) * 0.25
     img = mix(img, CREAM, veil[..., None])

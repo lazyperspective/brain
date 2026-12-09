@@ -155,11 +155,13 @@ def berg_sdf(px, py, pz):
     fl0 = worley_f2f1(wx / 13.0 + 1.1, wz / 13.0)
     fl1 = worley_f2f1(wx / 4.6, wz / 4.6)
     fl2 = worley_f2f1(wx / 1.5 + 3.3, wz / 1.5)
-    fade_top = min(1.0, max(0.0, (top - y) / 12.0))
+    ftop = 3.0 + 9.0 * (0.5 + 0.5 * fbm3(x * 0.11, 0.5, z * 0.11, 2))
+    fade_top = min(1.0, max(0.0, (top - ftop - y) / 26.0))
+    fade_top = fade_top * fade_top * (3.0 - 2.0 * fade_top)
     an = fbm3(x * 0.018 + 7.0, y * 0.012, z * 0.018, 3)
     an = min(1.0, max(0.0, (an + 0.15) / 0.4))
     amp = 0.15 + 1.5 * an * an * (3.0 - 2.0 * an)
-    d += fade_top * ((0.8 + 1.4 * an) * (1.0 - math.exp(-fl0 * 2.0)) + amp * 1.1 * (1.0 - math.exp(-fl1 * 2.2)) + 0.25 * (1.0 - math.exp(-fl2 * 2.5)))
+    d += fade_top * ((0.5 + 0.9 * an) * (1.0 - math.exp(-fl0 * 2.0)) + amp * 1.1 * (1.0 - math.exp(-fl1 * 2.2)) + 0.25 * (1.0 - math.exp(-fl2 * 2.5)))
     # faint horizontal strata
     d += 0.12 * math.sin(y * 0.7 + 3.0 * fbm3(x * 0.04, y * 0.05, z * 0.04, 2))
     # wave-cut notch at the waterline
@@ -223,9 +225,9 @@ def sky(dx, dy, dz):
     b = 0.70 + 0.02 * hz + 0.02 * glow * (0.4 + hz)
     # higher up: pale blue, a touch darker
     up = min(1.0, e * 2.0)
-    r = r * (1.0 - 0.30 * up)
-    g = g * (1.0 - 0.17 * up)
-    b = b * (1.0 - 0.01 * up)
+    r = r * (1.0 - 0.36 * up)
+    g = g * (1.0 - 0.18 * up)
+    b = b * (1.0 + 0.04 * up)
     return r, g, b
 
 
@@ -275,22 +277,30 @@ def shade_ice(px, py, pz, dx, dy, dz, foot):
     sh = sh * sh * (3.0 - 2.0 * sh)
     ndl = max(0.0, nx * sx + ny * sy + nz * sz)
     # sky light: hemisphere, bluish from the open fog
-    skyv = (0.40 + 0.35 * ny) * ao
+    skyv = (0.36 + 0.34 * ny) * ao
     # ice: snowy white where open, glacial blue in occluded/fluted parts
     blue = (1.0 - ao * cav) ** 1.1
     blue = min(1.0, blue * 1.4 + 0.15 * (1.0 - ny) * 0.5)
     alr = 0.93 - 0.62 * blue
     alg = 0.95 - 0.26 * blue
     alb = 0.97 - 0.03 * blue
-    sun_r, sun_g, sun_b = 1.12, 0.90, 0.76
-    sk_r, sk_g, sk_b = 0.50, 0.64, 0.80
-    sunk = 0.95 * ndl * sh
+    sun_r, sun_g, sun_b = 1.15, 0.92, 0.76
+    sk_r, sk_g, sk_b = 0.40, 0.60, 0.86
+    sunk = 1.05 * ndl * sh
     # subsurface: thin edges and flutes glow faintly blue-green
     sss = 0.06 * (1.0 - cav)
     r = alr * (sk_r * skyv * cav + sun_r * sunk) + sss * 0.25
     g = alg * (sk_g * skyv * cav + sun_g * sunk) + sss * 0.75
     b = alb * (sk_b * skyv * cav + sun_b * sunk) + sss * 0.95
-    # waterline notch and grottos are dim and saturated blue
+    # blue bands of refrozen meltwater crossing the ice diagonally
+    bnd = 0.0
+    for k in range(2):
+        u = px * (0.55 - 0.9 * k) + py - (62.0 + 30.0 * k) + 2.5 * fbm3(px * 0.04, py * 0.04, k * 3.0, 2)
+        bnd += math.exp(-(u / (1.3 + 0.8 * k)) ** 2)
+    bnd = min(1.0, bnd) * (1.0 if px < 10.0 else 0.0)
+    r = r * (1.0 - 0.55 * bnd)
+    g = g * (1.0 - 0.22 * bnd)
+    b = b * (1.0 - 0.02 * bnd)
     return r, g, b
 
 

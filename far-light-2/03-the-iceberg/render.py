@@ -56,7 +56,7 @@ def wave_components():
     rng = np.random.default_rng(3)
     comps = []
     # (harmonic n, count, amplitude m, mean direction, spread)
-    spec = [(1, 5, 0.008, -0.15, 0.55), (2, 6, 0.0016, 0.1, 0.9),
+    spec = [(1, 5, 0.005, -0.15, 0.55), (2, 6, 0.0012, 0.1, 0.9),
             (3, 7, 0.0006, 0.0, 1.2), (4, 7, 0.00025, 0.3, 1.5),
             (6, 8, 0.00008, 0.0, 2.0)]
     for n, cnt, amp, md, sp in spec:
@@ -85,7 +85,7 @@ def water_slopes(X, Z, fx, fz, t):
         sz += -kz * c
         lost += (a * math.hypot(kx, kz)) ** 2 * (1 - att * att)
     # slow standing swell: breathes in place, period 2 s
-    for kx, kz, a, ph in ((0.06, -0.21, 0.05, 0.3), (-0.11, -0.17, 0.04, 2.0)):
+    for kx, kz, a, ph in ((0.06, -0.21, 0.0, 0.3), (-0.11, -0.17, 0.0, 2.0)):
         att = np.exp(-0.5 * ((kx * fx) ** 2 + (kz * fz) ** 2))
         st = math.cos(math.pi * t + ph)
         s_ = np.cos(kx * X + kz * Z) * (a * att * st)
@@ -155,7 +155,7 @@ def draw_boat(t, ss=4):
         r = abs(2 * u / L)
         v = 0.42 + 0.30 * r ** 3 + (0.10 if u < 0 else 0.0) * r ** 4
         sheer.append((u, v))
-    water = [(L / 2 * 0.96, 0.0), (-L / 2 * 0.98, 0.0)]
+    water = [(L / 2 * 0.90, -0.35), (-L / 2 * 0.92, -0.35)]
     poly(sheer + water, hull)
     # pale rubbing strake just below the gunwale
     line([(u, v - 0.06) for u, v in sheer[2:-2]], strake, 0.05)
@@ -177,13 +177,16 @@ def draw_boat(t, ss=4):
 
     rgb = np.asarray(lay_rgb.resize((bw, bh), Image.LANCZOS), np.float32) / 255.0
     a = np.asarray(lay_a.resize((bw, bh), Image.LANCZOS), np.float32) / 255.0
+    wl_eff = wl - bob * pxm
+    rows = np.arange(bh)[:, None] + y0
+    a = a * np.clip(wl_eff - rows + 0.5, 0, 1)
     rgb = (np.clip(rgb, 0, 1) ** 2.2) / np.maximum(a[..., None], 1e-3)
     rgb = np.where(a[..., None] > 1e-3, rgb, 0)
     # mirrored layer for reflection (about the waterline row)
     tip_r = P(3.30, 1.96); tip_l = P(-1.42, 1.84)
     drips = [((tip_r[0] / ss + x0), (tip_r[1] / ss + y0)),
              ((tip_l[0] / ss + x0), (tip_l[1] / ss + y0))]
-    return x0, y0, rgb, a, wl, drips
+    return x0, y0, rgb, a, wl_eff, drips
 
 
 def composite_layer(dst, rgb, a, x0, y0):
@@ -376,7 +379,7 @@ def make_plate():
 
 
 GRAIN_AMT = 0.62
-SAT = 1.7
+SAT = 2.1
 EXPO = 0.80
 YY, XX = np.mgrid[0:H, 0:W].astype(np.float32)
 RR = np.sqrt(((XX - W / 2) / (W / 2)) ** 2 * 0.56 + ((YY - H / 2) / (H / 2)) ** 2 * 1.0) / math.sqrt(1.56) * 1.18
@@ -419,7 +422,7 @@ def tone(E):
 
 
 FRAC = np.array([0.31, 0.36, 0.33], np.float32) * 0.86
-WHITE = np.array([0.97, 0.92, 0.80], np.float32)
+WHITE = np.array([0.96, 0.93, 0.84], np.float32)
 NORM = WHITE / (FRAC @ DYE * (1.0 / (1 + 0.22) * 1.22))
 
 
@@ -435,7 +438,7 @@ def autochrome(S, plate):
     out = (cov[..., 0:1] * tau[..., 0:1]) * DYE[0] + (cov[..., 1:2] * tau[..., 1:2]) * DYE[1] \
         + (cov[..., 2:3] * tau[..., 2:3]) * DYE[2]
     # plate mottling (density and slight colour unevenness)
-    out *= (1 + 0.05 * mott[..., 0:1] + 0.035 * mott)
+    out *= (1 + 0.07 * mott[..., 0:1] + 0.06 * mott)
     # scan: slight optical softness of the grain itself
     out = np.stack([ndimage.gaussian_filter(out[..., c], 0.45) for c in range(3)], -1)
     # normalisation: neutral highlights to a warm cream
@@ -473,7 +476,7 @@ class Scene:
         idx = ndimage.distance_transform_edt(inv, return_distances=False, return_indices=True)
         self.refl = self.refl[idx[0], idx[1]]
         # slight softening of the reflected scene (long exposure, tiny ripples)
-        self.refl_s = np.stack([ndimage.gaussian_filter(self.refl[..., c], 2.0) for c in range(3)], -1)
+        self.refl_s = np.stack([ndimage.gaussian_filter(self.refl[..., c], (5.0, 1.5)) for c in range(3)], -1)
         self.plate = make_plate()
         # arch-opening mask (screen space) from the static depth: far pixels
         # inside the berg's silhouette band
@@ -492,7 +495,7 @@ class Scene:
         ma = ba[::-1]
         wl_i = int(round(wl))
         # mirrored about the waterline row
-        my0 = int(2 * wl - (y0 + ba.shape[0]))
+        my0 = int(round(2 * wl - (y0 + ba.shape[0])))
         composite_layer(refl, mrgb, ma, x0, my0)
         # --- water
         sx, sz, lost = water_slopes(self.X, self.Z, self.fx, self.fz, t)
@@ -505,12 +508,17 @@ class Scene:
             for m in range(3):
                 age = ((t / PERIOD * 3 + m / 3.0 + 0.37 * k) % 1.0) * 0.66
                 rad = 0.15 + 2.2 * age
-                env = np.exp(-((r[near] - rad) / 0.18) ** 2) * (1 - age / 0.66) * 0.07
+                env = np.exp(-((r[near] - rad) / 0.18) ** 2) * (1 - age / 0.66) * 0.012
                 ph = np.sin((r[near] - rad) * 20.0)
                 sz[near] += env * ph * ((self.Z[near] - Zd) / (r[near] + 1e-3))
                 sx[near] += env * ph * ((self.X[near] - Xd) / (r[near] + 1e-3))
-        dyv = -2.0 * F * sz * 0.30
+        dyv = -2.0 * F * sz * 0.20
         dxv = 2.0 * F * sx * self.sin_a * 0.6
+        # near the boat the reflection stays attached at the waterline
+        pxm = F / BOAT_Z
+        inb = (self.ii > x0 - 10) & (self.ii < x0 + brgb.shape[1] + 10) & (self.jj >= wl - 2)
+        att = np.clip((self.jj[inb] - wl) / (1.6 * pxm), 0, 1)
+        dyv[inb] *= att; dxv[inb] *= att
         rows = np.clip(self.jj + dyv, HZ + 1, H - 1)
         cols = np.clip(self.ii + dxv, 0, W - 1)
         rs = np.stack([ndimage.map_coordinates(refl[..., c], [rows, cols], order=1, mode='nearest')
@@ -518,9 +526,9 @@ class Scene:
         cosi = np.clip(self.sin_a + sz * 1.0, 0.002, 1)
         fr = 0.02 + 0.98 * (1 - cosi) ** 5
         fr = fr[:, None]
-        body = np.array([0.030, 0.046, 0.040], np.float32)
+        body = np.array([0.022, 0.048, 0.040], np.float32)
         Tf = self.Tf[:, None]
-        wc = fr * rs * np.array([0.90, 0.97, 0.93], np.float32) + (1 - fr) * (Tf * body + (1 - Tf) * self.skyw)
+        wc = fr * rs * np.array([0.84, 0.97, 0.90], np.float32) + (1 - fr) * (Tf * body + (1 - Tf) * self.skyw)
         img[self.jj, self.ii] = wc
         # --- fog: low bank over the water, wisps drifting through the arch
         fg = self.fog
@@ -542,7 +550,9 @@ class Scene:
         band[rr] += farb * np.clip(0.5 + 0.6 * n2, 0, 1) ** 2 * 0.35
         # the fog is behind the boat
         fogcol = np.array([0.83, 0.79, 0.76], np.float32)
-        a = np.clip(band, 0, 0.8)[..., None]
+        # nothing of the fog bank lies nearer than the boat
+        near = np.clip((wl + 4 - band_y) / 10.0, 0, 1)[:, None]
+        a = np.clip(band * near, 0, 0.8)[..., None]
         img = img * (1 - a) + fogcol * a
         # --- boat on top
         composite_layer(img, brgb_f, ba, x0, y0)
