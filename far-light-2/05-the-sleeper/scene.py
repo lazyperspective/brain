@@ -287,6 +287,27 @@ def sky_color(X, Y):
     top_lit = smoothstep(HORIZON - 30, HORIZON - 120, Y + 25 * cl)
     ccol = mix(srgb8((214, 206, 222)), srgb8((255, 248, 232)), top_lit)
     c = mix(c, ccol, dens * band)
+    # a summer cumulus, high on the right, lit from the upper left
+    r = rng(23)
+    blobs = [(905, 250, 150), (760, 300, 115), (1040, 190, 140), (650, 345, 80), (840, 175, 105),
+             (990, 330, 120), (560, 372, 52), (720, 220, 70), (1090, 330, 110)]
+    dens2 = np.zeros_like(X)
+    litc = np.zeros_like(X)
+    en = fbm(X.shape, 38, 24, 4)
+    for bx, by, br in blobs:
+        dd = np.hypot(X - bx, (Y - by) * 1.15) / br
+        f = smoothstep(1.05, 0.80, dd + 0.16 * en)
+        nxx = (X - bx) / br
+        nyy = (Y - by) / br
+        l = np.clip(0.55 - 0.6 * nxx - 0.75 * nyy, 0, 1)
+        litc = np.where(f > dens2, l, litc) * 0 + np.maximum(litc * (dens2 >= f), l * (f > dens2)) + litc * (f <= dens2) * 0
+        dens2 = np.maximum(dens2, f)
+    base = smoothstep(395, 330, Y + 20 * en)  # flat-ish base
+    dens2 *= base
+    litc = np.clip(litc * smoothstep(400, 200, Y) + 0.15 * en, 0, 1)
+    ccol2 = mix(srgb8((196, 192, 226)), srgb8((255, 250, 236)), smoothstep(0.15, 0.75, litc))
+    ccol2 = mix(ccol2, srgb8((250, 226, 214)), 0.35 * smoothstep(0.8, 0.4, litc) * smoothstep(0.1, 0.4, litc))
+    c = mix(c, ccol2, dens2)
     # high thin streaks
     st = fbm(X.shape, 120, 31, 3)
     streak = np.clip(np.sin(Y / 23.0 + 3 * st) * 0.5 + 0.5, 0, 1) ** 6 * smoothstep(0.1, 0.5, ty) * smoothstep(0.85, 0.5, ty)
@@ -329,9 +350,9 @@ def swash(X, Y, t, fb):
     sy = shore_y(X[0])[None, :]
     sc = 1.0 + (Y - 1000) * 0.001
     ph = 2 * np.pi * (t - X / 1080.0 * 0.5)
-    e = sy + sc * (10 + 13 * np.sin(ph))
+    e = sy + sc * (16 + 21 * np.sin(ph))
     sheet = (Y >= sy - 2) & (Y < e)
-    col = mix(srgb8((180, 214, 212)), srgb8((214, 226, 236)), smoothstep(sy, e, Y))
+    col = mix(srgb8((150, 204, 206)), srgb8((206, 222, 240)), smoothstep(sy, e, Y))
     edge = np.exp(-((Y - e + 1.5) / (1.8 * sc)) ** 2) * np.clip(0.5 + 1.5 * fb['n3'], 0.2, 1)
     lace = np.exp(-((Y - e + 6 * sc + 3 * fb['n2']) / 1.5) ** 2) * (fb['n4'] > 0.1)
     return sheet, col, np.clip(edge + 0.7 * lace, 0, 1), e
@@ -457,9 +478,9 @@ def build_static():
     sand = mix(sand, sand * srgb8((236, 246, 255)) * 1.05, np.clip(-hv * 2.2, 0, 1) * 0.7)
     far = smoothstep(1330, 1030, Y)
     sand = mix(sand, srgb8((238, 224, 204)), 0.35 * far)
-    wet_w = 16 + 0.05 * (Y - 900)
+    wet_w = 26 + 0.07 * (Y - 900)
     wet = smoothstep(sy + wet_w + 10, sy + wet_w - 4, Y) * (Y >= sy)
-    sand = mix(sand, srgb8((184, 176, 184)), 0.55 * wet)
+    sand = mix(sand, srgb8((196, 204, 222)), 0.6 * wet)
     sand = mix(sand, srgb8((255, 238, 196)), 0.45 * smoothstep(0, 5, crest_d) * smoothstep(24, 6, crest_d))
     beach = ~sky & ~sea
     ref = np.where(beach[..., None], sand, ref)

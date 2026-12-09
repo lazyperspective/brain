@@ -24,8 +24,8 @@ def _pack(xs, ys, ang, a, b, T, seed, thick=0.9, alpha=1.0, mixT=None):
 # ---------------------------------------------------------------- grass
 def _tufts():
     r = rng(901)
-    spots = [(40, 1945, 1.25, 26), (170, 1905, 0.9, 14), (990, 1950, 1.3, 26), (860, 1915, 0.8, 12),
-             (440, 1830, 0.75, 14), (600, 1870, 0.55, 8)]
+    spots = [(40, 1945, 1.25, 30), (150, 1915, 0.95, 18), (990, 1950, 1.3, 30), (860, 1925, 0.85, 16),
+             (1070, 1880, 1.0, 14), (440, 1840, 0.7, 14)]
     for x in (230, 520, 760, 930, 1060):
         y = float(scene.foreground_crest(x)) + 8
         spots.append((x, y, 0.55 + 0.2 * r.random(), 12))
@@ -59,7 +59,7 @@ def grass(t):
     straw = srgb8((236, 210, 140))
     for tf in TUFTS:
         for bl in tf['blades']:
-            n = max(4, int(bl['L'] / (bl['w'] * 0.5)))
+            n = max(4, int(bl['L'] / (bl['w'] * 0.8)))
             s = np.linspace(0, 1, n)
             sway = 0.10 * np.sin(TAU * (t + tf['ph'] + 0.08 * bl['ph'])) + 0.04 * np.sin(TAU * (2 * t + bl['ph']))
             th = bl['ang'] + (bl['curv'] * s + sway * 1.6) * s
@@ -73,10 +73,10 @@ def grass(t):
             col = mix(col, straw, (s ** 2 * 0.7)[:, None])
             xs.append(px); ys.append(py)
             ang.append(th - np.pi / 2)
-            a.append(width * 0.95); b.append(width * 0.5)
+            a.append(width * 0.85 + 1.0); b.append(width * 0.55)
             T.append(col)
     return _pack(np.concatenate(xs), np.concatenate(ys), np.concatenate(ang), np.concatenate(a),
-                 np.concatenate(b), np.concatenate(T), 4401, thick=1.0, mixT=0.45)
+                 np.concatenate(b), np.concatenate(T), 4401, thick=1.0, mixT=0.3)
 
 
 # ---------------------------------------------------------------- kite

@@ -38,18 +38,33 @@ def _lic(noise, ang, L):
     return out
 
 
-def stroke_tex(shape, ang, L=16, seed=0, width=0.9, density=1.0):
-    """directional streak field, ~N(0,1): pencil strokes following angle field `ang` (radians)"""
+def stroke_tex(shape, ang, L=16, seed=0, width=0.9, density=1.0, hatch=0.6, spacing=4.2):
+    """directional pencil-stroke field, ~N(0,1).  Mix of (a) LIC-smeared noise (grainy streaks of
+    finite length) and (b) quasi-parallel hatching lines whose phase wanders slowly, broken into
+    strokes of varying pressure."""
     rng = np.random.default_rng(seed)
     n = rng.standard_normal(shape).astype(np.float32)
-    if density < 1.0:
-        # sparser seeds -> more separated strokes
-        n = np.where(rng.random(shape) < density, n * 2.0, n * 0.25).astype(np.float32)
     n = ndi.gaussian_filter(n, width)
     ang = np.broadcast_to(np.asarray(ang, np.float32), shape).astype(np.float32).copy()
     t = _lic(n, ang, int(L))
-    # pressure variation along strokes and between strokes (low-freq)
     t = (t - t.mean()) / (t.std() + 1e-9)
+    if hatch > 0:
+        yy, xx = np.mgrid[0:shape[0], 0:shape[1]].astype(np.float32)
+        wob = ndi.gaussian_filter(rng.standard_normal(shape).astype(np.float32), 30.0)
+        wob /= wob.std() + 1e-9
+        jit = ndi.gaussian_filter(rng.standard_normal(shape).astype(np.float32), 1.2)
+        jit /= jit.std() + 1e-9
+        perp = -xx * np.sin(ang) + yy * np.cos(ang)
+        hl = np.cos(2 * np.pi * perp / spacing + 2.0 * wob + 0.35 * jit)
+        hl = np.sign(hl) * np.abs(hl) ** 0.6
+        # strokes of finite length: modulate by a long LIC streak of coarse noise
+        n2 = ndi.gaussian_filter(rng.standard_normal(shape).astype(np.float32), 2.0)
+        seg = _lic(n2, ang, int(L * 1.6))
+        seg = (seg - seg.mean()) / (seg.std() + 1e-9)
+        hz = hl * (0.65 + 0.35 * np.tanh(seg))
+        hz = (hz - hz.mean()) / (hz.std() + 1e-9)
+        t = (1 - hatch) * t + hatch * hz
+        t = (t - t.mean()) / (t.std() + 1e-9)
     return t.astype(np.float32)
 
 
@@ -67,15 +82,14 @@ def sstep(e0, e1, x):
 
 
 def deposit(C, tex, tooth, burnish=0.0, grain=1.0):
-    """pencil coverage from pressure map C (0..1) and the stroke texture + paper tooth.
-    Light pressure only catches tooth peaks and stroke cores; heavy (burnished) pressure fills
-    the tooth and goes waxy-smooth."""
+    """pencil coverage from pressure map C (0..1), the stroke field and the paper tooth.
+    Light pressure leaves a broken film on tooth peaks and stroke cores; heavy (burnished)
+    pressure fills the tooth and goes waxy-smooth."""
     p = np.clip(C, 0, 1)
     burn = burnish * sstep(0.55, 1.0, p)
-    tt = (0.55 * tex + 0.55 * tooth) * (1 - 0.8 * burn) * grain
-    v = p - 0.5 + 0.22 * tt
-    D = np.clip(v * 2.6 + 0.5, 0, 1)
-    return D * sstep(0.0, 0.06, p)
+    D = p * 1.08 + (0.24 * tex + 0.26 * tooth) * (1 - 0.8 * burn) * (0.4 + 0.6 * np.sqrt(p)) * grain - 0.06
+    D = np.clip(D, 0, 1)
+    return sstep(0, 1, D) * sstep(0.0, 0.05, p)
 
 
 class RGBA:

@@ -77,7 +77,7 @@ def divide(T_lin, r1, r2, r3, jl, comp_bias=0.0, vib=1.0):
     _, Cc = pigment_at(comp, L)
     Cc = Cc * 0.75
     pc = np.clip((Cm - C) / (Cm + Cc + 1e-4), 0.035 * vib, 0.42) + comp_bias
-    pc = np.clip(pc, 0, 0.5)
+    pc = np.clip(pc, 0, 0.5) * (0.55 + 0.45 * smoothstep(0.3, 0.6, L))
     # main dabs greyed (a touch of complement on the palette) if still too strong
     ksat = np.clip((C + pc * Cc) / ((1 - pc) * Cm + 1e-4), 0.5, 1.0)
     role = np.where(r2 < pc, 1, np.where(r2 > 1 - 0.04 * vib, 2, 0))
@@ -225,7 +225,7 @@ def splat(img, hb, cv, weave, xs, ys, angs, As, Bs, cols, alphas, thicks, seeds)
 
 def finish(img, hb, cv, weave, relief=1.0):
     """light the paint relief and canvas from the upper left, return srgb uint8."""
-    ht = weave * 0.55 * (1 - 0.65 * cv) + hb * 1.0
+    ht = weave * 1.0 * (1 - 0.45 * cv) + hb * 1.0
     ht = ndimage.gaussian_filter(ht, 0.6)
     gx = np.zeros_like(ht); gy = np.zeros_like(ht)
     gx[:, 1:-1] = (ht[:, 2:] - ht[:, :-2]) * 0.5
