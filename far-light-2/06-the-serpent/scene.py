@@ -762,8 +762,8 @@ def dynamic_layer(t):
         sails(C, hub, sr, ang, 7000 + 100 * k, s)
 
     # ---------------- gulls wheeling around the head
-    for k, (gx, gy, rx_, ry_, sp_, ph) in enumerate([(560, 360, 120, 34, 18, 0.0), (520, 440, 90, 26, 14, 0.5),
-                                                     (760, 600, 70, 20, 11, 0.25), (180, 520, 60, 18, 12, 0.75)]):
+    for k, (gx, gy, rx_, ry_, sp_, ph) in enumerate([(590, 380, 75, 22, 32, 0.0), (530, 455, 60, 18, 26, 0.5),
+                                                     (780, 600, 50, 15, 22, 0.25), (150, 470, 45, 14, 20, 0.75)]):
         a = TAU * (t + ph)
         x = gx + rx_ * np.cos(a)
         y = gy + ry_ * np.sin(a)
