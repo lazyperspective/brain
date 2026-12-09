@@ -139,13 +139,13 @@ def textures():
 
 
 # ================================================================== water
-def layer(img, C, col, texs, tooth, op=0.9, burnish=0.0, k=None):
+def layer(img, C, col, texs, tooth, op=0.9, burnish=0.0, k=None, grain=1.0):
     """several overlapping passes of one pencil in different stroke directions: denser, more even
     coverage, as an artist builds a passage up in layers"""
     k = k or (1.0 / len(texs) ** 0.45)
     keep = np.ones(C.shape, np.float32)
     for tx in texs:
-        keep *= 1 - deposit(C * k, tx, tooth, burnish=burnish)
+        keep *= 1 - deposit(C * k, tx, tooth, burnish=burnish, grain=grain)
     lay(img, 1 - keep, col, op)
 
 
@@ -157,12 +157,12 @@ def build_water(img):
     cx = np.abs(XX - 560) / 560.0
     A, B, S_, G = T["water"], T["water2"], T["shaft"], T["gen"]
     deep = sstep(800, 1450, y) * 0.48 * (1 - 0.55 * sstep(1450, 1600, y)) + 0.25 * sstep(0.55, 1.0, cx) * sstep(300, 1500, y)
-    layer(img, 0.36 * sstep(150, 900, y) + 0.04 * lf, PRUSS, [A, B], tooth, 0.85)
+    layer(img, 0.30 + 0.16 * sstep(150, 900, y) + 0.04 * lf, PRUSS, [A, B], tooth, 0.85, grain=0.8)
     layer(img, deep + 0.05 * lf, INDIGO, [B, A], tooth, 0.85)
     layer(img, 0.28 * sstep(300, 900, y) * (1 - sstep(1200, 1700, y)) + 0.05 * lf, TEALP, [G, A], tooth, 0.6)
     # surface glow: sky blue then white, built in crossing passes and burnished near the top
-    layer(img, 0.50 * (1 - sstep(0, 1100, y)) + 0.05 * lf, SKY, [A, S_, B], tooth, 0.85, burnish=0.5)
-    layer(img, 0.44 * (1 - sstep(0, 520, y)), WHITE, [S_, A], tooth, 0.8, burnish=0.8)
+    layer(img, 0.46 * (1 - sstep(0, 1000, y)) + 0.04 * lf, SKY, [A, S_, B], tooth, 0.85, burnish=0.7, grain=0.6)
+    layer(img, 0.30 * (1 - sstep(0, 380, y)), WHITE, [S_, A], tooth, 0.75, burnish=0.9, grain=0.6)
     layer(img, 0.22 * (1 - sstep(0, 1100, y)), AQUA, [G], tooth, 0.45)
 
 
@@ -180,7 +180,7 @@ def shaft_field(t):
         # perpendicular distance from the shaft centre line (through (x0+sway, 0))
         perp = (XX - (x0 + sway)) * dy - YY * dx
         wid = w0 * (0.55 + 0.9 * YY / H)
-        prof = np.exp(-(perp / wid) ** 2 * 1.6)
+        prof = 0.6 * np.exp(-(perp / wid) ** 2 * 1.6) + 0.5 * np.exp(-(perp / wid) ** 2 * 6.0)
         ripple = 0.72 + 0.28 * np.sin(TAU * (along / 260.0 - t) + 2.1 * k) * np.sin(TAU * (along / 610.0 + t) + k)
         fade = 1 - sstep(1450, 1820, YY)
         acc += prof * ripple * fade * (0.8 + 0.2 * np.cos(k * 1.7))
@@ -266,8 +266,8 @@ def build_whale():
     core = np.exp(-((v + 0.62) / 0.26) ** 2)
     nearsh = sstep(0.6, 1.0, v)
     L.lay(deposit(M * 0.80, tw, to, burnish=0.55), BLUEGREY)
-    L.lay(deposit(M * (0.22 + 0.28 * core + 0.18 * nearsh + 0.06 * lfm), tx, to), PRUSS, 0.85)
-    L.lay(deposit(M * (0.55 * core + 0.32 * nearsh) * (1 - 0.4 * throat), tw, to, burnish=0.4), INDIGO, 0.9)
+    L.lay(deposit(M * (0.42 + 0.28 * core + 0.18 * nearsh + 0.06 * lfm), tx, to, burnish=0.4), PRUSS, 0.9)
+    L.lay(deposit(M * (0.30 + 0.45 * core + 0.32 * nearsh) * (1 - 0.6 * throat), tw, to, burnish=0.5), INDIGO, 0.9)
     L.lay(deposit(M * 0.42 * core * sstep(-0.3, -0.7, v), tw, to), DKNAVY, 0.7)
     L.lay(deposit(M * FM * 0.35, tx, to), INDIGO, 0.8)
     mid = M * np.exp(-((v - 0.15) / 0.45) ** 2)
@@ -746,9 +746,6 @@ def build_diver():
             [(DX + fc[0] - 12, DY + fc[1] + 6), (DX + fc[0] + 13, DY + fc[1] + 3)]]
     L.lay(deposit(line_mask(bars, 1.6, shape=sh, off=off) * 0.85, tg, to), BRASS, 0.9)
     # side port and top port
-    L.lay(deposit(disc(-30, -322, 8, 1.2) * 0.9, tg, to, burnish=0.8), BRASS)
-    L.lay(deposit(disc(-30, -322, 5, 1.2) * 0.9, tg, to, burnish=0.8), PRUSS)
-    L.lay(deposit(disc(-31, -324, 2.2) * 0.85, tg, to), SKY)
     L.lay(deposit(disc(-4, -370, 8, 0.6) * 0.92, tg, to, burnish=0.8), BRASS)
     L.lay(deposit(disc(-4, -370, 4.5, 0.6) * 0.92, tg, to), DKNAVY)
     # exhaust valve
@@ -925,8 +922,8 @@ def render(fi):
     sf = shaft_field(t)
     onwhale = np.zeros((H, W), np.float32)
     onwhale[:h] = Ab
-    layer(img, sf * (0.30 - 0.10 * onwhale), AQUA, [T["shaft"]], tooth, 0.55)
-    layer(img, sf * (0.36 - 0.12 * onwhale), WHITE, [T["shaft"], T["water"]], tooth, 0.8, burnish=0.4)
+    layer(img, sf * (0.30 - 0.10 * onwhale), AQUA, [T["shaft"]], tooth, 0.55, grain=0.8)
+    layer(img, sf * (0.40 - 0.14 * onwhale), WHITE, [T["shaft"], T["water"]], tooth, 0.8, burnish=0.5, grain=0.7)
     # pleat ridges catch the shafts
     PH = ndi.shift(whl.shaftmask_hi, (bob, 0), order=1)
     lay(img[:h], deposit(PH * (0.25 + 0.7 * np.clip(sf[:h], 0, 1)), T["shaft"][:h], tooth[:h], burnish=0.6), WHITE, 0.9)

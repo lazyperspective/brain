@@ -171,7 +171,7 @@ def compose(D, T):
     vx, vy, vz = vx / vn, vy / vn, vz / vn
     d = nx * vx + ny * vy + nz * vz
     rx, ry, rz = 2 * d * nx - vx, 2 * d * ny - vy, 2 * d * nz - vz
-    w0 = np.array([-0.30, -0.36, 1.0]); w0 = w0 / np.linalg.norm(w0)
+    w0 = np.array([-0.12, -0.17, 1.0]); w0 = w0 / np.linalg.norm(w0)
     cosr = rx * w0[0] + ry * w0[1] + rz * w0[2]
     window = np.exp(-(1 - cosr) / 0.0025)
     sharp = np.exp(-(1 - cosr) / 0.0004)

@@ -23,10 +23,10 @@ def foot_y(x):
 FIGURE = (705.0, float(dyke_y(705.0)))
 
 # windmills: (x, base_y, body_h, sail_r, phase)
-MILLS = [(850.0, 1640.0, 235.0, 158.0, 0.00),
-         (585.0, 1462.0, 104.0, 70.0, 0.31),
-         (418.0, 1412.0, 66.0, 45.0, 0.62),
-         (305.0, 1388.0, 44.0, 30.0, 0.17)]
+MILLS = [(860.0, 1600.0, 170.0, 118.0, 0.00),
+         (600.0, 1462.0, 84.0, 58.0, 0.31),
+         (440.0, 1414.0, 56.0, 38.0, 0.62),
+         (330.0, 1390.0, 38.0, 26.0, 0.17)]
 
 
 # ================================================================ helpers
@@ -55,40 +55,51 @@ def hatch_lines(C, y0, y1, x0, x1, spacing, dens, width, seed, wav=2.0, gap=0.25
 
 
 def cloud(C, cx, cy, w, h, seed, dens=0.5):
-    """a Delft cloud: scalloped outline on top, washed underside, a few horizontal strokes."""
+    """a Delft cloud: billows drawn with a loose brush on the lit side, washed underside, flat base strokes."""
     r = rng(seed)
-    nb = int(w / 45) + 3
+    nb = int(w / 55) + 3
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    M = np.zeros((H, W), np.float32)
+    base_y = cy + h * 0.3
     bumps = []
-    xs = np.linspace(cx - w / 2, cx + w / 2, nb)
-    for i, x in enumerate(xs):
-        e = 1 - ((x - cx) / (w / 2)) ** 2
-        rad = h * (0.35 + 0.45 * e) * r.uniform(0.75, 1.15)
-        bumps.append((x, cy - rad * 0.55 * e - h * 0.15, rad))
-    # outline: arcs over the top of each bump
-    outline = []
+    for k in range(nb):
+        f = (k + 0.5) / nb
+        x = cx - w / 2 + f * w + r.uniform(-12, 12)
+        e = np.sin(np.pi * f)
+        rad = h * (0.28 + 0.5 * e) * r.uniform(0.8, 1.15)
+        by = base_y - rad * 0.9 - h * 0.25 * e
+        bumps.append((x, by, rad))
+        # second tier of smaller billows on top
+        if 0.2 < f < 0.85 and r.random() < 0.7:
+            rad2 = rad * r.uniform(0.5, 0.7)
+            bumps.append((x + r.uniform(-15, 15), by - rad * 0.75, rad2))
     for (bx, by, br) in bumps:
-        th = np.linspace(np.pi * 1.05, np.pi * 1.95, 14)
-        outline.append(np.stack([bx + br * np.cos(th), by + br * 0.75 * np.sin(th)], -1))
-    for k, seg in enumerate(outline):
-        C.stroke(seg, 2.6, dens * 0.9, seed=seed * 31 + k, dry=0.4, taper=(0.3, 0.3), wobble=0.4)
-    # silhouette mask for the washes
-    poly = []
-    for seg in outline:
-        poly.extend(seg.tolist())
-    poly.append((cx + w / 2 + 10, cy + h * 0.25))
-    poly.append((cx - w / 2 - 10, cy + h * 0.25))
-    M = poly_mask(poly)
-    yy = np.arange(H, dtype=np.float32)[:, None]
-    under = M * smoothstep(cy - h * 0.6, cy + h * 0.25, yy)
-    C.wash(under, dens * 0.42, seed=seed + 5, angle=0.0, pool=0.3, streak=0.5)
+        M = np.maximum(M, smoothstep(1.0, 0.94, np.hypot((xx - bx) / br, (yy - by) / (br * 0.8))))
+    M *= smoothstep(base_y + 2, base_y - 3, yy)
+    # lit edges: arcs on the upper-left of each billow, broken
+    for k, (bx, by, br) in enumerate(bumps):
+        a0 = r.uniform(1.0, 1.15) * np.pi
+        a1 = r.uniform(1.55, 1.85) * np.pi
+        th = np.linspace(a0, a1, 16)
+        seg = np.stack([bx + br * np.cos(th), by + br * 0.8 * np.sin(th)], -1)
+        C.stroke(seg, r.uniform(1.5, 2.6), dens * r.uniform(0.6, 0.95), seed=seed * 31 + k, dry=0.6,
+                 taper=(0.3, 0.5), wobble=0.5)
+    # shadowed lower halves of the billows
+    sh = np.zeros((H, W), np.float32)
+    for (bx, by, br) in bumps:
+        d = np.hypot((xx - bx) / br, (yy - by) / (br * 0.8))
+        sh = np.maximum(sh, smoothstep(1.0, 0.92, d) * smoothstep(-0.2, 0.6, (yy - by) / br + (xx - bx) / br * 0.4))
+    sh *= M
+    C.wash(sh, dens * 0.55, seed=seed + 5, angle=0.0, pool=0.5, streak=0.45)
+    C.wash(M, dens * 0.12, seed=seed + 6, angle=0.0, pool=0.3, streak=0.3)
     # flat base strokes
-    for k in range(4):
-        yb = cy + h * 0.2 - k * 9
-        xa = cx - w / 2 * r.uniform(0.6, 1.0)
-        xb = cx + w / 2 * r.uniform(0.6, 1.0)
-        xx = np.linspace(xa, xb, 30)
-        C.stroke(np.stack([xx, yb + 2 * np.sin(xx / 40 + k)], -1), 3.0 - k * 0.4, dens * (0.75 - 0.12 * k),
-                 seed=seed * 7 + k, dry=0.6, taper=(0.3, 0.4))
+    for k in range(3):
+        yb = base_y - k * 7
+        xa = cx - w / 2 * r.uniform(0.5, 0.9)
+        xb = cx + w / 2 * r.uniform(0.5, 0.9)
+        xs = np.linspace(xa, xb, 30)
+        C.stroke(np.stack([xs, yb + 1.5 * np.sin(xs / 40 + k)], -1), 3.0 - k * 0.7, dens * (0.9 - 0.2 * k),
+                 seed=seed * 7 + k, dry=0.6, taper=(0.3, 0.4), wobble=0.6)
     return M
 
 
@@ -180,20 +191,20 @@ def static_layer():
     yy = np.arange(H, dtype=np.float32)[:, None] * np.ones((1, W), np.float32)
     xx = np.arange(W, dtype=np.float32)[None, :] * np.ones((H, 1), np.float32)
 
-    # ---------------- sky: horizontal hatching, denser toward the top, clouds left white
-    cm1 = cloud(C, 830, 300, 430, 150, 11, dens=0.55)
-    cm2 = cloud(C, 160, 820, 330, 100, 12, dens=0.5)
-    cm3 = cloud(C, 650, 760, 240, 70, 13, dens=0.45)
-    cm4 = cloud(C, 300, 160, 260, 80, 14, dens=0.45)
+    # ---------------- sky: graded streaky wash, loose horizontal strokes, clouds left white
+    cm1 = cloud(C, 820, 300, 440, 170, 11, dens=0.6)
+    cm2 = cloud(C, 130, 850, 300, 110, 12, dens=0.5)
+    cm3 = cloud(C, 700, 820, 220, 70, 13, dens=0.45)
+    cm4 = cloud(C, 260, 190, 240, 90, 14, dens=0.5)
     clouds = np.clip(cm1 + cm2 + cm3 + cm4, 0, 1)
-    clouds = ndimage.binary_dilation(clouds > 0.3, iterations=6).astype(np.float32)
-    skymask = (yy < HORIZON - 14).astype(np.float32) * (1 - clouds)
-    # three registers: top dark band, middle lighter, near horizon sparse
-    hatch_lines(C, 6, 230, -20, W + 20, 9.5, 0.46, 3.0, 201, wav=1.5, gap=0.08, mask=skymask)
-    hatch_lines(C, 230, 560, -20, W + 20, 14, 0.32, 2.6, 202, wav=2.0, gap=0.3, mask=skymask)
-    hatch_lines(C, 560, 960, -20, W + 20, 22, 0.22, 2.2, 203, wav=2.0, gap=0.55, mask=skymask, lenrange=(40, 160))
-    # pale wash over the top of the sky
-    C.wash((yy < 260).astype(np.float32) * (1 - clouds) * smoothstep(260, 0, yy), 0.16, seed=204, pool=0.0, streak=0.6)
+    clouds = ndimage.binary_dilation(clouds > 0.3, iterations=5).astype(np.float32)
+    skymask = (yy < HORIZON - 12).astype(np.float32) * (1 - clouds)
+    C.wash(skymask * smoothstep(700, 0, yy) ** 1.5, 0.30, seed=204, angle=0.0, pool=0.0, streak=0.7, edge_soft=2.0)
+    hatch_lines(C, 4, 180, -20, W + 20, 11, 0.5, 3.2, 201, wav=2.5, gap=0.25, mask=skymask, lenrange=(50, 220))
+    hatch_lines(C, 180, 520, -20, W + 20, 19, 0.4, 2.6, 202, wav=3.0, gap=0.5, mask=skymask, lenrange=(40, 180))
+    hatch_lines(C, 520, 980, -20, W + 20, 30, 0.3, 2.0, 203, wav=2.5, gap=0.7, mask=skymask, lenrange=(30, 120))
+    C.wash(((yy > HORIZON - 40) & (yy < HORIZON)).astype(np.float32) * (1 - clouds) * smoothstep(HORIZON - 40, HORIZON, yy),
+           0.14, seed=205, pool=0.0, streak=0.6)
 
     # ---------------- horizon: distant coast line and ships
     xs = np.linspace(-10, W + 10, 120)
@@ -241,26 +252,28 @@ def static_layer():
         y = dyke_y(x) - rr.uniform(1.5, 4.5)
         C.stroke([(x, y), (x + rr.uniform(4, 8), y)], 1.4, 0.65, seed=500 + k, taper=(0.2, 0.2))
 
-    # ---------------- polder: fields, ditches, village
-    fields = (yy > foot_y(xx) + 2).astype(np.float32)
-    # long receding ditches converging toward a vanishing point on the right
-    vp = (1180.0, 1330.0)
-    for k, ang in enumerate(np.linspace(0.05, 0.75, 7)):
-        x0 = -200 + k * 30
-        y0 = vp[1] + (vp[0] - x0) * ang
-        xs = np.linspace(x0, vp[0] - 120, 60)
-        ys = vp[1] + (vp[0] - xs) * ang
-        ok = ys > foot_y(xs) + 6
+    # ---------------- polder: light streaky washes, short field strokes, a few wobbly ditches
+    fields = (yy > foot_y(xx) + 2).astype(np.float32) * (yy < 1780)
+    C.wash(fields * smoothstep(1340, 1700, yy), 0.13, seed=610, angle=-0.05, pool=0.0, streak=0.8, edge_soft=3)
+    rr2 = rng(611)
+    for k in range(9):
+        y0 = 1395 + k * 38 + rr2.uniform(-8, 8)
+        xa = rr2.uniform(-40, 300)
+        xb = xa + rr2.uniform(300, 900)
+        xs = np.linspace(xa, xb, 50)
+        ys = y0 - 0.06 * (xs - 540) + 1.5 * np.sin(xs / 50 + k)
+        ok = ys > foot_y(xs) + 8
         if ok.sum() > 3:
-            C.stroke(np.stack([xs[ok], ys[ok]], -1), 1.2 + 2.6 * ang, 0.45 + 0.3 * ang, seed=600 + k,
-                     dry=0.6, taper=(0.0, 0.6), wobble=1.0)
-    # banded field washes
-    for k, (ya, yb, d) in enumerate([(1360, 1440, 0.12), (1440, 1530, 0.22), (1530, 1650, 0.1), (1650, 1760, 0.2)]):
-        band = fields * smoothstep(ya - 6, ya + 6, yy - 0.12 * (xx - 540)) * smoothstep(yb + 6, yb - 6, yy - 0.12 * (xx - 540))
-        C.wash(band, d, seed=620 + k, angle=-0.12, pool=0.15, streak=0.6)
-    # short horizontal field strokes
-    hatch_lines(C, 1380, 1760, -20, W + 20, 13, 0.4, 1.6, 640, wav=1.0, gap=0.45, mask=fields,
-                lenrange=(14, 60), angle=-0.06)
+            C.stroke(np.stack([xs[ok], ys[ok]], -1), 1.2 + 0.25 * k, 0.55 + 0.03 * k, seed=612 + k, dry=0.6,
+                     taper=(0.2, 0.4), wobble=1.2)
+    hatch_lines(C, 1380, 1760, -20, W + 20, 15, 0.42, 1.6, 640, wav=1.0, gap=0.55, mask=fields,
+                lenrange=(10, 45), angle=-0.06)
+    # grazing cows (tiny) and a hay rick
+    for k, (cx_c, cy_c) in enumerate([(470, 1500), (500, 1508), (700, 1470)]):
+        C.wash([(cx_c - 7, cy_c - 5), (cx_c + 7, cy_c - 5), (cx_c + 7, cy_c), (cx_c - 7, cy_c)], 0.75, seed=650 + k)
+        C.stroke([(cx_c - 5, cy_c), (cx_c - 5, cy_c + 4)], 1.0, 0.8, seed=655 + k, taper=(0, 0))
+        C.stroke([(cx_c + 5, cy_c), (cx_c + 5, cy_c + 4)], 1.0, 0.8, seed=658 + k, taper=(0, 0))
+        C.stroke([(cx_c + 7, cy_c - 5), (cx_c + 10, cy_c - 7)], 2.0, 0.8, seed=661 + k, taper=(0, 0))
     # the village by the dyke on the left: houses, church with spire
     vx, vy = 130.0, float(foot_y(130.0)) + 14
     roofs = [(-60, 18, 22), (-30, 14, 16), (45, 20, 18), (75, 13, 14)]
@@ -297,38 +310,44 @@ def static_layer():
     # ---------------- the lone figure on the dyke
     figure(C, FIGURE[0], FIGURE[1])
 
-    # ---------------- foreground: canal, reeds, grass (bold strokes)
-    fy0 = 1770.0
-    water = (yy > fy0 + 4 * np.sin(xx / 60)) & (yy < 1850 + 10 * np.sin(xx / 80)) & (xx < 640 + 0.4 * (yy - 1770))
-    water = water.astype(np.float32)
-    hatch_lines(C, 1785, 1850, -20, 700, 7, 0.65, 2.0, 900, wav=0.8, gap=0.35, mask=water, lenrange=(20, 90))
-    xs = np.linspace(-10, 680, 80)
-    C.stroke(np.stack([xs, fy0 + 4 * np.sin(xs / 60)], -1), 3.0, 0.95, seed=901, taper=(0, 0.2), wobble=0.8)
-    # grassy bank, bottom
-    bank = (yy > 1850 + 10 * np.sin(xx / 80)) | (xx > 640 + 0.4 * (yy - 1770)) & (yy > 1700)
-    bank = bank.astype(np.float32) * (yy > 1700)
-    C.wash(bank, 0.28, seed=902, angle=1.2, pool=0.3)
+    # ---------------- foreground: a ditch with reeds and a grassy bank (bold strokes)
     rr = rng(903)
-    for k in range(340):
+    bank_y = lambda x: 1790 + 25 * np.sin(np.asarray(x) / 170.0 + 0.8) + 0.05 * np.asarray(x)
+    ditch_top = lambda x: 1735 + 8 * np.sin(np.asarray(x) / 120.0) - 0.02 * np.asarray(x)
+    xs = np.linspace(-10, W + 10, 120)
+    C.stroke(np.stack([xs, ditch_top(xs)], -1), 2.4, 0.9, seed=901, taper=(0, 0), wobble=1.0)
+    water = ((yy > ditch_top(xx)) & (yy < bank_y(xx))).astype(np.float32)
+    hatch_lines(C, 1740, 1830, -20, W + 20, 6.5, 0.6, 1.8, 900, wav=0.6, gap=0.45, mask=water, lenrange=(15, 80))
+    C.wash(water * smoothstep(1735, 1800, yy), 0.12, seed=904, streak=0.8, pool=0.0)
+    # reflections of the reeds
+    bank = (yy > bank_y(xx)).astype(np.float32)
+    C.wash(bank, 0.38, seed=902, angle=1.3, pool=0.5, streak=0.5)
+    C.stroke(np.stack([xs, bank_y(xs)], -1), 3.2, 1.0, seed=905, taper=(0, 0), wobble=1.0)
+    for k in range(260):
         x = rr.uniform(-10, W + 10)
-        ymin = 1858 + 10 * np.sin(x / 80) if x < 640 else 1690 + max(0, (x - 640)) * 0.05
-        y = rr.uniform(ymin, H + 10)
-        L = rr.uniform(16, 52) * (0.6 + 0.6 * (y - 1690) / 230)
-        a = rr.normal(0, 0.3)
+        y = rr.uniform(bank_y(x) + 6, H + 10)
+        L = rr.uniform(18, 55)
+        a = rr.normal(0.05, 0.3)
         pts = np.array([(x, y), (x + L * np.sin(a) * 0.5, y - L * 0.5), (x + L * np.sin(a) * 1.2, y - L)])
-        C.stroke(catmull(pts, 12), rr.uniform(1.6, 3.4), rr.uniform(0.6, 0.98), seed=int(rr.integers(1 << 30)),
-                 dry=0.4, taper=(0.05, 0.7))
-    # reeds by the canal with cattail heads
-    for k in range(18):
-        x = rr.uniform(560, 760)
-        y = rr.uniform(1760, 1830)
-        L = rr.uniform(70, 140)
-        a = rr.normal(-0.05, 0.12)
-        pts = np.array([(x, y), (x + L * a * 0.5, y - L * 0.5), (x + L * a * 1.3, y - L)])
-        C.stroke(catmull(pts, 14), 2.2, 0.9, seed=950 + k, dry=0.3, taper=(0.02, 0.6))
+        C.stroke(catmull(pts, 12), rr.uniform(1.8, 3.6), rr.uniform(0.7, 1.0), seed=int(rr.integers(1 << 30)),
+                 dry=0.4, taper=(0.05, 0.75))
+    # reeds and bulrushes standing in the ditch, left and right
+    for k in range(30):
+        x = rr.uniform(-20, 260) if k < 18 else rr.uniform(900, 1100)
+        y = bank_y(x) + rr.uniform(-6, 10)
+        L = rr.uniform(110, 230)
+        a = rr.normal(0.08, 0.12)
+        pts = np.array([(x, y), (x + L * a * 0.5, y - L * 0.5), (x + L * a * 1.4, y - L)])
+        C.stroke(catmull(pts, 16), rr.uniform(2.2, 3.4), 0.95, seed=950 + k, dry=0.3, taper=(0.02, 0.7))
         if k % 3 == 0:
-            hx, hy = x + L * a * 1.25, y - L * 0.93
-            C.stroke([(hx, hy - 8), (hx + 0.5, hy + 8)], 5.0, 0.95, seed=970 + k, taper=(0.3, 0.3))
+            hx, hy = x + L * a * 1.3, y - L * 0.9
+            C.stroke([(hx, hy - 12), (hx + 1, hy + 12)], 6.5, 1.0, seed=990 + k, taper=(0.3, 0.3))
+        if k % 2 == 0:
+            # long arching leaf
+            p = np.array([(x, y), (x + 25 * np.sign(a + 0.01), y - L * 0.4), (x + 60 * np.sign(a + 0.01), y - L * 0.35)])
+            C.stroke(catmull(p, 14), 2.6, 0.9, seed=1010 + k, taper=(0.05, 0.8))
+        # broken reflection in the ditch
+        C.stroke([(x - 4, y + 10), (x + 6, y + 10)], 1.6, 0.6, seed=1030 + k, taper=(0.2, 0.2))
     return C.D, hubs
 
 
@@ -365,8 +384,8 @@ def tube(C, c, w, seed, dens=1.0, scales=True, crest=True, under=None, occ=None,
     t /= np.linalg.norm(t, axis=1, keepdims=True) + 1e-9
     nrm = np.stack([-t[:, 1], t[:, 0]], -1)
     # make the "top" edge the one facing up (smaller y)
-    flip = np.where(nrm[:, 1] > 0, -1.0, 1.0)[:, None]
-    nrm = nrm * flip
+    if np.mean(nrm[:, 1] - 0.3 * nrm[:, 0]) > 0:
+        nrm = -nrm
     top = c + nrm * (w / 2)[:, None]
     bot = c - nrm * (w / 2)[:, None]
     poly = np.vstack([top, bot[::-1]])
@@ -447,10 +466,10 @@ def tube(C, c, w, seed, dens=1.0, scales=True, crest=True, under=None, occ=None,
 
 
 ARCHES = [  # cx, waterline, rx, ry, width, phase
-    (468.0, 1188.0, 118.0, 150.0, 62.0, 0.0),
-    (690.0, 1158.0, 90.0, 116.0, 48.0, 0.23),
-    (865.0, 1133.0, 64.0, 82.0, 36.0, 0.46),
-    (985.0, 1112.0, 36.0, 44.0, 22.0, 0.69),
+    (478.0, 1188.0, 122.0, 205.0, 64.0, 0.0),
+    (700.0, 1158.0, 92.0, 150.0, 50.0, 0.23),
+    (870.0, 1133.0, 64.0, 100.0, 37.0, 0.46),
+    (988.0, 1112.0, 36.0, 54.0, 22.0, 0.69),
 ]
 NECK_BASE = (262.0, 1200.0)
 
@@ -476,71 +495,77 @@ def water_ring(C, x, y, rx, t, seed, dens=0.8):
 
 
 def head(C, base, t, seed=5000, occ=None):
-    """the serpent's head, raised and calm, in profile looking left and down at the land."""
-    bx, by = base
-    s = 1.0
-    # head outline points in local coords (x left/forward negative), relative to base
-    up = np.array([
-        (0, -30), (-30, -42), (-62, -44), (-92, -36), (-122, -26), (-150, -18), (-168, -10), (-176, -2),
-        (-172, 6), (-150, 12), (-118, 18), (-86, 26), (-52, 34), (-20, 36), (6, 30)])
-    pts = np.array(base) + up * s
-    poly = pts.copy()
-    M = poly_mask(poly)
+    """the serpent's head, raised and calm, in profile looking right and down toward the land."""
+    b = np.array(base, np.float64)
+
+    def P(pts):
+        return b + np.array(pts, np.float64)
+
+    outline = P([(-30, 10), (-26, -18), (-6, -40), (24, -52), (56, -52), (84, -44), (112, -36), (138, -30),
+                 (158, -26), (172, -18), (178, -8), (176, 2), (164, 8), (140, 12), (110, 18), (80, 28),
+                 (48, 38), (14, 42), (-14, 34), (-30, 10)])
+    M = poly_mask(outline)
     if occ is not None:
         occ[:] = np.maximum(occ, M)
-    C.wash(M, 0.14, seed=seed, angle=0.1, pool=0.5)
-    # shadowed jaw / underside
-    jaw = np.array(base) + np.array([(-176, -2), (-150, 4), (-118, 8), (-86, 14), (-52, 20), (-20, 24), (6, 30),
-                                     (-20, 36), (-52, 34), (-86, 26), (-118, 18), (-150, 12), (-172, 6)]) * s
-    C.wash(jaw, 0.45, seed=seed + 1, pool=0.5)
-    C.stroke(catmull(pts[:9], 60), 3.0, 1.0, seed=seed + 2, dry=0.2, taper=(0.05, 0.05), wobble=0.4)
-    C.stroke(catmull(pts[8:], 50), 3.4, 1.0, seed=seed + 3, dry=0.2, taper=(0.05, 0.05), wobble=0.4)
-    # closed, smiling mouth line
-    mouth = np.array(base) + np.array([(-174, 1), (-150, 4), (-120, 7), (-96, 8), (-80, 5)]) * s
-    C.stroke(catmull(mouth, 30), 2.2, 0.95, seed=seed + 4, taper=(0.05, 0.4))
-    # nostril curl
-    nx_, ny_ = bx - 160 * s, by - 13 * s
-    th = np.linspace(0, 1.6 * np.pi, 16)
-    C.stroke(np.stack([nx_ + 5 * np.cos(th), ny_ + 3.5 * np.sin(th)], -1), 1.8, 0.95, seed=seed + 5, taper=(0.1, 0.4))
-    # heavy-lidded calm eye
-    ex, ey = bx - 72 * s, by - 26 * s
-    th = np.linspace(0.05 * np.pi, 0.95 * np.pi, 16)
-    C.stroke(np.stack([ex + 14 * np.cos(th), ey - 6 * np.sin(th)], -1), 2.4, 1.0, seed=seed + 6, taper=(0.15, 0.15))
-    C.stroke(np.stack([ex + 14 * np.cos(th), ey + 2 + 2 * np.sin(th)], -1), 1.4, 0.8, seed=seed + 7, taper=(0.2, 0.2))
-    C.wash(np.stack([ex + 7 * np.cos(np.linspace(0, TAU, 20)), ey - 1 + 2.5 * np.sin(np.linspace(0, TAU, 20))], -1),
-           0.9, seed=seed + 8)
-    # brow ridge
-    brow = np.array([(ex + 22, ey - 12), (ex + 4, ey - 14), (ex - 16, ey - 10)])
-    C.stroke(catmull(brow, 16), 2.6, 0.9, seed=seed + 9, taper=(0.2, 0.4))
-    # cheek frill / fin behind the jaw with spines
-    fr = []
-    for k in range(5):
-        a = -0.9 + k * 0.42
-        L = 60 - 6 * abs(k - 2)
-        root = np.array((bx - 22 + k * 3, by + 8 - k * 8))
-        tip = root + np.array((np.cos(a) * L * 0.6 + 26, np.sin(a) * L))
-        fr.append((root, tip))
-        C.stroke(np.array([root, (root + tip) / 2 + np.array((4, 0)), tip]), 2.0, 0.95, seed=seed + 20 + k, taper=(0.05, 0.6))
-    poly = [fr[0][0]] + [f[1] for f in fr] + [fr[-1][0]]
-    C.wash(np.array(poly), 0.32, seed=seed + 30, pool=0.6, angle=1.0)
-    # crest spikes on the skull
-    for k in range(4):
-        root = np.array((bx - 30 - k * 22, by - 40 + k * 2))
-        tip = root + np.array((14, -24 + k * 3))
-        C.stroke(np.array([root, tip, root + np.array((14, 2))]), 2.0, 0.95, seed=seed + 40 + k, taper=(0.05, 0.3))
-        C.wash(np.array([root, tip, root + np.array((14, 2))]), 0.35, seed=seed + 50 + k)
-    # scales on the cheek
+    C.wash(M, 0.16, seed=seed, angle=0.15, pool=0.55, streak=0.4)
+    # under-jaw and throat in shadow
+    jaw = P([(176, 2), (164, 8), (140, 12), (110, 18), (80, 28), (48, 38), (14, 42), (-14, 34), (-30, 10),
+             (-10, 14), (20, 22), (60, 18), (100, 10), (140, 4)])
+    C.wash(jaw, 0.5, seed=seed + 1, pool=0.6, angle=0.2)
+    top = catmull(outline[1:12], 90)
+    low = catmull(outline[11:20], 80)
+    C.stroke(top, 3.2, 1.0, seed=seed + 2, dry=0.2, taper=(0.1, 0.05), wobble=0.5)
+    C.stroke(low, 3.6, 1.0, seed=seed + 3, dry=0.2, taper=(0.05, 0.2), wobble=0.5)
+    # long closed mouth with a slight smile
+    mouth = P([(174, -3), (150, -1), (122, 2), (96, 4), (76, 2), (66, -3)])
+    C.stroke(catmull(mouth, 30), 2.4, 1.0, seed=seed + 4, taper=(0.05, 0.5))
+    # nostril curl near the snout tip
+    th = np.linspace(0.2, 1.8 * np.pi, 16)
+    C.stroke(np.stack([b[0] + 160 + 5 * np.cos(th), b[1] - 17 + 3.5 * np.sin(th)], -1), 1.8, 0.95, seed=seed + 5,
+             taper=(0.1, 0.4))
+    # calm, heavy-lidded eye
+    ex, ey = b[0] + 78, b[1] - 30
+    th = np.linspace(0.05 * np.pi, 0.95 * np.pi, 18)
+    C.stroke(np.stack([ex + 15 * np.cos(th), ey - 7 * np.sin(th)], -1), 2.6, 1.0, seed=seed + 6, taper=(0.1, 0.1))
+    C.stroke(np.stack([ex + 15 * np.cos(th), ey + 1.5 + 2.5 * np.sin(th)], -1), 1.4, 0.85, seed=seed + 7, taper=(0.2, 0.2))
+    ang = np.linspace(0, TAU, 24)
+    C.wash(np.stack([ex + 2 + 6 * np.cos(ang), ey + 0.5 + 2.2 * np.sin(ang)], -1), 0.95, seed=seed + 8)
+    # brow ridge and a backswept horn
+    C.stroke(catmull(np.array([(ex - 22, ey - 12), (ex - 2, ey - 17), (ex + 20, ey - 12)]), 16), 2.8, 0.95,
+             seed=seed + 9, taper=(0.3, 0.3))
+    horn = P([(60, -50), (36, -70), (6, -80), (-20, -78)])
+    C.stroke(catmull(horn, 30), np.linspace(6, 1.5, 30), 1.0, seed=seed + 10, taper=(0.02, 0.5))
+    C.stroke(catmull(P([(66, -48), (40, -64), (8, -74)]), 20), 1.2, 0.7, seed=seed + 11, taper=(0.1, 0.5))
+    # cheek frill: fan of spines behind the jaw, webbed with a wash
+    roots, tips = [], []
+    for k in range(6):
+        a = np.deg2rad(150 + k * 16)
+        root = b + np.array((-4 + k * 2.0, -8 + k * 7.0))
+        tip = root + np.array((np.cos(a), np.sin(a))) * (62 - 5 * abs(k - 2.5))
+        roots.append(root); tips.append(tip)
+        C.stroke(np.array([root, (root + tip) / 2 + np.array((0, -3)), tip]), 2.2, 0.95, seed=seed + 20 + k,
+                 taper=(0.05, 0.6))
+    web = np.array([roots[0]] + tips + [roots[-1]])
+    C.wash(web, 0.3, seed=seed + 30, pool=0.7, angle=2.0)
+    # scales on the cheek and plates on the jaw
     r = rng(seed + 60)
-    for k in range(14):
-        p = np.array((bx - r.uniform(30, 110), by + r.uniform(-14, 14)))
+    for k in range(18):
+        p = b + np.array((r.uniform(10, 120), r.uniform(-24, 12)))
+        if abs(p[0] - ex) < 22 and abs(p[1] - ey) < 12:
+            continue
         th = np.linspace(0.2 * np.pi, 0.8 * np.pi, 6)
-        C.stroke(np.stack([p[0] + 5 * np.cos(th), p[1] + 4 * np.sin(th)], -1), 1.1, 0.55, seed=seed + 70 + k, taper=(0.2, 0.2))
-    # long barbels drifting from the snout
-    for k in range(2):
-        sway = 8 * np.sin(TAU * (t + 0.3 * k))
-        p = np.array([(bx - 150, by + 4 + k * 6), (bx - 175 + sway * 0.3, by + 40), (bx - 165 + sway, by + 85),
-                      (bx - 185 + sway * 1.5, by + 125 + k * 12)])
-        C.stroke(catmull(p, 40), 2.2 - k * 0.4, 0.9, seed=seed + 90 + k, dry=0.3, taper=(0.05, 0.85))
+        C.stroke(np.stack([p[0] + 5 * np.cos(th), p[1] + 4 * np.sin(th)], -1), 1.1, 0.55, seed=seed + 70 + k,
+                 taper=(0.2, 0.2))
+    for k in range(7):
+        x = b[0] + 10 + k * 22
+        y = b[1] + 34 - k * 4.2
+        C.stroke([(x, y - 6), (x + 2, y + 2)], 1.4, 0.7, seed=seed + 95 + k, taper=(0.2, 0.2))
+    # a long whisker drifting from the snout
+    sway = 7 * np.sin(TAU * (t + 0.3))
+    p = P([(150, 6), (170 + sway * 0.3, 40), (160 + sway, 85), (176 + sway * 1.4, 130)])
+    C.stroke(catmull(p, 40), 2.4, 0.95, seed=seed + 90, dry=0.3, taper=(0.05, 0.85))
+    p = P([(132, 10), (140 + sway * 0.2, 36), (128 + sway * 0.7, 66)])
+    C.stroke(catmull(p, 30), 1.8, 0.85, seed=seed + 91, dry=0.3, taper=(0.05, 0.85))
 
 
 def gull(C, x, y, span, flap, seed, dens=0.9):
@@ -587,15 +612,15 @@ def dynamic_layer(t):
         above[k] = c
     # ---------------- the neck, rising high to the calm head
     sway = np.sin(TAU * t)
-    hb = (430.0 + 4 * sway, 520.0 + 6 * np.sin(TAU * t + 0.6))
-    neck_pts = [NECK_BASE, (232, 1060), (240, 900), (300, 760), (380, 650), (420 + 3 * sway, 580), hb]
+    hb = (372.0 + 4 * sway, 505.0 + 6 * np.sin(TAU * t + 0.6))
+    neck_pts = [NECK_BASE, (226, 1060), (232, 900), (268, 760), (318, 650), (346 + 2 * sway, 575), hb]
     c = catmull(neck_pts, 160)
     s = np.linspace(0, 1, len(c))
-    wv = 74 - 26 * s
+    wv = 78 - 30 * s
     under = (yy < NECK_BASE[1] + 1.5 * np.sin(xx / 9.0)).astype(np.float32)
     tube(C, c, wv, 4000, dens=1.0, under=under, occ=occ)
     water_ring(C, NECK_BASE[0], NECK_BASE[1], 70, t, 4500, dens=0.85)
-    head(C, (hb[0] + 8, hb[1] - 4), t, occ=occ)
+    head(C, (hb[0] + 6, hb[1] - 2), t, occ=occ)
 
     # ---------------- sea: wave marks that bob in place; the swell travels through their phases
     sea = ((yy > HORIZON + 3) & (yy < np.asarray(dyke_y(xx)) - 5)).astype(np.float32)

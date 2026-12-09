@@ -151,8 +151,8 @@ function cumulus(id, x, y, w, h, seed, t) {
 function clouds(t) {
   let s = '';
   s += cumulus('c1', 190, 300, 230, 62, 3, t);
-  s += cumulus('c2', 935, 1040, 170, 44, 7, t);
-  s += cumulus('c3', 120, 1150, 190, 46, 11, t);
+  s += cumulus('c2', 930, 690, 190, 48, 7, t);
+  s += cumulus('c3', 215, 905, 210, 50, 11, t);
   s += cumulus('c4', 660, 1326, 150, 40, 19, t);
   s += cumulus('c5', 1020, 1356, 110, 30, 23, t);
   return s;
