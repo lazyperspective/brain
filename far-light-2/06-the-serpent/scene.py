@@ -206,7 +206,7 @@ def static_layer():
     clouds = ndimage.binary_dilation(clouds > 0.3, iterations=5).astype(np.float32)
     skymask = (yy < HORIZON - 12).astype(np.float32) * (1 - clouds)
     C.wash(skymask * smoothstep(700, 0, yy) ** 1.5, 0.22, seed=204, angle=0.0, pool=0.0, streak=0.7, edge_soft=2.0)
-    hatch_lines(C, 4, 180, -20, W + 20, 11, 0.5, 3.2, 201, wav=2.5, gap=0.25, mask=skymask, lenrange=(50, 220))
+    hatch_lines(C, 4, 180, -20, W + 20, 13, 0.44, 3.2, 201, wav=2.5, gap=0.3, mask=skymask, lenrange=(50, 220))
     hatch_lines(C, 180, 520, -20, W + 20, 19, 0.4, 2.6, 202, wav=3.0, gap=0.5, mask=skymask, lenrange=(40, 180))
     hatch_lines(C, 520, 980, -20, W + 20, 30, 0.3, 2.0, 203, wav=2.5, gap=0.7, mask=skymask, lenrange=(30, 120))
     C.wash(((yy > HORIZON - 40) & (yy < HORIZON)).astype(np.float32) * (1 - clouds) * smoothstep(HORIZON - 40, HORIZON, yy),
@@ -280,12 +280,12 @@ def static_layer():
     bands = [(1395, 1450, 0.10, 1), (1450, 1525, 0.24, 2), (1525, 1600, 0.08, 3), (1600, 1690, 0.2, 4),
              (1690, 1745, 0.34, 5)]
     for (ya, yb, d, k) in bands:
-        top = ya + 9 * np.sin(xx / (90 + 13 * k) + k) + 5 * np.sin(xx / 31.0 + 2 * k) - 0.07 * (xx - 540)
-        bot = yb + 9 * np.sin(xx / (80 + 11 * k) + 2 * k) + 5 * np.sin(xx / 27.0 + k) - 0.07 * (xx - 540)
+        top = ya + 3.5 * np.sin(xx / (90 + 13 * k) + k) + 1.5 * np.sin(xx / 31.0 + 2 * k) - 0.07 * (xx - 540)
+        bot = yb + 3.5 * np.sin(xx / (80 + 11 * k) + 2 * k) + 1.5 * np.sin(xx / 27.0 + k) - 0.07 * (xx - 540)
         band = ((yy > top) & (yy < bot)).astype(np.float32) * fields
         C.wash(band, d, seed=670 + k, angle=-0.07, pool=0.45, streak=0.6, edge_soft=0.8)
         xs_ = np.linspace(-10, W + 10, 90)
-        tb = ya + 9 * np.sin(xs_ / (90 + 13 * k) + k) + 5 * np.sin(xs_ / 31.0 + 2 * k) - 0.07 * (xs_ - 540)
+        tb = ya + 3.5 * np.sin(xs_ / (90 + 13 * k) + k) + 1.5 * np.sin(xs_ / 31.0 + 2 * k) - 0.07 * (xs_ - 540)
         ok = tb > foot_y(xs_) + 6
         if ok.sum() > 3 and d > 0.15:
             C.stroke(np.stack([xs_[ok], tb[ok]], -1), 1.4, 0.6, seed=690 + k, dry=0.7, taper=(0.1, 0.3), wobble=0.8)
@@ -490,6 +490,20 @@ def tube(C, c, w, seed, dens=1.0, scales=True, crest=True, under=None, occ=None,
     r = rng(seed + 5)
     seg = np.hypot(*np.diff(c, axis=0).T)
     s = np.concatenate([[0], np.cumsum(seg)])
+    # belly plates: short transverse strokes across the underside
+    pstep = max(np.median(w) * 0.26, 5)
+    for sv in np.arange(pstep * 0.5, s[-1], pstep):
+        i = np.searchsorted(s, sv)
+        if i >= n:
+            break
+        a_ = bot[i] + nrm[i] * w[i] * 0.04
+        b_ = c[i] - nrm[i] * w[i] * 0.30
+        mid_ = (a_ + b_) / 2 + t[i] * w[i] * 0.05
+        pts = np.array([a_, mid_, b_])
+        if under is not None and under[int(np.clip(mid_[1], 0, H - 1)), int(np.clip(mid_[0], 0, W - 1))] < 0.5:
+            continue
+        C.stroke(pts, max(0.8, w[i] * 0.025), 0.6 * dens, seed=int(r.integers(1 << 30)), dry=0.5, taper=(0.1, 0.3),
+                 press=0.0)
     if scales:
         # rows of little crescents across the back
         for row, f in enumerate((0.32, 0.08, -0.16)):
