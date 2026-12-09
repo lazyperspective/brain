@@ -564,7 +564,8 @@ def plume_lobes(t):
                 y = base_y - 40 - 250 * (1 - (1 - s) ** 1.6)
                 x = gx + lat * (0.6 + 0.8 * s) + lean * s ** 1.2 + 18 * np.sin(TAU * (s * 1.3 + 0.27 * i + 0.4 * stream))
                 r = (46 + 80 * s ** 0.8) * (1 - 0.75 * sstep(0.72, 1.0, s))
-                a = sstep(0.0, 0.05, s)
+                r = r * (0.25 + 0.75 * sstep(0.0, 0.18, s))
+                a = 1.0
                 out.append((-(s + 0.01 * stream) * 10 - 0.0, x, y, r, a, i))
         # churning base: lobes that orbit and breathe in place
         for k in range(9):
@@ -582,7 +583,7 @@ def plume_lobes(t):
             x = gx + 30 * np.sin(TAU * (f + 0.25 * i)) * f
             y = gy + 8 + 70 * f
             r = 14 + 34 * f
-            out.append((0.5 + f * 0.4, x, y, r, sstep(0.0, 0.1, f), i))
+            out.append((0.5 + f * 0.4, x, y, r * sstep(0.0, 0.2, f), 1.0, i))
     out.sort(key=lambda q: q[0])
     return out
 
@@ -600,15 +601,39 @@ def lobe_masks(x, y, r, light=(0.10, -0.30)):
     return reg, m, mid * m, lit * m
 
 
-def draw_mass(L, lobes):
+def draw_mass(L, lobes, arcs=True):
     """paint a billow mass in passes, so shading only shows on the mass's underside and in the
-    scallop gaps, like a lithographer's cut-stencil cloud"""
-    ms = [(lobe_masks(x, y, r), a) for _, x, y, r, a, _s in lobes if a > 0.003]
+    scallop gaps, like a lithographer's cut-stencil cloud; then thin scallop lines where a nearer
+    lobe overlaps one behind it"""
+    lobes = [q for q in lobes if q[4] > 0.003]
+    ms = [(lobe_masks(q[1], q[2], q[3]), q[4]) for q in lobes]
     for k, col in ((2, SHADE), (3, MIDT), (4, FOAM)):
         for mk, a in ms:
             if mk is None:
                 continue
             L.paint((mk[0], mk[1 if k == 2 else k - 1]), col, a)
+    if not arcs or not lobes:
+        return
+    regs = [mk[0] for mk, a in ms if mk is not None]
+    if not regs:
+        return
+    by0 = min(r[0] for r in regs); by1 = max(r[1] for r in regs)
+    bx0 = min(r[2] for r in regs); bx1 = max(r[3] for r in regs)
+    cov = np.zeros((by1 - by0, bx1 - bx0), np.float32)
+    order = sorted(range(len(lobes)), key=lambda k: -lobes[k][0])  # front first
+    for k in order:
+        mk, a = ms[k]
+        if mk is None:
+            continue
+        (y0, y1, x0, x1), m, mid, lit = mk
+        _, x, y, r = lobes[k][:4]
+        xx = XX[y0:y1, x0:x1]
+        yy = YY[y0:y1, x0:x1]
+        inner = np.clip(0.5 - (np.hypot(xx - (x + 0.05 * r), yy - (y - 0.09 * r)) - r * 0.985), 0, 1)
+        arc = m * (1 - inner) * lit.clip(0, 1) ** 0 * (1 - cov[y0 - by0:y1 - by0, x0 - bx0:x1 - bx0])
+        # only inside the lit body of the mass (the outer underside already carries shading)
+        L.paint(((y0, y1, x0, x1), arc), MIDT, 0.9 * a)
+        cov[y0 - by0:y1 - by0, x0 - bx0:x1 - bx0] = np.maximum(cov[y0 - by0:y1 - by0, x0 - bx0:x1 - bx0], m * a)
 
 
 def draw_plumes(L, t):

@@ -158,10 +158,14 @@ def berg_sdf(px, py, pz):
     ftop = 3.0 + 9.0 * (0.5 + 0.5 * fbm3(x * 0.11, 0.5, z * 0.11, 2))
     fade_top = min(1.0, max(0.0, (top - ftop - y) / 26.0))
     fade_top = fade_top * fade_top * (3.0 - 2.0 * fade_top)
-    an = fbm3(x * 0.018 + 7.0, y * 0.012, z * 0.018, 3)
+    an = fbm3(x * 0.018 + 7.0, y * 0.028, z * 0.018, 3)
     an = min(1.0, max(0.0, (an + 0.15) / 0.4))
     amp = 0.15 + 1.5 * an * an * (3.0 - 2.0 * an)
     d += fade_top * ((0.5 + 0.9 * an) * (1.0 - math.exp(-fl0 * 2.0)) + amp * 1.1 * (1.0 - math.exp(-fl1 * 2.2)) + 0.25 * (1.0 - math.exp(-fl2 * 2.5)))
+    # fractured, faceted surface: ridged noise creases + fine roughness
+    rn = 1.0 - abs(fbm3(x * 0.09 + 1.3, y * 0.07, z * 0.09, 3)) * 2.0
+    d += 0.9 * rn * rn - 0.45
+    d += 0.35 * fbm3(x * 0.35, y * 0.25, z * 0.35, 2)
     # faint horizontal strata
     d += 0.12 * math.sin(y * 0.7 + 3.0 * fbm3(x * 0.04, y * 0.05, z * 0.04, 2))
     # wave-cut notch at the waterline

@@ -53,33 +53,42 @@ def divide(T_lin, r1, r2, r3, jl, comp_bias=0.0, vib=1.0):
     """Choose one pure-pigment dab colour per target colour.
 
     T_lin: (N,3) target linear rgb; r1,r2,r3,jl: fixed per-dab random numbers.
-    Returns (N,3) linear rgb of the dab.
+    The expected optical mixture of the dabs equals the target: the share of
+    complementary dabs and the strength of the main dabs are balanced so.
     """
     lab = lin_to_oklab(np.maximum(T_lin, 0))
-    L = lab[:, 0]
+    L = np.clip(lab[:, 0], 0.05, 0.99)
     a, b = lab[:, 1], lab[:, 2]
     C = np.hypot(a, b)
     h = np.arctan2(b, a)
-    d = _angdist(h[:, None], PIG_H[None, :])
+    idx = np.arange(len(h))
+    # hue distance plus a penalty for pigments too light to reach the target value
+    reach = np.maximum(PIG_LAB[None, :, 0] - L[:, None] - 0.10, 0) * 6.0
+    d = _angdist(h[:, None], PIG_H[None, :]) + reach
     order = np.argsort(d, axis=1)
     k1, k2 = order[:, 0], order[:, 1]
-    d1 = d[np.arange(len(h)), k1]
-    d2 = d[np.arange(len(h)), k2]
+    d1 = d[idx, k1]
+    d2 = d[idx, k2]
     p1 = d2 / (d1 + d2 + 1e-6)
     main = np.where(r1 < p1, k1, k2)
-    dc = _angdist((h + np.pi)[:, None], PIG_H[None, :])
+    dc = _angdist((h + np.pi)[:, None], PIG_H[None, :]) + reach
     comp = np.argmin(dc, axis=1)
-    _, Cm = pigment_at(main, np.clip(L, 0.05, 0.99))
-    _, Cc = pigment_at(comp, np.clip(L, 0.05, 0.99))
-    pc = np.clip(0.65 * (Cm - C) / (Cm + Cc + 1e-4), 0.04 * vib, 0.40) + comp_bias
-    role = np.where(r2 < pc, 1, np.where(r2 > 1 - 0.05 * vib, 2, 0))
+    _, Cm = pigment_at(main, L)
+    _, Cc = pigment_at(comp, L)
+    Cc = Cc * 0.75
+    pc = np.clip((Cm - C) / (Cm + Cc + 1e-4), 0.035 * vib, 0.42) + comp_bias
+    pc = np.clip(pc, 0, 0.5)
+    # main dabs greyed (a touch of complement on the palette) if still too strong
+    ksat = np.clip((C + pc * Cc) / ((1 - pc) * Cm + 1e-4), 0.5, 1.0)
+    role = np.where(r2 < pc, 1, np.where(r2 > 1 - 0.04 * vib, 2, 0))
     acc = (main + np.where(r3 < 0.5, -1, 1) * (1 + (r3 * 4).astype(int) % 2)) % NP
     k = np.where(role == 0, main, np.where(role == 1, comp, acc))
-    Ld = L + jl * np.where(role == 1, 0.035, 0.055)
-    # complements in dark passages are kept a touch lighter: sparks of colour
-    Ld = np.where((role == 1) & (L < 0.55), Ld + 0.06, Ld)
+    Ld = L + jl * np.where(role == 1, 0.03, 0.05)
+    Ld = np.where((role == 1) & (L < 0.55), Ld + 0.05, Ld)
     Ld = np.clip(Ld, 0.12, 0.985)
     out_lab, _ = pigment_at(k, Ld)
+    sat = np.where(role == 0, ksat, np.where(role == 1, 0.75, 0.8))
+    out_lab[:, 1:] *= sat[:, None]
     return np.clip(oklab_to_lin(out_lab), 0, 1).astype(np.float32)
 
 

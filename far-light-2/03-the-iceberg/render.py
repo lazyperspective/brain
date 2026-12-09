@@ -203,21 +203,21 @@ def draw_birds(img, t, ss=4):
     lay = Image.new('L', (W * 1, H * 1), 0)
     out = []
     flocks = [  # centre x, y (m), z, radius, base phase, n
-        (-48.0, 128.0, 360.0, 22.0, 0.0, 3, 1),
-        (55.0, 112.0, 330.0, 14.0, 1.3, 2, -1),
+        (-15.0, 40.0, 130.0, 6.0, 0.0, 3, 1),
+        (12.0, 34.0, 118.0, 4.0, 1.3, 2, -1),
     ]
     for (bx, by, bz, R, ph0, nb, dirn) in flocks:
         for i in range(nb):
             ang = ph0 + dirn * 2 * math.pi * (i + t / PERIOD) / nb
             X = bx + R * math.cos(ang)
             Z = bz + R * math.sin(ang) * 0.8
-            Y = by + 3.0 * math.sin(ang * 2 + i)
+            Y = by + 1.5 * math.sin(ang * 2 + 0.5)
             sx = W / 2 + F * X / Z
             sy = HZ - F * (Y - CAMH) / Z
             span = 1.35 * F / Z
             # heading tangent to circle: wing foreshortening
-            fore = abs(math.sin(ang)) * 0.6 + 0.4
-            flap = math.sin(2 * math.pi * (2 * t / PERIOD) + i * 2.1)  # 2 flaps / loop
+            fore = abs(math.sin(ang)) * 0.45 + 0.55
+            flap = math.sin(2 * math.pi * 2.37 * (i + t / PERIOD))  # phase follows the slot
             out.append((sx, sy, span * fore, flap, Z))
     return out
 
@@ -233,14 +233,21 @@ def render_birds(img, birds, ss=6):
         pts = [(c - s, c - s * (0.10 + lift)), (c - s * 0.45, c - s * (0.22 + 0.5 * lift)),
                (c, c + s * 0.05), (c + s * 0.45, c - s * (0.22 + 0.5 * lift)),
                (c + s, c - s * (0.10 + lift))]
-        d.line(pts, fill=255, width=max(1, int(0.13 * span * ss)), joint='curve')
-        d.ellipse([c - s * 0.12, c - s * 0.06, c + s * 0.12, c + s * 0.12], fill=255)
+        # wings as tapered blades: thick at the root, thin at the tips
+        for sgn in (-1, 1):
+            tip = (c + sgn * s, c - s * (0.10 + lift))
+            elb = (c + sgn * s * 0.42, c - s * (0.24 + 0.5 * lift))
+            root = (c + sgn * s * 0.08, c)
+            th = 0.26 * s
+            poly = [root, (elb[0], elb[1] - th * 0.6), tip, (elb[0], elb[1] + th), (root[0], root[1] + th * 1.2)]
+            d.polygon(poly, fill=255)
+        d.ellipse([c - s * 0.14, c - s * 0.05, c + s * 0.14, c + s * 0.13], fill=255)
         a = np.asarray(lay.resize((bw, bw), Image.LANCZOS), np.float32) / 255.0
         x0 = int(sx - bw / 2); y0 = int(sy - bw / 2)
-        T = math.exp(-Z * 0.00135 * 0.6)
-        col = np.array([0.22, 0.22, 0.24]) * T + np.array([0.72, 0.72, 0.75]) * (1 - T)
+        T = math.exp(-Z * 0.00135 * 0.9)
+        col = np.array([0.05, 0.05, 0.06]) * T + np.array([0.74, 0.72, 0.72]) * (1 - T)
         rgb = np.broadcast_to(col.astype(np.float32), a.shape + (3,))
-        composite_layer(img, rgb, a * 0.9, x0, y0)
+        composite_layer(img, rgb, np.clip(a * 1.3, 0, 1), x0, y0)
 
 
 # ===================================================================== fog
@@ -347,10 +354,12 @@ def make_plate():
             rr = r * (0.6 + 0.7 * rng.random())
             pts.append((x + rr * math.cos(a), y + rr * math.sin(a)))
         dd.polygon(pts, fill=int(rng.uniform(110, 230)))
-    for i in range(70):
+    for i in range(30):
         x = rng.uniform(0, W * 2); y = rng.uniform(0, H * 2)
-        r = rng.uniform(0.8, 2.6)
-        bd.ellipse([x - r, y - r, x + r, y + r], fill=int(rng.uniform(120, 255)))
+        r = rng.uniform(0.8, 2.2)
+        pts = [(x + r * (0.5 + 0.7 * rng.random()) * math.cos(2 * math.pi * k / 7),
+                y + r * (0.5 + 0.7 * rng.random()) * math.sin(2 * math.pi * k / 7)) for k in range(7)]
+        bd.polygon(pts, fill=int(rng.uniform(60, 170)))
     # two fine hairs
     for i in range(2):
         x = rng.uniform(200, W * 2 - 200); y = rng.uniform(200, H * 2 - 200)
@@ -577,7 +586,7 @@ class Scene:
                 img[y0:y0 + ln, x0:x0 + 1] = img[y0:y0 + ln, x0:x0 + 1] * 0.4 + np.array([0.8, 0.82, 0.85]) * 0.6
         # arch drips: thin threads falling from the intrados
         pxm = F / 410.0
-        for k, (ax, ay) in enumerate([(484, 870), (589, 905), (512, 846), (618, 1000)]):
+        for k, (ax, ay) in enumerate([(400, 790), (432, 775), (455, 805), (372, 835)]):
             for m in range(2):
                 age = ((t / PERIOD + m / 2.0 + 0.29 * k) % 1.0) * 2.0
                 y = ay + 0.5 * G * age * age * pxm

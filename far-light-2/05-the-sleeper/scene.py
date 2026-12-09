@@ -8,26 +8,26 @@ from numba import njit
 from scipy import ndimage
 from common import *
 
-HORIZON = 655.0
+HORIZON = 720.0
 
 # light (camera coords: X right, Y up, Z toward viewer)
-SUN = np.array([-0.32, 0.76, 0.56], np.float32)
+SUN = np.array([-0.52, 0.62, 0.58], np.float32)
 SUN /= np.linalg.norm(SUN)
 
 SUNCOL = srgb8((255, 236, 196)) * 1.05
-SKYCOL = srgb8((150, 190, 235))
+SKYCOL = srgb8((156, 156, 240))
 BOUNCE = srgb8((250, 200, 140))
 
 
 def shore_y(x):
     """mean waterline (image y) as a function of x."""
     x = np.asarray(x, np.float32)
-    return 905 + 0.235 * (1080 - x) + 10 * np.sin(x / 70.0) + 6 * np.sin(x / 23.0 + 1.0)
+    return 990 + 0.235 * (1080 - x) + 10 * np.sin(x / 70.0) + 6 * np.sin(x / 23.0 + 1.0)
 
 
 # ---------------------------------------------------------------- head
-HEAD_C = (655.0, 1080.0)
-HEAD_A = 440.0
+HEAD_C = (700.0, 1165.0)
+HEAD_A = 470.0
 HEAD_TILT = -0.30
 HEAD_ROLL = np.deg2rad(6.0)
 
@@ -57,18 +57,18 @@ def head_geometry(nu=1700, nv=1500):
     # forehead swell
     d += 0.04 * _gauss((U - 0.32) / 0.14) * smoothstep(0.6, 0.2, av)
     # eye sockets
-    d -= 0.115 * _gauss((U - 0.035) / 0.10) * _gauss((av - 0.27) / 0.15)
+    d -= 0.13 * _gauss((U - 0.035) / 0.11) * _gauss((av - 0.27) / 0.17)
     # closed eyelids (convex), seam groove curving down
-    el = ((U - 0.02) / 0.075) ** 2 + ((av - 0.27) / 0.135) ** 2
+    el = ((U - 0.02) / 0.08) ** 2 + ((av - 0.27) / 0.155) ** 2
     d += 0.085 * np.clip(1 - el / 1.6, 0, 1) ** 2
-    seam_u = -0.035 + 0.030 * ((av - 0.27) / 0.13) ** 2
-    d -= 0.018 * _gauss((U - seam_u) / 0.010) * smoothstep(0.16, 0.10, np.abs(av - 0.27))
+    seam_u = -0.035 + 0.034 * ((av - 0.27) / 0.15) ** 2
+    d -= 0.026 * _gauss((U - seam_u) / 0.012) * smoothstep(0.18, 0.11, np.abs(av - 0.27))
     # upper lid fold
     d -= 0.012 * _gauss((U - 0.085 - 0.02 * ((av - 0.27) / 0.13) ** 2) / 0.014) * smoothstep(0.17, 0.08, np.abs(av - 0.27))
     # nose
     t = smoothstep(0.13, -0.33, U)
     width = 0.045 + 0.05 * t
-    ridge = (0.03 + 0.14 * t ** 1.3) * _gauss(V / width) * smoothstep(-0.43, -0.34, U) * smoothstep(0.18, 0.08, U)
+    ridge = (0.03 + 0.115 * t ** 1.3) * _gauss(V / width) * smoothstep(-0.43, -0.34, U) * smoothstep(0.18, 0.08, U)
     d += ridge
     d += 0.05 * _gauss((U + 0.33) / 0.05) * _gauss(V / 0.07)
     d += 0.05 * _gauss((U + 0.355) / 0.04) * _gauss((av - 0.085) / 0.045)
@@ -222,7 +222,7 @@ def render_head():
     Ly = Ly2 * ca + L[2] * sa
     Lz = -Ly2 * sa + L[2] * ca
     sh = shadow_head(zf, zb, u0, du, v0, dv, A, uvz, hit, float(Lx), float(Ly), float(Lz), 1.5 / A, 1.6)
-    sh = ndimage.gaussian_filter(sh, 3.0)
+    sh = ndimage.gaussian_filter(sh, 5.0)
     # hair mask in uv
     U_, V_ = uvz[..., 0], uvz[..., 1]
     av = np.abs(V_)
@@ -235,20 +235,21 @@ def render_head():
 def sand_line(x):
     """image y above which the head is visible (sand drifts cover below)."""
     x = np.asarray(x, np.float32)
-    base = 1270 + 14 * np.sin(x / 80.0) + 5 * np.sin(x / 31.0 + 2)
+    base = 1372 + 14 * np.sin(x / 80.0) + 5 * np.sin(x / 31.0 + 2)
     # the dune climbs over the crown at the right
-    mound = 390 * smoothstep(800, 1080, x) ** 1.3
+    mound = 420 * smoothstep(820, 1080, x) ** 1.3
     # sand heaped against the cheek in the middle
-    mid = 55 * np.exp(-((x - 560) / 120.0) ** 2)
+    mid = 60 * np.exp(-((x - 610) / 130.0) ** 2)
     # chin end resting on flat wet sand
-    chin = -30 * smoothstep(420, 230, x)
+    chin = -30 * smoothstep(460, 260, x)
     return base - mound - mid - chin
 
 
 # ================================================================ static scene
-CHILD = (112.0, 1152.0)      # feet position
+CHILD = (128.0, 1236.0)      # feet position
 CHILD_H = 48.0
-HAND = (101.0, 1098.0)
+CHILD_S = 1.22
+HAND = (CHILD[0] - 11 * CHILD_S, CHILD[1] - 54 * CHILD_S)
 
 
 def sdf_capsule(X, Y, ax, ay, bx, by, r):
@@ -342,16 +343,16 @@ def dune_height(X, Y):
     h += 30 * fbm(X.shape, 300, 51, 3)
     h += 6 * fbm(X.shape, 90, 52, 3)
     # foreground dune swelling up toward the bottom right
-    h += 260 * smoothstep(1350, 1900, Y + 0.35 * X)
+    h += 260 * smoothstep(1430, 1950, Y + 0.35 * X)
     # mound piled over the crown
-    h += 200 * np.exp(-(((X - 1060) / 220) ** 2 + ((Y - 1110) / 210) ** 2))
-    h += 90 * np.exp(-(((X - 560) / 200) ** 2 + ((Y - 1300) / 70) ** 2))
+    h += 200 * np.exp(-(((X - 1060) / 220) ** 2 + ((Y - 1195) / 210) ** 2))
+    h += 90 * np.exp(-(((X - 560) / 200) ** 2 + ((Y - 1385) / 70) ** 2))
     return h
 
 
 def foreground_crest(x):
     x = np.asarray(x, np.float32)
-    return 1610 - 0.30 * x + 30 * np.sin(x / 140.0 + 0.5) + 10 * np.sin(x / 47.0)
+    return 1700 - 0.30 * x + 30 * np.sin(x / 140.0 + 0.5) + 10 * np.sin(x / 47.0)
 
 
 def sea_noise():
@@ -367,6 +368,8 @@ def sea_noise():
 def child_layer(X, Y):
     """the child in her white smock, seen from behind, flying the kite. returns colour, alpha."""
     cx, cy = CHILD
+    X = cx + (X - cx) / CHILD_S
+    Y = cy + (Y - cy) / CHILD_S
     skin = srgb8((222, 160, 116))
     white_l = srgb8((255, 252, 242))
     white_s = srgb8((170, 180, 230))
@@ -391,7 +394,7 @@ def child_layer(X, Y):
     folds = 0.5 + 0.5 * np.cos((X - cx) / (halfw + 0.1) * 5.5)
     scol = mix(white_s, white_l, np.clip(0.25 + 0.75 * lit_side - 0.15 * folds * (1 - lit_side), 0, 1))
     put(scol, cov(smock))
-    hx, hy = HAND
+    hx, hy = cx - 11, cy - 54
     arm_up = sdf_capsule(X, Y, cx - 3.5, cy - 35, hx, hy, 1.5)
     put(mix(skin, skin * 1.08, 0.5), cov(arm_up))
     sx, sy = cx - 3.5 + 0.3 * (hx - cx + 3.5), cy - 35 + 0.3 * (hy - cy + 35)
@@ -439,17 +442,20 @@ def build_static():
     lit += 0.035 * fbm(X.shape, 60, 71, 3)
     # wind ripples
     rip = np.sin((Y + 0.25 * X + 14 * fbm(X.shape, 120, 72, 2)) / np.maximum(2.6 + 0.010 * (Y - HORIZON), 1.0))
-    near = smoothstep(1250, 1900, Y)
+    near = smoothstep(1330, 1900, Y)
     lit += 0.045 * rip * near
     crest = foreground_crest(X[0])[None, :]
     crest_d = Y - crest
     # trough in the lee of the foreground dune crest
-    lit -= 0.22 * smoothstep(-90, -6, crest_d) * (crest_d < 0) * smoothstep(-130, -60, crest_d + 0 * X)
+    lit -= 0.10 * smoothstep(-90, -6, crest_d) * (crest_d < 0) * smoothstep(-130, -60, crest_d + 0 * X)
     lit = np.clip(lit, 0.45, 1.2)
     sand_lit = srgb8((250, 232, 194))
     sand_shade = srgb8((206, 188, 206))
     sand = mix(sand_shade, sand_lit, smoothstep(0.62, 1.0, lit)) * (0.9 + 0.1 * lit)[..., None]
-    far = smoothstep(1250, 950, Y)
+    hv = fbm(X.shape, 150, 75, 3)
+    sand = mix(sand, sand * srgb8((255, 222, 214)) * 1.12, np.clip(hv * 2.2, 0, 1) * 0.8)
+    sand = mix(sand, sand * srgb8((236, 246, 255)) * 1.05, np.clip(-hv * 2.2, 0, 1) * 0.7)
+    far = smoothstep(1330, 1030, Y)
     sand = mix(sand, srgb8((238, 224, 204)), 0.35 * far)
     wet_w = 16 + 0.05 * (Y - 900)
     wet = smoothstep(sy + wet_w + 10, sy + wet_w - 4, Y) * (Y >= sy)
@@ -465,7 +471,7 @@ def build_static():
     sl = sand_line(X[0])[None, :] + 3 * fbm(X.shape, 25, 81, 2)
     headm = hit & (Y < sl)
     U_, V_ = uvz[..., 0], uvz[..., 1]
-    stone = srgb8((226, 214, 192))
+    stone = srgb8((222, 216, 206))
     tex = fbm(X.shape, 60, 91, 4)
     # texture in uv space would be nicer; uv-locked enough since the head is static
     stone = stone * (1 + 0.07 * tex[..., None])
@@ -479,13 +485,13 @@ def build_static():
     cr_n = fbm(X.shape, 90, 94, 4)
     crack = np.exp(-(cr_n / 0.010) ** 2) * (fbm(X.shape, 260, 95, 2) > 0.32)
     stone = stone * (1 - 0.45 * crack[..., None])
-    ndl = np.clip((N * SUN).sum(-1), 0, 1) * shd
+    ndl = np.clip((N * SUN).sum(-1), 0, 1) ** 1.25 * shd
     ao_d = ndimage.gaussian_filter(np.where(hit, depth, depth.min()), 10) - depth
-    ao = np.clip(1 - np.clip(ao_d, 0, None) / 30, 0.45, 1)
+    ao = np.clip(1 - np.clip(ao_d, 0, None) / 22, 0.35, 1)
     sky_amt = 0.5 + 0.5 * N[..., 1]
     bounce_amt = np.clip(-N[..., 1], 0, 1) * 0.8 + 0.15
-    light = (SUNCOL * ndl[..., None] * 1.0 + SKYCOL * (0.46 * sky_amt * ao)[..., None]
-             + BOUNCE * (0.26 * bounce_amt * ao)[..., None])
+    light = (SUNCOL * ndl[..., None] * 1.0 + SKYCOL * (0.56 * sky_amt * ao)[..., None]
+             + srgb8((236, 170, 160)) * (0.16 * bounce_amt * ao)[..., None])
     hcol = stone * light
     # contact with the sand: cool occlusion just above the sand line
     contact = smoothstep(-22, 0, Y - sl)

@@ -24,36 +24,26 @@ def _pack(xs, ys, ang, a, b, T, seed, thick=0.9, alpha=1.0, mixT=None):
 # ---------------------------------------------------------------- grass
 def _tufts():
     r = rng(901)
-    tufts = []
-    # foreground crest and the foreground dune
-    for i in range(16):
-        x = r.uniform(-40, 1120)
-        y = scene.foreground_crest(x) + r.uniform(-6, 60)
-        tufts.append((x, y))
-    for i in range(14):
-        x = r.uniform(-40, 1120)
-        y = r.uniform(1700, 1960)
-        tufts.append((x, y))
-    # on the mound over the crown and along the head's sand line
-    for i in range(9):
-        x = r.uniform(900, 1100)
-        y = scene.sand_line(x) + r.uniform(2, 40)
-        tufts.append((x, y))
-    for i in range(6):
-        x = r.uniform(560, 900)
-        y = scene.sand_line(x) + r.uniform(30, 120)
-        tufts.append((x, y))
+    spots = [(40, 1945, 1.25, 26), (170, 1905, 0.9, 14), (990, 1950, 1.3, 26), (860, 1915, 0.8, 12),
+             (440, 1830, 0.75, 14), (600, 1870, 0.55, 8)]
+    for x in (230, 520, 760, 930, 1060):
+        y = float(scene.foreground_crest(x)) + 8
+        spots.append((x, y, 0.55 + 0.2 * r.random(), 12))
+    for x in (985, 1030, 1075, 900):
+        y = float(scene.sand_line(x)) + 12
+        spots.append((x, y, 0.42, 10))
+    for x in (470, 720):
+        y = float(scene.sand_line(x)) + 30
+        spots.append((x, y, 0.35, 8))
     out = []
-    for (x, y) in tufts:
-        sc = np.clip((y - 900) / 900.0, 0.12, 1.15) ** 1.15  # perspective scale
-        nb = int(r.integers(7, 16))
+    for (x, y, sc, nb) in spots:
         blades = []
-        lean = r.normal(0.15, 0.2)
+        lean = r.normal(0.12, 0.15)
         for j in range(nb):
-            blades.append(dict(bx=x + r.normal(0, 9 * sc), by=y + r.normal(0, 2 * sc),
-                               L=r.uniform(90, 240) * sc, ang=lean + r.normal(0, 0.38),
-                               curv=r.normal(0.0, 0.9) + 0.4 * np.sign(lean + 1e-3),
-                               w=r.uniform(4.0, 6.5) * max(sc, 0.35), ph=r.random(),
+            blades.append(dict(bx=x + r.normal(0, 14 * sc), by=y + r.normal(0, 3 * sc),
+                               L=r.uniform(150, 330) * sc, ang=lean + r.normal(0, 0.42),
+                               curv=r.normal(0.0, 0.7) + 0.5 * np.sign(lean + 1e-3),
+                               w=r.uniform(7.0, 10.0) * max(sc, 0.4), ph=r.random(),
                                tone=r.random()))
         out.append(dict(x=x, y=y, sc=sc, blades=blades, ph=r.random()))
     return out
@@ -64,12 +54,12 @@ TUFTS = _tufts()
 
 def grass(t):
     xs, ys, ang, a, b, T = [], [], [], [], [], []
-    lit = srgb8((206, 196, 112))
-    shade = srgb8((120, 140, 128))
-    straw = srgb8((236, 214, 150))
+    lit = srgb8((196, 196, 96))
+    shade = srgb8((84, 116, 112))
+    straw = srgb8((236, 210, 140))
     for tf in TUFTS:
         for bl in tf['blades']:
-            n = max(4, int(bl['L'] / (bl['w'] * 0.75)))
+            n = max(4, int(bl['L'] / (bl['w'] * 0.5)))
             s = np.linspace(0, 1, n)
             sway = 0.10 * np.sin(TAU * (t + tf['ph'] + 0.08 * bl['ph'])) + 0.04 * np.sin(TAU * (2 * t + bl['ph']))
             th = bl['ang'] + (bl['curv'] * s + sway * 1.6) * s
@@ -82,15 +72,15 @@ def grass(t):
             col = mix(shade, lit, side[:, None] * (0.3 + 0.7 * bl['tone']))
             col = mix(col, straw, (s ** 2 * 0.7)[:, None])
             xs.append(px); ys.append(py)
-            ang.append(-th + np.pi / 2)
-            a.append(width * 1.0); b.append(width * 0.45)
+            ang.append(th - np.pi / 2)
+            a.append(width * 0.95); b.append(width * 0.5)
             T.append(col)
     return _pack(np.concatenate(xs), np.concatenate(ys), np.concatenate(ang), np.concatenate(a),
-                 np.concatenate(b), np.concatenate(T), 4401, thick=1.0, mixT=0.25)
+                 np.concatenate(b), np.concatenate(T), 4401, thick=1.0, mixT=0.45)
 
 
 # ---------------------------------------------------------------- kite
-KITE0 = np.array([300.0, 330.0])
+KITE0 = np.array([290.0, 370.0])
 
 
 def kite_pose(t):
@@ -169,7 +159,7 @@ def string(t):
 
 
 # ---------------------------------------------------------------- gulls
-GULLS = [(800.0, 470.0, 1.15, 0.0), (930.0, 735.0, 0.8, 0.37), (640.0, 790.0, 0.62, 0.71)]
+GULLS = [(790.0, 520.0, 1.7, 0.0), (945.0, 800.0, 1.15, 0.37), (610.0, 845.0, 0.9, 0.71)]
 
 
 def gulls(t):
@@ -177,35 +167,38 @@ def gulls(t):
     for gx, gy, sc, ph in GULLS:
         cy = gy + 3.5 * sc * np.sin(TAU * (t + ph))
         cx = gx + 2.0 * sc * np.sin(TAU * (t + ph) + 1.3)
-        flex = 0.22 * np.sin(TAU * (2 * t + ph))
-        span = 22 * sc
+        flex = 0.20 * np.sin(TAU * (2 * t + ph))
+        span = 21 * sc
+        nn = 16
         for side in (-1, 1):
-            u = np.linspace(0, 1, 12)
-            # gull wing: rises from body then bends down at the wrist
+            u = np.linspace(0.05, 1, nn)
             wx = cx + side * span * u
-            arc = -np.sin(np.minimum(u / 0.45, 1) * np.pi / 2) * (0.30 + flex) * span * 0.55
-            droop = np.where(u > 0.45, (u - 0.45) * (0.45 - flex * 0.5) * span, 0)
+            arc = -np.sin(np.minimum(u / 0.42, 1) * np.pi / 2) * (0.30 + flex) * span * 0.55
+            droop = np.where(u > 0.42, (u - 0.42) * (0.5 - flex * 0.6) * span, 0)
             wy = cy + arc + droop
-            th = np.full(12, 0.0)
-            xs.append(wx); ys.append(wy); angs.append(th)
-            As.append(np.full(12, 1.9 * sc + 0.6)); Bs.append(np.full(12, 1.1 * sc + 0.4))
-            col = mix(srgb8((255, 252, 246)), srgb8((70, 70, 110)), ((u > 0.82) * 0.9)[:, None])
-            Ts.append(col)
-            # shaded underside
-            xs.append(wx); ys.append(wy + 1.6 * sc); angs.append(th)
-            As.append(np.full(12, 1.6 * sc + 0.5)); Bs.append(np.full(12, 0.8 * sc + 0.3))
-            Ts.append(np.tile(srgb8((140, 146, 200)), (12, 1)))
-        xs.append([cx]); ys.append([cy + 1]); angs.append([0.0]); As.append([3.2 * sc]); Bs.append([1.8 * sc])
-        Ts.append([srgb8((246, 244, 240))])
+            thick = 3.8 * sc * (1 - 0.7 * u) + 0.8
+            ang = np.arctan2(np.gradient(wy), np.gradient(wx))
+            rows = (((-0.45, (255, 253, 248)), (0.0, (236, 238, 248)), (0.5, (150, 156, 205)))
+                    if gy > 700 else ((-0.45, (236, 238, 250)), (0.0, (176, 180, 222)), (0.5, (140, 142, 200))))
+            for row, (off, colr) in enumerate(rows):
+                xs.append(wx); ys.append(wy + off * thick)
+                angs.append(ang); As.append(np.full(nn, 1.5 * sc + 0.5)); Bs.append(np.full(nn, 1.0 * sc + 0.3))
+                c = np.tile(srgb8(colr), (nn, 1))
+                c = np.where((u > 0.84)[:, None], srgb8((60, 60, 96)), c)
+                Ts.append(c)
+        bx = cx + np.linspace(-4, 5, 5) * sc
+        xs.append(bx); ys.append(np.full(5, cy + 1.0 * sc)); angs.append(np.zeros(5))
+        As.append(np.full(5, 2.4 * sc)); Bs.append(np.full(5, 1.7 * sc))
+        Ts.append(np.tile(srgb8((250, 248, 244)), (5, 1)))
     return _pack(np.concatenate(xs), np.concatenate(ys), np.concatenate(angs), np.concatenate(As),
-                 np.concatenate(Bs), np.concatenate(Ts), 4404, thick=0.6, mixT=0.45)
+                 np.concatenate(Bs), np.concatenate(Ts), 4404, thick=0.6, mixT=0.55)
 
 
 def _child_dabs():
     cx, cy = scene.CHILD
     r = rng(55)
     sp = 1.5
-    ys, xs = np.mgrid[cy - 62:cy + 2:sp, cx - 22:cx + 22:sp].astype(np.float32)
+    ys, xs = np.mgrid[cy - 75:cy + 2:sp, cx - 26:cx + 26:sp].astype(np.float32)
     xs = (xs + r.uniform(-0.4, 0.4, xs.shape)).ravel()
     ys = (ys + r.uniform(-0.4, 0.4, ys.shape)).ravel()
     col, al = scene.child_layer(xs, ys)

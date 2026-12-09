@@ -57,7 +57,7 @@ def halo(ref, amount=0.5, sigma=9):
 def frame_ref(S, t):
     ref = S['ref'].copy()
     yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
-    rows = slice(int(scene.HORIZON) - 2, 1320)
+    rows = slice(int(scene.HORIZON) - 2, 1420)
     X, Y = xx[rows], yy[rows]
     fb = {k: v[rows] for k, v in S['fb'].items()}
     sea = S['sea'][rows] & ~S['headm'][rows]
@@ -70,6 +70,13 @@ def frame_ref(S, t):
     # darker freshly-wet band just behind the retreating water
     r = np.where((foam > 0)[..., None] & ~S['headm'][rows][..., None], mix(r, srgb8((252, 252, 246)), foam), r)
     ref[rows] = r
+    # the child's reflection in the wet sand and the wash
+    cx, cy = scene.CHILD
+    win = (slice(int(cy), int(cy + 50)), slice(int(cx - 25), int(cx + 25)))
+    Xw, Yw = xx[win], yy[win]
+    cc, ca = scene.child_layer(Xw, 2 * cy - Yw + 2)
+    ripple = 1 + 0.6 * np.sin(Yw * 1.3 + 2 * np.pi * t * 2)
+    ref[win] = mix(ref[win], cc * 0.92, np.clip(0.38 * ca * ripple, 0, 0.6))
     return ref
 
 
