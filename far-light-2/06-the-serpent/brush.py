@@ -128,7 +128,7 @@ class Canvas:
     def __init__(self, shape=(H, W)):
         self.D = np.zeros(shape, np.float32)
 
-    def stroke(self, pts, width, dens, seed=0, dry=0.6, bristles=7, taper=(0.25, 0.15), wobble=0.0, step=0.6):
+    def stroke(self, pts, width, dens, seed=0, dry=0.6, bristles=7, taper=(0.25, 0.15), wobble=0.0, step=0.6, press=0.28):
         """pts: (n,2). width/dens scalars or arrays. taper: fraction of length for thin start/end."""
         pts = np.asarray(pts, np.float64)
         n = len(pts)
@@ -144,6 +144,13 @@ class Canvas:
             w *= 0.35 + 0.65 * smoothstep(0, t0, s)
         if t1 > 0:
             w *= 0.25 + 0.75 * smoothstep(1, 1 - t1, s)
+        # hand pressure: the line swells and thins along its length
+        if press > 0:
+            r0 = rng(seed + 7177)
+            ph = r0.uniform(0, 6.3, 3)
+            Ls = np.hypot(*np.diff(pts, axis=0).T).sum()
+            k = Ls / 60.0 + 0.5
+            w *= 1 + press * (0.6 * np.sin(s * k * 2.1 + ph[0]) + 0.4 * np.sin(s * k * 4.7 + ph[1]))
         # a confident stroke: slightly heavier pigment where the brush first lands
         d *= 1.0 + 0.15 * np.exp(-s / 0.08)
         if wobble > 0:

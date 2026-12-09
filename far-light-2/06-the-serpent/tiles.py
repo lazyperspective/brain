@@ -38,7 +38,7 @@ def build_tiles(seed=11):
     P = {}
     for j in range(nt_j):
         for i in range(nt_i):
-            P[j * 10 + i] = dict(off=r.normal(0, 0.9, 2).clip(-2, 2), tilt=r.normal(0, 0.014, 2),
+            P[j * 10 + i] = dict(off=r.normal(0, 1.4, 2).clip(-2.8, 2.8), tilt=r.normal(0, 0.014, 2),
                                  inten=1 + r.normal(0, 0.06), tint=r.normal(0, 1, 3), dome=r.uniform(0.5, 1.5),
                                  chip=(r.random() < 0.3, int(r.integers(4)), r.uniform(4, 9)))
     tilt_x = np.zeros((H, W), np.float32)
@@ -176,7 +176,7 @@ def compose(D, T):
     window = np.exp(-(1 - cosr) / 0.0025)
     sharp = np.exp(-(1 - cosr) / 0.0004)
     glossy = tile * (1 - T['chip'])
-    spec = (0.10 * window + 0.22 * sharp) * glossy
+    spec = (0.07 * window + 0.13 * sharp) * glossy
     # a sharp light glint along the bevels facing the lamp
     L2 = np.array([-0.6, -0.6, 0.53]); L2 = L2 / np.linalg.norm(L2)
     hv = L2 + np.array([0, 0, 1.0]); hv = hv / np.linalg.norm(hv)

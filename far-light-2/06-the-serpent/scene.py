@@ -104,17 +104,23 @@ def cloud(C, cx, cy, w, h, seed, dens=0.5):
 
 
 def scribble_tree(C, x, y, rad, seed, dens=0.7):
-    """a little round tree: a looping scribble plus trunk."""
+    """a little tree: clusters of short curved foliage strokes over a darker wash, and a trunk."""
     r = rng(seed)
-    th = np.linspace(0, TAU * 3.2, 120)
-    rr = rad * (0.55 + 0.45 * np.abs(np.sin(th * 1.7 + r.uniform(0, 6)))) * (0.8 + 0.2 * r.random())
-    pts = np.stack([x + rr * np.cos(th) * 1.0, y - rad + rr * np.sin(th) * 0.85], -1)
-    C.stroke(pts, max(1.4, rad * 0.16), dens, seed=seed, dry=0.3, taper=(0.1, 0.2))
-    m = np.zeros((H, W), np.float32)
     yy, xx = np.ogrid[0:H, 0:W]
-    m = ((xx - x) ** 2 / (rad * 1.0) ** 2 + (yy - (y - rad)) ** 2 / (rad * 0.85) ** 2 < 1).astype(np.float32)
-    C.wash(m, dens * 0.45, seed=seed + 1, pool=0.4)
-    C.stroke([(x, y - rad * 0.2), (x + 0.5, y + rad * 0.5)], max(1.2, rad * 0.14), dens, seed=seed + 2, dry=0.2)
+    cy = y - rad * 1.1
+    m = (((xx - x) / (rad * 1.05)) ** 2 + ((yy - cy) / (rad * 0.95)) ** 2 < 1).astype(np.float32)
+    lower = m * (yy > cy - rad * 0.2)
+    C.wash(m, dens * 0.25, seed=seed + 1, pool=0.5)
+    C.wash(lower, dens * 0.35, seed=seed + 3, pool=0.4)
+    for k in range(int(6 + rad * 0.9)):
+        a = r.uniform(0, TAU)
+        rr = rad * np.sqrt(r.random()) * 0.85
+        px, py = x + rr * np.cos(a), cy + rr * np.sin(a) * 0.9
+        th = np.linspace(np.pi * 1.1, np.pi * 1.9, 6)
+        sz = rad * r.uniform(0.25, 0.4)
+        C.stroke(np.stack([px + sz * np.cos(th), py + sz * 0.8 * np.sin(th)], -1), max(1.0, rad * 0.1), dens,
+                 seed=seed + 10 + k, dry=0.4, taper=(0.2, 0.3), press=0.0)
+    C.stroke([(x, cy + rad * 0.5), (x + 0.5, y)], max(1.2, rad * 0.16), dens, seed=seed + 2, dry=0.2)
 
 
 # ================================================================ static
@@ -199,7 +205,7 @@ def static_layer():
     clouds = np.clip(cm1 + cm2 + cm3 + cm4, 0, 1)
     clouds = ndimage.binary_dilation(clouds > 0.3, iterations=5).astype(np.float32)
     skymask = (yy < HORIZON - 12).astype(np.float32) * (1 - clouds)
-    C.wash(skymask * smoothstep(700, 0, yy) ** 1.5, 0.30, seed=204, angle=0.0, pool=0.0, streak=0.7, edge_soft=2.0)
+    C.wash(skymask * smoothstep(700, 0, yy) ** 1.5, 0.22, seed=204, angle=0.0, pool=0.0, streak=0.7, edge_soft=2.0)
     hatch_lines(C, 4, 180, -20, W + 20, 11, 0.5, 3.2, 201, wav=2.5, gap=0.25, mask=skymask, lenrange=(50, 220))
     hatch_lines(C, 180, 520, -20, W + 20, 19, 0.4, 2.6, 202, wav=3.0, gap=0.5, mask=skymask, lenrange=(40, 180))
     hatch_lines(C, 520, 980, -20, W + 20, 30, 0.3, 2.0, 203, wav=2.5, gap=0.7, mask=skymask, lenrange=(30, 120))
@@ -209,6 +215,8 @@ def static_layer():
     # ---------------- horizon: distant coast line and ships
     xs = np.linspace(-10, W + 10, 120)
     C.stroke(np.stack([xs, HORIZON + 0.6 * np.sin(xs / 37)], -1), 1.8, 0.75, seed=301, dry=0.3, taper=(0, 0))
+    hatch_lines(C, HORIZON + 3, HORIZON + 22, -20, W + 20, 4.0, 0.7, 2.2, 306, wav=0.4, gap=0.2,
+                lenrange=(30, 140))
     # a far dune coast on the right edge
     xs = np.linspace(960, 1090, 30)
     C.stroke(np.stack([xs, HORIZON - 6 + 5 * np.sin((xs - 960) / 130 * np.pi)], -1), 1.6, 0.6, seed=302)
@@ -258,16 +266,22 @@ def static_layer():
     rr2 = rng(611)
     for k in range(9):
         y0 = 1395 + k * 38 + rr2.uniform(-8, 8)
-        xa = rr2.uniform(-40, 300)
-        xb = xa + rr2.uniform(300, 900)
+        xa = rr2.uniform(-40, 700)
+        xb = xa + rr2.uniform(90, 260)
         xs = np.linspace(xa, xb, 50)
         ys = y0 - 0.06 * (xs - 540) + 1.5 * np.sin(xs / 50 + k)
         ok = ys > foot_y(xs) + 8
         if ok.sum() > 3:
             C.stroke(np.stack([xs[ok], ys[ok]], -1), 1.2 + 0.25 * k, 0.55 + 0.03 * k, seed=612 + k, dry=0.6,
                      taper=(0.2, 0.4), wobble=1.2)
-    hatch_lines(C, 1380, 1760, -20, W + 20, 15, 0.42, 1.6, 640, wav=1.0, gap=0.55, mask=fields,
-                lenrange=(10, 45), angle=-0.06)
+    hatch_lines(C, 1380, 1730, -20, W + 20, 15, 0.42, 1.6, 640, wav=1.0, gap=0.6, mask=fields,
+                lenrange=(8, 34), angle=-0.06)
+    # a few darker meadow patches
+    for k in range(6):
+        px, py = rr2.uniform(0, W), rr2.uniform(1420, 1700)
+        pw, ph_ = rr2.uniform(60, 160), rr2.uniform(10, 22)
+        patch = (((xx - px) / pw) ** 2 + ((yy - py) / ph_) ** 2 < 1).astype(np.float32) * fields
+        C.wash(patch, 0.16, seed=670 + k, angle=-0.06, pool=0.3, streak=0.7, edge_soft=2.5)
     # grazing cows (tiny) and a hay rick
     for k, (cx_c, cy_c) in enumerate([(470, 1500), (500, 1508), (700, 1470)]):
         C.wash([(cx_c - 7, cy_c - 5), (cx_c + 7, cy_c - 5), (cx_c + 7, cy_c), (cx_c - 7, cy_c)], 0.75, seed=650 + k)
@@ -317,7 +331,7 @@ def static_layer():
     xs = np.linspace(-10, W + 10, 120)
     C.stroke(np.stack([xs, ditch_top(xs)], -1), 2.4, 0.9, seed=901, taper=(0, 0), wobble=1.0)
     water = ((yy > ditch_top(xx)) & (yy < bank_y(xx))).astype(np.float32)
-    hatch_lines(C, 1740, 1830, -20, W + 20, 6.5, 0.6, 1.8, 900, wav=0.6, gap=0.45, mask=water, lenrange=(15, 80))
+    hatch_lines(C, 1740, 1830, -20, W + 20, 7.0, 0.6, 1.8, 900, wav=0.6, gap=0.6, mask=water, lenrange=(10, 45))
     C.wash(water * smoothstep(1735, 1800, yy), 0.12, seed=904, streak=0.8, pool=0.0)
     # reflections of the reeds
     bank = (yy > bank_y(xx)).astype(np.float32)
@@ -335,10 +349,11 @@ def static_layer():
     for k in range(30):
         x = rr.uniform(-20, 260) if k < 18 else rr.uniform(900, 1100)
         y = bank_y(x) + rr.uniform(-6, 10)
-        L = rr.uniform(110, 230)
-        a = rr.normal(0.08, 0.12)
-        pts = np.array([(x, y), (x + L * a * 0.5, y - L * 0.5), (x + L * a * 1.4, y - L)])
-        C.stroke(catmull(pts, 16), rr.uniform(2.2, 3.4), 0.95, seed=950 + k, dry=0.3, taper=(0.02, 0.7))
+        L = rr.uniform(110, 260)
+        a = rr.normal(0.12, 0.2)
+        bend = rr.normal(0, 0.12)
+        pts = np.array([(x, y), (x + L * a * 0.4, y - L * 0.5), (x + L * (a * 1.2 + bend), y - L)])
+        C.stroke(catmull(pts, 16), rr.uniform(3.0, 5.0), 0.95, seed=950 + k, dry=0.3, taper=(0.02, 0.8))
         if k % 3 == 0:
             hx, hy = x + L * a * 1.3, y - L * 0.9
             C.stroke([(hx, hy - 12), (hx + 1, hy + 12)], 6.5, 1.0, seed=990 + k, taper=(0.3, 0.3))
@@ -651,7 +666,7 @@ def dynamic_layer(t):
         y += 4 + 14 * dpt
         row += 1
     # light wash on the sea, darker near the dyke
-    C.wash(free * smoothstep(HORIZON, 1280, yy), 0.12, seed=6100, angle=0.0, pool=0.0, streak=0.7)
+    C.wash(free * (0.6 + 0.4 * smoothstep(HORIZON, 1280, yy)), 0.17, seed=6100, angle=0.0, pool=0.0, streak=0.7)
     # waves slapping the dyke foot
     for k in range(14):
         x = 40 + k * 76 + 10 * np.sin(k * 3.1)

@@ -267,7 +267,7 @@ def build_whale():
     nearsh = sstep(0.6, 1.0, v)
     L.lay(deposit(M * 0.80, tw, to, burnish=0.55), BLUEGREY)
     L.lay(deposit(M * (0.42 + 0.28 * core + 0.18 * nearsh + 0.06 * lfm), tx, to, burnish=0.4), PRUSS, 0.9)
-    L.lay(deposit(M * (0.30 + 0.45 * core + 0.32 * nearsh) * (1 - 0.6 * throat), tw, to, burnish=0.5), INDIGO, 0.9)
+    L.lay(deposit(M * (0.42 + 0.45 * core + 0.32 * nearsh) * (1 - 0.6 * throat), tw, to, burnish=0.5), INDIGO, 0.9)
     L.lay(deposit(M * 0.42 * core * sstep(-0.3, -0.7, v), tw, to), DKNAVY, 0.7)
     L.lay(deposit(M * FM * 0.35, tx, to), INDIGO, 0.8)
     mid = M * np.exp(-((v - 0.15) / 0.45) ** 2)
@@ -394,10 +394,10 @@ def build_fin():
     to = T["tooth"][y0:y1, x0:x1]
     L = RGBA(h, w)
     L.lay(deposit(M * 0.8, tex, to, burnish=0.5), BLUEGREY)
-    L.lay(deposit(M * (0.25 + 0.35 * (1 - sstep(0.0, 0.5, d))), tex, to), INDIGO, 0.85)
-    L.lay(deposit(M * sstep(0.35, 0.9, d) * 0.62, tex, to, burnish=0.6), SKY)
-    L.lay(deposit(M * sstep(0.62, 1.0, d) * 0.7, tex, to, burnish=0.7), WHITE)
-    L.lay(deposit(lm * 0.45, tex, to), WHITE, 0.8)
+    L.lay(deposit(M * 0.55 * (1 - sstep(0.0, 0.35, d)), tex, to), INDIGO, 0.85)
+    L.lay(deposit(M * (0.35 + 0.3 * sstep(0.2, 0.9, d)), tex, to, burnish=0.6), SKY, 0.9)
+    L.lay(deposit(M * sstep(0.55, 1.0, d) * 0.6, tex, to, burnish=0.7), WHITE, 0.85)
+    L.lay(deposit(lm * 0.55, tex, to), PRUSS, 0.8)
     edge = M * (1 - sstep(0.0, 1.0, ndi.distance_transform_edt(M > 0.5) / 2.2))
     L.lay(deposit(edge * 0.7, tex, to), DKNAVY, 0.8)
     return L, (x0, y0), root
@@ -449,14 +449,41 @@ def build_seabed(L):
     RL2 = ndi.shift(RL, (-2.5, 0), order=1)
     L.lay(deposit(RL2 * m * 0.35 * near, T["sand"], tooth), WHITE, 0.6)
     # rocks with coral accents
-    rocks = [((150, 1760), 120, 60), ((930, 1800), 140, 70), ((330, 1640), 50, 22), ((800, 1655), 42, 18)]
-    for (cx, cy), rx, ry in rocks:
-        e = ((XX - cx) / rx) ** 2 + ((YY - cy) / ry) ** 2
-        R = sstep(1.05, 0.95, e) * (YY < cy + ry * 0.45)
-        lit = sstep(0.4, -0.6, (XX - cx) / rx + (YY - cy) / ry)
-        L.lay(deposit(R * 0.75, T["gen"], tooth, burnish=0.4), BLUEGREY)
-        L.lay(deposit(R * (0.25 + 0.5 * (1 - lit)), T["gen"], tooth), INDIGO)
-        L.lay(deposit(R * lit * 0.45, T["gen"], tooth), SANDP, 0.8)
+    rocks = [((150, 1772), 128, 66, 1), ((935, 1808), 146, 72, 2), ((330, 1646), 52, 24, 3), ((800, 1660), 44, 20, 4),
+             ((640, 1760), 26, 11, 5), ((470, 1795), 18, 8, 6), ((720, 1850), 34, 14, 7)]
+    for (cx, cy), rx, ry, sd in rocks:
+        rng = np.random.default_rng(sd)
+        ang = np.arctan2((YY - cy) / ry, (XX - cx) / rx)
+        wob = 1 + sum(rng.uniform(0.03, 0.08) * np.cos(k * ang + rng.uniform(0, 6)) for k in (2, 3, 5))
+        e = np.sqrt(((XX - cx) / rx) ** 2 + ((YY - cy) / ry) ** 2) / wob
+        R = sstep(1.03, 0.97, e) * sstep(cy + ry * 0.55, cy + ry * 0.35, YY)
+        # dome normal, lit from the upper left
+        hgt = np.sqrt(np.clip(1 - e ** 2, 0, 1))
+        nx, ny = (XX - cx) / rx, (YY - cy) / ry
+        lit = np.clip((-0.55 * nx - 0.75 * ny + 0.45 * hgt), 0, 1)
+        # cast shadow onto the sand, down and right
+        es = np.sqrt(((XX - cx - rx * 0.35) / (rx * 1.1)) ** 2 + ((YY - cy - ry * 0.45) / (ry * 0.5)) ** 2)
+        L.lay(deposit(sstep(1.0, 0.6, es) * (1 - R) * 0.5, T["sand"], tooth), INDIGO, 0.7)
+        L.lay(deposit(R * 0.8, T["gen"], tooth, burnish=0.5), BLUEGREY)
+        L.lay(deposit(R * (0.15 + 0.6 * (1 - lit)), T["gen"], tooth, burnish=0.3), INDIGO)
+        L.lay(deposit(R * (1 - lit) * 0.3, T["vert"], tooth), PRUSS, 0.7)
+        L.lay(deposit(R * lit * 0.5, T["gen"], tooth), SANDP, 0.8)
+        L.lay(deposit(R * sstep(0.6, 0.95, lit) * 0.45, T["gen"], tooth), WHITE, 0.7)
+        edge = R * (1 - sstep(0.8, 0.97, 1 - e))
+        L.lay(deposit(R * sstep(0.85, 1.0, e) * 0.4, T["gen"], tooth), DKNAVY, 0.6)
+    # a few starfish and shells in coral and cream
+    for (sx, sy, r, rot) in ((268, 1858, 15, 0.3), (845, 1712, 10, 1.1), (705, 1905, 13, 0.7)):
+        ang = np.arctan2(YY - sy, XX - sx) - rot
+        rr = np.hypot(XX - sx, (YY - sy) * 1.5)
+        arm = r * (0.42 + 0.58 * np.abs(np.cos(2.5 * ang)) ** 3)
+        S = sstep(arm + 0.8, arm - 0.8, rr)
+        L.lay(deposit(S * 0.9, T["gen"], tooth, burnish=0.6), CORAL)
+        L.lay(deposit(S * 0.4 * sstep(0, r, rr), T["gen"], tooth), BURNT, 0.7)
+        L.lay(deposit(S * 0.35 * sstep(r * 0.4, 0, rr), T["gen"], tooth), CREAMP, 0.7)
+    for (sx, sy, r) in ((410, 1720, 6), (612, 1838, 5), (990, 1700, 7), (98, 1690, 5)):
+        sh_ = sstep(1.05, 0.9, np.hypot((XX - sx) / r, (YY - sy) / (r * 0.7)))
+        L.lay(deposit(sh_ * 0.8, T["gen"], tooth, burnish=0.6), CREAMP)
+        L.lay(deposit(sh_ * sstep(sy - r, sy + r * 0.7, YY) * 0.45, T["gen"], tooth), SANDP, 0.8)
     # shadow beneath the diver
     sh = np.exp(-(((XX - DX) / 80.0) ** 2 + ((YY - DY) / 10.0) ** 2))
     L.lay(deposit(sh * 0.65, T["sand"], tooth), INDIGO, 0.8)
@@ -632,7 +659,7 @@ def chaikin(pts, n=2):
 
 def build_diver():
     T = textures()
-    x0, y0, x1, y1 = DX - 170, DY - 420, DX + 170, DY + 16
+    x0, y0, x1, y1 = DX - 170, DY - 430, DX + 170, DY + 16
     h, w = y1 - y0, x1 - x0
     off = (x0, y0)
     sh = (h, w)
@@ -655,11 +682,11 @@ def build_diver():
         return np.clip(r + 0.5 - np.hypot(lx - cx, (ly - cy) / sy), 0, 1)
 
     # ---- canvas suit (bulky, creased)
-    legL = pm([(-44, -30), (-6, -30), (-4, -92), (-2, -146), (-48, -148), (-50, -92)])
-    legR = pm([(6, -30), (42, -30), (48, -92), (46, -148), (2, -146), (4, -92)])
-    torso = pm([(-50, -146), (48, -146), (56, -206), (62, -258), (-62, -258), (-56, -206)])
-    armL = pm([(-62, -258), (-42, -252), (-48, -206), (-54, -168), (-74, -166), (-78, -214)])
-    armR = pm([(42, -252), (62, -258), (80, -214), (84, -170), (64, -166), (58, -206)])
+    legL = pm([(-38, -30), (-8, -30), (-5, -96), (-3, -150), (-44, -152), (-44, -96)])
+    legR = pm([(8, -30), (36, -30), (42, -96), (42, -152), (3, -150), (5, -96)])
+    torso = pm([(-46, -148), (44, -148), (50, -206), (56, -262), (-56, -262), (-52, -206)])
+    armL = pm([(-56, -262), (-40, -254), (-44, -210), (-52, -172), (-68, -170), (-70, -216)])
+    armR = pm([(38, -254), (56, -262), (72, -218), (78, -174), (62, -170), (54, -210)])
     suit = np.clip(legL + legR + torso + armL + armR, 0, 1)
     shade = sstep(-26, 52, lx + 0.18 * (ly + 180))
     # per-limb roundness: light from the upper left, each form darkens away from it
@@ -690,9 +717,9 @@ def build_diver():
     rimR = suit * (1 - sstep(0.3, 0.9, ndi.shift(suit, (0, 3), order=1)))
     L.lay(deposit(rimR * 0.55, tv, to), AQUA, 0.8)
     # ---- belt, back weights, boots, gloves
-    belt = pm([(-52, -142), (50, -142), (50, -156), (-52, -156)], 1)
+    belt = pm([(-48, -144), (46, -144), (46, -158), (-48, -158)], 1)
     L.lay(deposit(belt * 0.92, tg, to, burnish=0.6), SEPIA)
-    L.lay(deposit(pm([(-7, -141), (7, -141), (7, -157), (-7, -157)], 0) * 0.9, tg, to, burnish=0.8), OCHRE)
+    L.lay(deposit(pm([(-7, -143), (7, -143), (7, -159), (-7, -159)], 0) * 0.9, tg, to, burnish=0.8), OCHRE)
     bootL = pm([(-50, 0), (-2, 0), (-3, -32), (-44, -35), (-55, -14)])
     bootR = pm([(2, 0), (52, 0), (50, -14), (40, -35), (4, -32)])
     boots = np.clip(bootL + bootR, 0, 1)
@@ -701,26 +728,28 @@ def build_diver():
     toes = np.clip(pm([(-54, 0), (-34, 0), (-36, -15), (-54, -11)]) + pm([(34, 0), (53, 0), (51, -13), (36, -15)]), 0, 1)
     L.lay(deposit(toes * 0.92, tg, to, burnish=0.7), BRASS)
     L.lay(deposit(toes * 0.4, tg, to), WHITE, 0.6)
-    gl = np.clip(disc(-64, -160, 10.5) + disc(74, -164, 10.5), 0, 1)
+    gl = np.clip(disc(-60, -164, 10) + disc(70, -168, 10), 0, 1)
+    cuffs = np.clip(pm([(-70, -170), (-50, -172), (-50, -178), (-70, -176)], 0) + pm([(60, -172), (80, -174), (80, -180), (60, -178)], 0), 0, 1)
+    L.lay(deposit(cuffs * 0.9, tg, to), SEPIA, 0.9)
     L.lay(deposit(gl * 0.92, tg, to, burnish=0.6), SEPIA)
     L.lay(deposit(gl * 0.3 * (1 - shade), tg, to), SKY, 0.6)
     # ---- corselet (breastplate)
-    br = pm([(-68, -254), (68, -254), (62, -278), (40, -294), (-40, -294), (-62, -278)])
+    br = pm([(-62, -256), (62, -256), (58, -280), (38, -296), (-38, -296), (-58, -280)])
     brl = sstep(40, -50, lx + 0.6 * (ly + 270))
     L.lay(deposit(br * 0.92, tg, to, burnish=0.8), OCHRE)
     L.lay(deposit(br * (0.22 + 0.55 * (1 - brl)), tg, to, burnish=0.5), BURNT, 0.85)
     L.lay(deposit(br * brl * 0.55, tg, to, burnish=0.6), CREAMP, 0.8)
     L.lay(deposit(br * brl * 0.35 * sstep(-280, -262, ly) * (1 - sstep(-262, -256, ly)), tg, to), WHITE, 0.8)
-    for bx in np.linspace(-56, 56, 9):
-        L.lay(deposit(disc(bx, -261, 2.6) * 0.95, tg, to), SEPIA, 0.9)
-        L.lay(deposit(disc(bx - 0.8, -262, 1.0) * 0.9, tg, to), WHITE, 0.7)
+    for bx in np.linspace(-52, 52, 9):
+        L.lay(deposit(disc(bx, -263, 2.6) * 0.95, tg, to), SEPIA, 0.9)
+        L.lay(deposit(disc(bx - 0.8, -264, 1.0) * 0.9, tg, to), WHITE, 0.7)
     # ---- helmet: burnished brass sphere tilted to look up-right
-    hc = (6, -330)
-    R = 43
+    hc = (8, -340)
+    R = 51
     hm = disc(hc[0], hc[1], R)
     rr = np.hypot(lx - hc[0], ly - hc[1]) / R
     form = sstep(-0.3, 1.0, ((lx - hc[0]) * 0.62 + (ly - hc[1]) * 0.78) / R)
-    spec = np.exp(-((lx - (hc[0] - 15)) ** 2 + (ly - (hc[1] - 17)) ** 2) / (2 * 10.0 ** 2))
+    spec = np.exp(-((lx - (hc[0] - 18)) ** 2 + (ly - (hc[1] - 20)) ** 2) / (2 * 11.0 ** 2))
     L.lay(deposit(hm * 0.94, tg, to, burnish=0.9), OCHRE)
     L.lay(deposit(hm * (0.12 + 0.70 * form), tg, to, burnish=0.7), BRASS)
     L.lay(deposit(hm * 0.62 * sstep(0.4, 1.0, form), tg, to, burnish=0.5), BURNT, 0.9)
@@ -728,13 +757,13 @@ def build_diver():
     L.lay(deposit(hm * 0.5 * sstep(0.55, 0.2, form) * sstep(0.3, 0.6, rr), tg, to), CREAMP, 0.7)
     L.lay(deposit(hm * spec * 1.15, tg, to, burnish=1.0), WHITE)
     # bonnet ring where helmet meets corselet
-    ring = pm([(-40, -296), (44, -296), (40, -306), (-38, -306)], 1)
+    ring = pm([(-40, -294), (44, -294), (42, -306), (-38, -306)], 1)
     L.lay(deposit(ring * 0.9, tg, to, burnish=0.7), BURNT)
     L.lay(deposit(ring * 0.4 * (1 - shade), tg, to), CREAMP, 0.6)
     # faceplate (looking up toward the whale's head)
-    fc = (24, -344)
-    fr = disc(fc[0], fc[1], 19, 1.08)
-    fgl = disc(fc[0], fc[1], 14, 1.08)
+    fc = (30, -356)
+    fr = disc(fc[0], fc[1], 22, 1.1)
+    fgl = disc(fc[0], fc[1], 16.5, 1.1)
     L.lay(deposit(fr * 0.95, tg, to, burnish=0.8), BRASS)
     L.lay(deposit(fr * 0.45 * sstep(0.0, -12, (lx - fc[0]) + (ly - fc[1])), tg, to), CREAMP, 0.8)
     L.lay(deposit(fgl * 0.96, tg, to, burnish=0.9), DKNAVY)
@@ -742,20 +771,20 @@ def build_diver():
     L.lay(deposit(disc(fc[0] - 4, fc[1] - 5, 4.2) * 0.95, tg, to, burnish=0.8), SKY)
     L.lay(deposit(disc(fc[0] + 5, fc[1] + 4, 1.8) * 0.85, tg, to), WHITE)
     # guard bars over the faceplate
-    bars = [[(DX + fc[0] - 13, DY + fc[1] - 4), (DX + fc[0] + 13, DY + fc[1] - 7)],
-            [(DX + fc[0] - 12, DY + fc[1] + 6), (DX + fc[0] + 13, DY + fc[1] + 3)]]
+    bars = [[(DX + fc[0] - 15, DY + fc[1] - 5), (DX + fc[0] + 15, DY + fc[1] - 8)],
+            [(DX + fc[0] - 14, DY + fc[1] + 7), (DX + fc[0] + 15, DY + fc[1] + 4)]]
     L.lay(deposit(line_mask(bars, 1.6, shape=sh, off=off) * 0.85, tg, to), BRASS, 0.9)
     # side port and top port
-    L.lay(deposit(disc(-4, -370, 8, 0.6) * 0.92, tg, to, burnish=0.8), BRASS)
-    L.lay(deposit(disc(-4, -370, 4.5, 0.6) * 0.92, tg, to), DKNAVY)
+    L.lay(deposit(disc(-2, -389, 9, 0.6) * 0.92, tg, to, burnish=0.8), BRASS)
+    L.lay(deposit(disc(-2, -389, 5, 0.6) * 0.92, tg, to), DKNAVY)
     # exhaust valve
-    L.lay(deposit(pm([(40, -322), (54, -320), (54, -308), (40, -308)], 1) * 0.95, tg, to, burnish=0.6), BURNT)
-    L.lay(deposit(disc(54, -314, 4) * 0.9, tg, to), OCHRE)
+    L.lay(deposit(pm([(50, -326), (64, -324), (64, -312), (50, -312)], 1) * 0.95, tg, to, burnish=0.6), BURNT)
+    L.lay(deposit(disc(64, -318, 4) * 0.9, tg, to), OCHRE)
     # careful contour
     hed = hm * (1 - sstep(0.9, 0.98, rr))
     L.lay(deposit(hed * 0.55, tg, to), SEPIA, 0.8)
     # ---- air hose leaving the back of the helmet
-    hose = bez([(DX - 22, DY - 300), (DX - 70, DY - 300), (DX - 120, DY - 350), (DX - 165, DY - 380)], np.linspace(0, 1, 60))
+    hose = bez([(DX - 30, DY - 306), (DX - 80, DY - 306), (DX - 125, DY - 350), (DX - 165, DY - 380)], np.linspace(0, 1, 60))
     HM = line_mask([hose], 8.5, shape=sh, off=off)
     L.lay(deposit(HM * 0.92, tg, to, burnish=0.6), SEPIA)
     L.lay(deposit(line_mask([hose - [0, 2.6]], 1.8, shape=sh, off=off) * HM * 0.6, tg, to), SKY, 0.8)
@@ -772,7 +801,7 @@ def hose_up():
 
 
 # ================================================================== bubbles & fish
-VALVE = (DX + 56, DY - 316)
+VALVE = (DX + 66, DY - 320)
 
 
 def bubble_list(t):
@@ -832,8 +861,8 @@ def build_fish_sprite(col, seed):
 
 
 FISH = [  # x, y, scale, colour index, phase
-    (360, 1215, 0.85, 0, 0.00), (400, 1240, 0.75, 1, 0.12), (338, 1262, 0.8, 0, 0.27), (392, 1290, 0.7, 0, 0.4),
-    (430, 1200, 0.65, 1, 0.55), (760, 1330, 0.8, 0, 0.68), (720, 1355, 0.7, 1, 0.81),
+    (360, 1215, 1.05, 0, 0.00), (405, 1242, 0.95, 1, 0.12), (338, 1268, 1.0, 0, 0.27), (396, 1296, 0.9, 0, 0.4),
+    (440, 1198, 0.85, 1, 0.55), (770, 1330, 1.0, 0, 0.68), (726, 1358, 0.9, 1, 0.81),
 ]
 FISH_SPR = []
 
