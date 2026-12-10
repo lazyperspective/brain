@@ -3,7 +3,7 @@
 Twenty short animated originals, each in one named digital art style. Ten impressionist styles first, then ten simpler graphic styles. Each piece is a fresh, original scene that is breathtaking to look at: the kind of image you would stop scrolling for. The animation can be anything that suits the style: a transformation, life moving inside the art, a living city view, a camera drift, weather.
 
 ## Where things go
-- Work only inside your own folder, `twenty-styles/NN-slug/`. You may read `twenty-styles/BRIEF.md`. Do not read, list or search anything else in this repository or the home directory. Do not use git.
+- Work only inside your own folder, `twenty-styles/NN-slug/`. You may read `twenty-styles/BRIEF.md` and the user's reference images in `twenty-styles/refs/` (start with `refs/REFS.md`). Do not read, list or search anything else in this repository or the home directory. Do not use git.
 - Code goes in `NN-slug/`. Frames, scratch and previews go in `NN-slug/work/`. Final files go in `NN-slug/out/`.
 - You may search the web to remind yourself how real work in your style looks, for mood only. Never copy an existing artwork, and never put downloaded images, textures or fonts into the render.
 
