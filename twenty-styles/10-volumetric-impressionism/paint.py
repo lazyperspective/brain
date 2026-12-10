@@ -51,14 +51,22 @@ def paint_layer(canvas, ref, thv, imp, x0, y0, L, Wd, per, pha, rr, t, jit, opac
         y = y0[k] + (hy - 0.5) * jit
         bx = x / 2.0 - 0.25; by = y / 2.0 - 0.25
         a = opac * life
+        detm = bil3(wscale, bx / 1.0, by / 1.0, 2)
         if use_imp:
-            a *= bil3(imp, bx, by, 0)
+            a *= min(bil3(imp, bx, by, 0) + detm, 1.0)
+            if a < 0.03:
+                continue
+        else:
+            a *= 1.0 - 0.85 * detm
             if a < 0.03:
                 continue
         cr = bil3(ref, bx, by, 0); cg = bil3(ref, bx, by, 1); cb = bil3(ref, bx, by, 2)
         c2 = bil3(thv, bx, by, 0); s2 = bil3(thv, bx, by, 1)
         sc = bil3(wscale, bx, by, 0)       # >1: elongate (water)
-        th = 0.5 * math.atan2(s2, c2) + (rr[k, 0] - 0.5) * 0.45
+        calm = bil3(wscale, bx, by, 1)
+        det = bil3(wscale, bx, by, 2)
+        es = bil3(imp, bx, by, 0)
+        th = 0.5 * math.atan2(s2, c2) + (rr[k, 0] - 0.5) * 0.30
         # ---- broken colour
         Y = 0.30 * cr + 0.59 * cg + 0.11 * cb
         warmth = (cr - cb) * 0.6
@@ -72,14 +80,17 @@ def paint_layer(canvas, ref, thv, imp, x0, y0, L, Wd, per, pha, rr, t, jit, opac
         ar = (wr / Yw * ww + kr / Yk * (1 - ww)) * Y
         ag = (wg / Yw * ww + kg / Yk * (1 - ww)) * Y
         ab = (wb / Yw * ww + kb / Yk * (1 - ww)) * Y
-        m = strength * (0.35 + 0.65 * rr[k, 4])
-        lj = 1.0 + 0.16 * (rr[k, 5] - 0.5)
+        m = strength * calm * (0.35 + 0.65 * rr[k, 4])
+        lj = 1.0 + 0.22 * calm * (rr[k, 5] - 0.5)
         pr = (cr * (1 - m) + ar * m) * lj
         pg = (cg * (1 - m) + ag * m) * lj
         pb = (cb * (1 - m) + ab * m) * lj
         # ---- stroke geometry
         Lk = L[k] * (0.7 + 0.3 * sc) * (1.0 + 0.6 * (sc - 1.0))
         Wk = Wd[k] / (0.8 + 0.2 * sc)
+        if not use_imp:
+            Lk *= 1.0 - 0.55 * es
+            Wk *= 1.0 - 0.45 * es
         ha = Lk * 0.5; hb = Wk * 0.5
         ct = math.cos(th); stt = math.sin(th)
         R = int(ha + 2)
@@ -103,13 +114,13 @@ def paint_layer(canvas, ref, thv, imp, x0, y0, L, Wd, per, pha, rr, t, jit, opac
                 e = tt * tt + (ac / hb) ** 2
                 if e >= 1.0:
                     continue
-                shape = S.sstep(1.0, 0.45, e)
-                br = 0.74 + 0.26 * math.sin(ac / hb * nb * 3.14159 + bph)
+                shape = S.sstep(1.0, 0.72, e)
+                br = 0.86 + 0.14 * math.sin(ac / hb * nb * 3.14159 + bph)
                 load = 1.0 - 0.38 * S.sstep(-1.0, 1.0, tt)
                 aa = a * shape * br * load
                 if aa <= 0.0:
                     continue
-                hl = 1.0 + 0.07 * (br - 0.74) / 0.26 - 0.035
+                hl = 1.0 + 0.06 * (br - 0.86) / 0.14
                 canvas[iy, ix, 0] += (pr * hl - canvas[iy, ix, 0]) * aa
                 canvas[iy, ix, 1] += (pg * hl - canvas[iy, ix, 1]) * aa
                 canvas[iy, ix, 2] += (pb * hl - canvas[iy, ix, 2]) * aa
@@ -133,9 +144,9 @@ def make_layer(spacing, Lr, Wr, per_r, seed):
 class Painter:
     def __init__(self):
         self.layers = [
-            (make_layer(11.0, (26, 42), (10, 15), (1.8, 3.4), 1), 0.80, False, 0.34),
-            (make_layer(7.0, (15, 24), (5.5, 8.5), (1.4, 2.8), 2), 0.82, False, 0.40),
-            (make_layer(4.4, (8, 13), (3.0, 4.6), (1.0, 2.2), 3), 0.90, True, 0.42),
+            (make_layer(15.0, (40, 62), (15, 21), (1.8, 3.4), 1), 0.92, False, 0.50),
+            (make_layer(9.5, (22, 34), (8, 12), (1.4, 2.8), 2), 0.92, False, 0.55),
+            (make_layer(5.6, (11, 17), (4.2, 6.2), (1.0, 2.2), 3), 0.95, True, 0.55),
         ]
         r = np.random.RandomState(9)
         n = gaussian_filter(r.randn(H // 2, W // 2), 1.0)
@@ -158,6 +169,7 @@ class Painter:
     def orientation(self, ref, aG, water, Rmap, sun):
         su, sv = sun
         Y = gaussian_filter(ref @ np.array([0.3, 0.59, 0.11]), 1.0)
+        Yb = gaussian_filter(Y, 2.0)
         gy, gx = np.gradient(Y)
         Jxx = gaussian_filter(gx * gx, 3.0); Jyy = gaussian_filter(gy * gy, 3.0)
         Jxy = gaussian_filter(gx * gy, 3.0)
@@ -181,17 +193,24 @@ class Painter:
         ]
         c = sum(wt * np.cos(2 * th) for th, wt in comps)
         s = sum(wt * np.sin(2 * th) for th, wt in comps)
-        c = gaussian_filter(c, 1.5); s = gaussian_filter(s, 1.5)
+        c = gaussian_filter(c, 3.0); s = gaussian_filter(s, 3.0)
         thv = np.stack([c, s], -1)
-        imp = np.clip(strength * 1.2 + np.clip((Y - 0.8) * 3, 0, 1) * 0.5, 0, 1)
+        gyb, gxb = np.gradient(Yb)
+        eb = np.sqrt(gxb ** 2 + gyb ** 2)
+        imp = np.clip((eb - 0.012) * 25 + np.clip((Y - 0.85) * 3, 0, 1) * 0.3, 0, 1)
         imp = gaussian_filter(imp, 1.5)[..., None] * 0.95 + 0.05
-        wsc = (1.0 + 1.3 * w)[..., None]
+        near = np.exp(-np.sqrt((U - su) ** 2 + (V - sv) ** 2) / 0.25)
+        calm = 0.38 + 0.62 * np.clip(aG * 1.5 + w * 0.8 + near, 0, 1)
+        wsc = np.stack([1.0 + 1.3 * w, calm, self.detail], -1)
         return thv, imp, wsc
+
+    def set_detail(self, det):
+        self.detail = det
 
     def paint(self, ref, aG, water, Rmap, sun, t):
         ref = np.ascontiguousarray(ref)
         thv, imp, wsc = self.orientation(ref, aG, water, Rmap, sun)
-        under = zoom(gaussian_filter(ref, (1.6, 1.6, 0)), (2, 2, 1), order=1)
+        under = zoom(gaussian_filter(ref, (2.5, 2.5, 0)), (2, 2, 1), order=1)
         canvas = np.ascontiguousarray(under)
         for lay, opac, use_imp, strength in self.layers:
             paint_layer(canvas, ref, thv, imp, lay['x0'], lay['y0'], lay['L'], lay['Wd'],
@@ -202,8 +221,8 @@ class Painter:
     def finish(self, canvas):
         small = canvas[::4, ::4]
         Y = small @ np.array([0.3, 0.59, 0.11])
-        br = small * np.clip((Y - 0.70) / 0.3, 0, 1)[..., None]
-        bloom = gaussian_filter(br, (10, 10, 0)) * 0.55 + gaussian_filter(br, (3, 3, 0)) * 0.25
+        br = small * np.clip((Y - 0.80) / 0.2, 0, 1)[..., None]
+        bloom = gaussian_filter(br, (12, 12, 0)) * 0.30 + gaussian_filter(br, (3, 3, 0)) * 0.10
         bloom = zoom(bloom, (4, 4, 1), order=1)
         out = canvas + bloom * np.array([1.0, 0.85, 0.65])
         out = out * self.canvas_tex * self.vign

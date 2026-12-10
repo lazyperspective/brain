@@ -21,17 +21,14 @@ def load_scene():
     return mat, col, occ, anchors
 
 
-def wall_normals():
-    X, Y = np.meshgrid(np.arange(NX) + 0.5, np.arange(NY) + 0.5, indexing='ij')
-    DX, DY = X - TC[0], Y - TC[1]
-    U = DX * HD[0] + DY * HD[1]
-    V = DX * LV[0] + DY * LV[1]
-    a, b = 80.0, 66.0
-    gu, gv = U / a ** 2, V / b ** 2
-    gx = gu * HD[0] + gv * LV[0]
-    gy = gu * HD[1] + gv * LV[1]
-    n = np.sqrt(gx ** 2 + gy ** 2) + 1e-9
-    return np.stack([gx / n, gy / n], -1).astype(np.float64)
+def smooth_normals(mat):
+    occ = (mat > 0).astype(np.float32)
+    bl = ndimage.gaussian_filter(occ, 1.6)
+    del occ
+    g = np.stack(np.gradient(bl), -1)
+    del bl
+    n = np.linalg.norm(g, axis=-1, keepdims=True) + 1e-6
+    return np.clip(-g / n * 127, -127, 127).astype(np.int8)
 
 
 class Renderer:
@@ -47,11 +44,11 @@ class Renderer:
         self.wfrac = np.zeros((H, Wd)); self.depth = np.zeros((H, Wd)); self.hitpos = np.zeros((H, Wd, 4))
         self.refl = np.zeros((H, Wd, 3)); self.under = np.zeros((H, Wd, 3)); self.wsh = np.zeros((H, Wd))
         t0 = time.time()
-        self.wn = wall_normals()
+        self.wn = smooth_normals(self.mat)
         K.static_pass(self.mat, self.col, self.occ, self.wn, H, Wd, self.S, self.cam, self.L, self.fogp, ss, nsky,
                       self.land, self.land_sun, self.wfrac, self.depth, self.hitpos, self.refl, self.under, self.wsh)
         print('static pass %.1fs' % (time.time() - t0), flush=True)
-        land2d = (self.mat[:, :, W] > 0) | (self.mat[:, :, W - 1] > 0)
+        land2d = (self.mat[:, :, W] > 0)
         self.shore = ndimage.distance_transform_edt(~land2d).astype(np.float64)
 
     def frame(self, fi):

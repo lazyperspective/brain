@@ -189,7 +189,7 @@ class Scene:
     def build_sun(self):
         rng = self.rng
         R = SUN_RAD
-        cx, cy, tx, ty, hl, hw, kind, rr = [], [], [], [], [], [], [], []
+        cx, cy, tx, ty, hl, hw, kind, rr, arm = [], [], [], [], [], [], [], [], []
         # phyllotaxis core
         N = 150
         rc = 0.52 * R
@@ -201,6 +201,7 @@ class Scene:
             tx.append(-math.sin(a)); ty.append(math.cos(a))
             s = rc * math.sqrt(math.pi / N) * 0.5
             hl.append(s); hw.append(s); kind.append(0); rr.append(r / R)
+            arm.append(float((((i * 21) % 34) < 17) ^ (((i * 13) % 21) < 10)))
         # concentric rings to the rim, then halo rings with petal rays
         w = 9.0
         r = rc + w * 0.5 + 0.5
@@ -222,6 +223,7 @@ class Scene:
                         tx=np.array(tx, np.float32), ty=np.array(ty, np.float32),
                         hl=np.array(hl, np.float32), hw=np.array(hw, np.float32),
                         kind=np.array(kind), rr=np.array(rr, np.float32),
+                        arm=np.array(arm + [0.0] * (len(cx) - len(arm)), np.float32),
                         ang=np.arctan2(np.array(cy), np.array(cx)).astype(np.float32),
                         jit=rng.normal(0, 0.35, (n, 4, 2)).astype(np.float32),
                         rnd=rng.random((n, 4)).astype(np.float32), tilt=self.tilts(n, 0.09),
@@ -231,10 +233,10 @@ class Scene:
     def build_clouds(self):
         rng = self.rng
         specs = [  # centre x,y, width, height, drift px, seed
-            (840, 250, 380, 120, 70, 1),
-            (190, 520, 330, 95, 55, 2),
+            (850, 235, 390, 120, 70, 1),
+            (470, 105, 300, 80, 55, 2),
             (560, 760, 300, 60, 40, 3),
-            (140, 150, 240, 70, 60, 4),
+            (110, 190, 250, 75, 60, 4),
         ]
         self.clouds = []
         for (ccx, ccy, cw, ch, drift, sd) in specs:
@@ -527,7 +529,7 @@ PARTS = dict(stem=0, leaf=1, back=2, sepal=3, petal0=4, petal1=5, disk=6)
 
 
 # =============================================================== per frame
-def flip_state(phase, s, K=KFLIP, dur=0.13):
+def flip_state(phase, s, K=KFLIP, dur=0.2):
     v = s * K + phase
     j = np.floor(v)
     u = v - j
@@ -537,8 +539,9 @@ def flip_state(phase, s, K=KFLIP, dur=0.13):
     active = (fl < 1) & (s_new != s_old)
     show_old = active & (fl < 0.5)
     sq = np.where(show_old, s_old, s_new)
-    scale = np.where(active, 0.2 + 0.8 * np.abs(np.cos(np.pi * fl)), 1.0)
-    return sq.astype(np.float32), scale.astype(np.float32), active
+    scale = np.where(active, 0.3 + 0.7 * np.abs(np.cos(np.pi * fl)), 1.0)
+    glint = np.where(active, 1 + 0.45 * np.sin(2 * np.pi * fl) ** 2, 1.0)
+    return sq.astype(np.float32), (scale * 0 + scale).astype(np.float32), active * glint
 
 
 def sky_color(x, y, s, rd=None):
@@ -591,10 +594,10 @@ def build_frame(S, fi):
     sw = sk['swirl'][:, None]
     # swirl motifs: lighter, warmer arms of wind
     c = c * (1 - 0.3 * sw) + (c * 1.25 + 0.06) * 0.3 * sw
-    c = broken(c, sk['rnd'], hue=0.16, sat=0.2, val=0.08, acc=0.05, acc_rot=0.55)
+    c = broken(c, sk['rnd'], hue=0.16, sat=0.2, val=0.08, acc=0.035, acc_rot=0.55)
     hl = sk['hl'] * scale
     q = rect_quads(sk['cx'], sk['cy'], sk['tx'], sk['ty'], hl, sk['hw'], sk['jit'])
-    c = c * np.where(act, 0.75 + 0.25 * scale, 1.0)[:, None]
+    c = c * np.where(act > 0, (0.75 + 0.25 * scale) * act, 1.0)[:, None]
     add(q, c, sk['tilt'], np.full(len(c), 0.55), 0.0)
 
     # ---------------- sun
@@ -608,6 +611,7 @@ def build_frame(S, fi):
     rr = su['rr'][:, None]
     k = su['kind']
     csun = hot + (rim - hot) * sm((rr - 0.15) / 0.85) ** 1.4
+    csun = csun * (1 - 0.13 * su['arm'][:, None]) + rim * 0.13 * su['arm'][:, None]
     # concentric bands like an iris
     band = (np.sin(rr[:, 0] * 31.0) > 0.55)[:, None]
     csun = np.where(band & (k[:, None] == 1), csun * 0.92 + rim * 0.08 + 0.03, csun)
@@ -623,7 +627,7 @@ def build_frame(S, fi):
     pet = pal(GLOW, s)[None] * 0.45 + rim * 0.55
     csun = np.where(((rr > 0.93) & (rr < 1.08) & (k[:, None] == 1)), rim * 0.8, csun)
     cc = np.where((k == 2)[:, None], np.where(ispet[:, None], pet, halo), csun)
-    cc = broken(cc, su['rnd'], hue=0.12, sat=0.15, val=0.06, acc=0.03)
+    cc = broken(cc, su['rnd'], hue=0.12, sat=0.15, val=0.06, acc=0.03, acc_rot=0.3)
     ks = np.where(k == 2, np.where(ispet, 1.2, 0.5), 1.4)
     order = np.argsort(-su['rr'])   # outer first so inner rings sit on top
     add(q[order], cc[order], su['tilt'][order], ks[order], 0.0)
@@ -638,7 +642,7 @@ def build_frame(S, fi):
         tdir = np.array([sx - ccx, sy - cl['ccy']]); tdir /= (np.linalg.norm(tdir) + 1e-6)
         side = (cl['lx'] * tdir[0] * 0.8 + np.clip(cl['hy'], -1, 1.2) * (-tdir[1] * 0.5 + 0.7))
         lit = sm(0.5 + 0.6 * side)
-        pick = (cl['rd'] < lit)[:, None]
+        pick = (cl['rd'] < sm((lit - 0.38) / 0.22))[:, None]
         base = np.where(pick, lc * (0.92 + 0.08 * lit[:, None]), shc * 0.8 + lc * 0.2 * lit[:, None])
         toprim = sm(1 - cl['edge'] / 22.0) * sm(cl['hy'] * 2.0)
         base = base + (lc * 1.08 - base) * toprim[:, None] * 0.7
@@ -656,7 +660,7 @@ def build_frame(S, fi):
     sq, scale, act = flip_state(fd['phase'], s)
     cfield = field_color(S, fd['cx'], fd['cy'], sq, fd['rnd'])
     cfield = broken(cfield, fd['rnd'], hue=0.14, sat=0.16, val=0.1, acc=0.04, acc_rot=0.3)
-    cfield = cfield * np.where(act, 0.75 + 0.25 * scale, 1.0)[:, None]
+    cfield = cfield * np.where(act > 0, (0.75 + 0.25 * scale) * act, 1.0)[:, None]
     q = rect_quads(fd['cx'], fd['cy'], fd['tx'], fd['ty'], fd['hl'] * scale, fd['hw'], fd['jit'])
     add(q, cfield, fd['tilt'], np.full(len(cfield), 0.5), 0.0)
 
@@ -758,7 +762,7 @@ def field_color(S, x, y, s, rnd):
     # foliage
     leaf_l = pal(LEAF_LIT, s); leaf_s = pal(LEAF_SH, s)
     near = sm((dy - 40) / 500.0)[:, None]
-    fol = leaf_s * (1.1 - 0.5 * near) + (leaf_l - leaf_s) * (rnd[:, 1:2] ** 3) * (0.55 - 0.3 * near)
+    fol = leaf_s * (1.25 - 0.45 * near) + (leaf_l - leaf_s) * (rnd[:, 1:2] ** 2.2) * (0.6 - 0.3 * near)
     fol = np.where((rnd[:, 2:3] < 0.06), fol * 0.6 + np.array([0.10, 0.08, 0.22]) * 0.6, fol)
     # path
     zg = ground_z(np.maximum(y, YH + 1))

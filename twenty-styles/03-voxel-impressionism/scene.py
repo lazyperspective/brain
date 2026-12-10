@@ -94,7 +94,7 @@ for k in range(6):
     TOPZ[RING == k] = ZTOP[k]
 
 THD = np.degrees(TH)
-HARB0, HARB1 = 6.0, 58.0
+HARB0, HARB1 = 14.0, 62.0
 harb = (THD > HARB0) & (THD < HARB1)
 QUAY_Z = W + 3
 quay = harb & (RHO < 1.09) & ((RING == 0) | (RING == -1))
@@ -484,7 +484,7 @@ for i in order:
         used[x, y] = True
 
 # ---------------------------------------------------------------- harbour: quay market, piers, sea-gate
-GATE_TH = 33.0
+GATE_TH = 40.0
 gx, gy = at(0.93, GATE_TH)
 # tunnel carve
 gdir = np.array(world_of(0.6, np.radians(GATE_TH))) - np.array(world_of(1.15, np.radians(GATE_TH)))
@@ -519,7 +519,7 @@ used |= tun
 anchors['gate'] = {'p0': g0.tolist(), 'dir': gdir.tolist(), 'len': float(glen)}
 
 # piers
-pier_ths = [14.0, 24.0, 44.0, 52.0]
+pier_ths = [26.0, 33.0, 50.0, 57.0]
 anchors['piers'] = []
 for pth in pier_ths:
     p_in = np.array(world_of(1.06, np.radians(pth)))
@@ -627,13 +627,13 @@ def smin(a, b, k):
     return b * (1 - h) + a * h - k * h * (1 - h)
 
 
-HA = np.array([0.50, -0.866]); HA /= np.linalg.norm(HA)     # head axis (local u,v): turned to its right, 3/4 profile
+HA = np.array([0.12, 0.99]); HA /= np.linalg.norm(HA)     # head axis (local u,v): turned to its right, 3/4 profile
 HB = np.array([-HA[1], HA[0]])                              # head side that faces the camera
-if HB @ np.array([0.951, 0.309]) < 0:
+if HB @ np.array([0.891, -0.454]) < 0:
     HB = -HB
-NECK0 = np.array([60.0, -4.0, W - 1.0])
-NECK1 = np.array([90.0, -10.0, W + 1.0])
-HEAD_C = np.array([NECK1[0] + HA[0] * 12.0, NECK1[1] + HA[1] * 12.0, W + 4.0])
+NECK0 = np.array([58.0, -16.0, W + 1.0])
+NECK1 = np.array([98.0, -14.0, W + 4.0])
+HEAD_C = np.array([NECK1[0] + HA[0] * 12.0 + 3.0, NECK1[1] + HA[1] * 12.0, W + 7.0])
 
 
 def hloc(p):
@@ -651,11 +651,11 @@ def ell(p, c, r):
 def head_sdf(p):
     a_, b_, z_ = hloc(p)
     h3 = np.stack([a_, b_, z_], 1)
-    cran = ell(h3, np.array([0.0, 0, 0]), np.array([16.0, 12.5, 10.5]))
-    snout = ell(h3, np.array([11.0, 0, -1.0]), np.array([9.0, 9.0, 8.0]))
-    jaw = ell(h3, np.array([4.0, 0, -4.5]), np.array([14.5, 11.0, 5.5]))
-    dn, _ = seg_dist(p, NECK0, NECK1 + np.array([HA[0] * 4, HA[1] * 4, 1.0]))
-    dn = dn - 11.0
+    cran = ell(h3, np.array([0.0, 0, 0]), np.array([19.0, 14.5, 12.5]))
+    snout = ell(h3, np.array([14.0, 0, -1.5]), np.array([12.5, 9.5, 9.5]))
+    jaw = ell(h3, np.array([6.0, 0, -6.0]), np.array([18.0, 12.5, 6.5]))
+    dn, _ = seg_dist(p, NECK0, NECK1)
+    dn = dn - 13.0
     d = smin(cran, snout, 4.0)
     d = smin(d, jaw, 3.0)
     d = smin(d, dn, 6.0)
@@ -671,34 +671,34 @@ def head_col(p, d):
     c = base * (0.9 + 0.2 * np.clip(z_ / 10, 0, 1))[:, None]
     # large crown plates with pale seams
     plates = scale_colors(p, 5.0, 11, hx('#76632f'), hx('#8a7036'), hx('#cdb57a'), 0.09)
-    crown = z_ > 4.5
+    crown = z_ > 6.5
     c[crown] = plates[crown]
     # neck: loose folded skin, paler and greener
-    neck = a_ < -12
+    neck = a_ < -16
     c[neck] = scale_colors(p, 3.0, 13, hx('#7a7440'), hx('#8c8048'), hx('#a89a62'), 0.12)[neck]
     # cream jaw and throat
-    low = z_ < -4.0
+    low = z_ < -6.0
     c[low] = hx('#dcc58c') * 0.8 + c[low] * 0.2
     # mouth line (gentle smile from beak back to below the eye)
-    mz = -3.2 + 0.010 * (12 - a_) ** 2 * 0.25
-    mouth = (np.abs(z_ - mz) < 0.65) & (a_ > -5) & (a_ < 20)
+    mz = -4.0 + 0.0035 * (26 - a_) ** 2 * 0.0 - 0.05 * (a_ - 10)
+    mouth = (np.abs(z_ - mz) < 0.75) & (a_ > -6) & (a_ < 27)
     c[mouth] = hx('#2a2015')
     # hooked beak tip darker horn
-    beak = (a_ > 17.0)
+    beak = (a_ > 23.0)
     c[beak] = hx('#4e3f24') * 0.7 + c[beak] * 0.3
     # nostril on the camera side
-    nn = np.linalg.norm(np.stack([a_ - 18.5, b_ - 2.5, z_ - 3.0], 1), axis=1) < 1.1
+    nn = (np.linalg.norm(np.stack([a_ - 24.0, b_ - 3.0, z_ - 4.0], 1), axis=1) < 1.3) | (np.linalg.norm(np.stack([a_ - 24.0, b_ + 3.0, z_ - 4.0], 1), axis=1) < 1.3)
     c[nn] = hx('#1d1610')
     # closed eyes on both sides: sunken socket, heavy pale lid, dark crease
     for side in (-1, 1):
-        ea, ez = 6.0, 3.6
+        ea, ez = 8.0, 4.5
         da, dz = a_ - ea, z_ - ez
-        r = np.sqrt((da / 4.8) ** 2 + (dz / 3.0) ** 2)
-        near = (np.sign(b_) == side) & (np.abs(b_) > 5.0)
+        r = np.sqrt((da / 6.2) ** 2 + (dz / 3.8) ** 2)
+        near = (np.sign(b_) == side) & (np.abs(b_) > 7.0)
         sock = near & (r < 1.38) & (r > 1.0)
         lid = near & (r <= 1.0)
-        crease = near & (r <= 1.05) & (np.abs(dz - (-0.3 - 0.06 * da ** 2)) < 0.6)
-        lash = near & (r <= 1.05) & (np.abs(dz - (-0.3 - 0.06 * da ** 2) + 1.0) < 0.5)
+        crease = near & (r <= 1.05) & (np.abs(dz - (-0.3 - 0.045 * da ** 2)) < 0.7)
+        lash = near & (r <= 1.05) & (np.abs(dz - (-0.3 - 0.045 * da ** 2) + 1.2) < 0.55)
         c[sock] = hx('#3a2c1a')
         c[lid] = hx('#b9a066')
         c[lash] = hx('#8a6f40')
@@ -706,7 +706,7 @@ def head_col(p, d):
     return c
 
 
-fill_region(((50, 135), (-55, 15)), (W - 12, W + 17), head_sdf, head_col)
+fill_region(((45, 140), (-40, 60)), (W - 12, W + 26), head_sdf, head_col)
 
 
 def flipper_sdf_factory(pts, radii, flat=2.3):
@@ -735,9 +735,9 @@ def flip_col(p, d):
 
 flips = [
     ([(52, 46, W - 3), (88, 72, W - 1.2), (126, 56, W - 1.4)], [9.5, 7.5, 3.6]),     # right front: harbour mole
-    ([(52, -50, W - 2.5), (80, -84, W - 1.6), (100, -118, W - 1.8)], [9.5, 7.0, 3.4]),   # left front
-    ([(-55, 40, W - 3.0), (-84, 68, W - 2.6)], [8.0, 3.8]),
-    ([(-55, -40, W - 3.0), (-84, -68, W - 2.6)], [8.0, 3.8]),
+    ([(52, -50, W - 3.0), (82, -86, W - 2.6), (104, -118, W - 3.2)], [10.0, 8.0, 3.6]),   # left front
+    ([(-55, 40, W - 4.6), (-86, 70, W - 4.4)], [8.5, 4.0]),
+    ([(-55, -40, W - 4.6), (-86, -70, W - 4.4)], [8.5, 4.0]),
     ([(-72, 0, W - 4), (-96, 0, W - 4.5)], [5.0, 1.5]),
 ]
 for pts, radii in flips:

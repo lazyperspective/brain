@@ -202,7 +202,7 @@ class Scene:
         # far ridge
         fr = far_ridge(X)
         self.far_mask = ((Y >= fr) & (Y < hc)).astype(np.uint8)
-        fcol = ramp(np.clip((Y - fr) / 160, 0, 1), [(0, (0.62, 0.66, 0.56)), (0.5, (0.45, 0.53, 0.46)), (1, (0.33, 0.42, 0.37))])
+        fcol = ramp(np.clip((Y - fr) / 160, 0, 1), [(0, (0.66, 0.66, 0.52)), (0.4, (0.50, 0.53, 0.40)), (1, (0.36, 0.41, 0.31))])
         self.far_col = fcol.astype(np.float32)
         # grass flow field (static part)
         self.grass_base = (Y - hc * np.exp(-np.clip(d, 0, None) / 650.0) - 0.15 * X

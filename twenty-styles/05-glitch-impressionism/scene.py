@@ -156,7 +156,6 @@ def build_static():
     # ---------------- trains: loco on track 0 (x=0), a standing train on track -12.5
     boxes = []
     # loco: boiler as a box-ish cylinder approximated by box for side, front disc separately
-    boxes.append(("boiler", np.array([-1.05, 0.95, LOCO_Z + 0.4]), np.array([1.05, 3.05, LOCO_Z + 8.5]), 10))
     boxes.append(("frame", np.array([-1.45, -0.6, LOCO_Z - 0.6]), np.array([1.45, 0.95, LOCO_Z + 14]), 11))
     boxes.append(("chimney", np.array([-0.32, 3.0, LOCO_Z + 0.9]), np.array([0.32, 4.1, LOCO_Z + 1.6]), 10))
     boxes.append(("dome", np.array([-0.5, 3.0, LOCO_Z + 4.5]), np.array([0.5, 3.6, LOCO_Z + 5.6]), 10))
@@ -179,6 +178,18 @@ def build_static():
         nn = np.zeros((ax.size, 3), np.float32)
         nn[np.arange(ax.size), ax] = sgn
         nrm[mm] = nn
+    # boiler: cylinder along z
+    bx, by = CAM[0] - 0.0, CAM[1] - 2.0
+    a2 = Dx * Dx + Dy * Dy
+    b2 = 2 * (bx * Dx + by * Dy)
+    c2 = bx * bx + by * by - 1.05 ** 2
+    disc = b2 * b2 - 4 * a2 * c2
+    tb = (-b2 - np.sqrt(np.maximum(disc, 0))) / (2 * a2 + 1e-9)
+    Pb = O + D * tb[..., None]
+    okb = (disc > 0) & (Pb[..., 2] > LOCO_Z + 0.3) & (Pb[..., 2] < LOCO_Z + 8.5)
+    mm = put(okb, tb, 10)
+    nb = np.stack([Pb[..., 0], Pb[..., 1] - 2.0, 0 * tb], -1) / 1.05
+    nrm[mm] = nb[mm]
     # smokebox front disc
     tf = (LOCO_Z + 0.35 - CAM[2]) / np.maximum(Dz, 1e-6)
     Pf = O + D * tf[..., None]
@@ -261,11 +272,10 @@ def shade_static(g):
         distedge = np.minimum(distedge, np.abs(np.abs(x - tc) - TRACK_HW))
     coping = distedge < 0.45
     base = 0.06 + 0.02 * flag
-    base = np.where(joint, base * 0.8, base)
+    base = np.where(joint, base * 0.93, base)
     base = np.where(coping, 0.30, base)
     alb[m] = (np.array([0.55, 0.55, 0.62], np.float32) * base[..., None])[m]
     wet[m] = (0.55 + 0.35 * hash2(np.floor(x / 2.3), np.floor(z / 3.1)))[m]
-    wet[m & joint] *= 0.5
     N[m] = (0, 1, 0)
     # track bed: ballast, sleepers, rails (rails are mirror-like)
     m = mat == 5
@@ -277,7 +287,7 @@ def shade_static(g):
     sleeper = np.abs(((z / 0.68) % 1) - 0.5) < 0.17
     alb[m & sleeper] = np.array([0.06, 0.045, 0.035], np.float32)
     alb[m & rail] = np.array([0.25, 0.25, 0.28], np.float32)
-    wet[m & rail] = 1.0
+    wet[m & rail] = 0.6
     wet[m & ~rail] = 0.15
     N[m] = (0, 1, 0)
     m = mat == 6

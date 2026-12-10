@@ -101,7 +101,7 @@ def shore_fn(u):
 
 
 def sun_pos(t):
-    return 0.335, 1.030 - 0.0042 * t
+    return 0.335, 1.012 - 0.0040 * t
 
 
 # ----------------------------------------------------------------- palette
@@ -172,20 +172,18 @@ def make_trees():
         far.append([u, VH + 0.003, h, h * 0.24, r.rand() * 10, r.uniform(-0.03, 0.03)])
         u += r.uniform(0.004, 0.012)
     for side_k in (0, 1):
-        u = -0.06 if side_k == 0 else 0.74
-        end = 0.34 if side_k == 0 else 1.06
+        u = -0.06 if side_k == 0 else 0.70
+        end = 0.30 if side_k == 0 else 1.06
         while u < end:
             sh = float(shore_fn(np.array([u]))[0])
-            close = min(max(-u / 0.25 + 1.0 if u < 0.5 else (u - 0.80) / 0.25, 0.0), 1.0)
-            h = (0.05 + 0.30 * close ** 1.3) * r.uniform(0.6, 1.0)
+            close = min(max((0.24 - u) / 0.30 if u < 0.5 else (u - 0.78) / 0.26, 0.0), 1.0)
+            h = (0.045 + 0.34 * close ** 1.2) * r.uniform(0.55, 1.0)
             side.append([u + r.uniform(-0.004, 0.004), sh - 0.006 * close, h, h * 0.22,
                          r.rand() * 10, r.uniform(-0.02, 0.02)])
             u += r.uniform(0.006, 0.016) * (1 + 1.5 * close)
-    fg = [[-0.060, 2.05, 2.00, 0.24, 1.3, 0.01],
-          [0.085, 2.00, 1.72, 0.17, 4.7, -0.006],
-          [1.045, 2.02, 1.80, 0.20, 2.2, -0.01]]
+    fg = np.zeros((0, 6))
     return (np.array(far, dtype=np.float64), np.array(side, dtype=np.float64),
-            np.array(fg, dtype=np.float64))
+            np.asarray(fg, dtype=np.float64).reshape(-1, 6))
 
 
 class Static:
@@ -253,9 +251,9 @@ def sky_kernel(out, src, t, su, sv, top, mid, low, hor, sun, sunhot):
             g_in = math.exp(-d / 0.075)
             g_mid = math.exp(-d / 0.30)
             r = g0; g = g1; b = g2
-            r += 0.40 * hb * sun[0] + 0.55 * g_in * sun[0] + 0.20 * g_mid * 1.0
-            g += 0.40 * hb * sun[1] + 0.55 * g_in * sun[1] + 0.20 * g_mid * 0.62
-            b += 0.40 * hb * sun[2] + 0.55 * g_in * sun[2] + 0.20 * g_mid * 0.50
+            r += 0.40 * hb * sun[0] + 0.45 * g_in * sun[0] + 0.20 * g_mid * 1.0
+            g += 0.40 * hb * sun[1] + 0.45 * g_in * sun[1] + 0.20 * g_mid * 0.62
+            b += 0.40 * hb * sun[2] + 0.45 * g_in * sun[2] + 0.20 * g_mid * 0.50
             # soft stratus banks low in the sky, lit from below by the sun
             if v < 1.0:
                 n = fbm(u * 1.5 + t * 0.010, v * 6.5, 3.3 + t * 0.015, 5)
@@ -272,8 +270,17 @@ def sky_kernel(out, src, t, su, sv, top, mid, low, hor, sun, sunhot):
             r += disc * 2.2 * sunhot[0] + 0.8 * s
             g += disc * 2.0 * sunhot[1] + 0.6 * s
             b += disc * 1.4 * sunhot[2] + 0.3 * s
+            # thin cloud bars drifting across the rising sun
+            bar = 0.0
+            if v > 0.90 and v < 1.06:
+                nb_ = fbm(u * 2.2 + t * 0.012, v * 34.0, 5.5, 4)
+                bar = sstep(0.12, 0.42, nb_) * sstep(0.90, 0.95, v) * sstep(1.06, 1.0, v)
+                eg = math.exp(-d / 0.12)
+                br_ = 0.50 + 0.65 * eg; bg_ = 0.34 + 0.38 * eg; bb_ = 0.42 + 0.10 * eg
+                k = bar * 0.80
+                r += (br_ - r) * k; g += (bg_ - g) * k; b += (bb_ - b) * k
             out[i, j, 0] = r; out[i, j, 1] = g; out[i, j, 2] = b
-            src[i, j] = 2.5 * disc + 1.2 * g_in + 0.18 * g_mid + 0.35 * hb
+            src[i, j] = (2.5 * disc + 1.2 * g_in + 0.55 * g_mid + 0.25 * hb) * (1.0 - 0.85 * bar)
 
 
 # ----------------------------------------------------------------- giant
@@ -346,8 +353,8 @@ def giant_density(D, HG, caps, t, hipx, footx, footv, lift, puffx, puff_age, i0,
             # relief height: rounded limbs + cumulus lobes, for sculpted shading
             dome = math.sqrt(min(max(-sd2 / 0.07, 0.0), 1.0))
             lob = billow(lu * 22.0 + 3.3, (lv + t * 0.010) * 22.0, t * 0.05 + 1.0, 2)
-            lob2 = billow(lu * 9.0 + 7.1, (lv + t * 0.008) * 9.0, t * 0.04 + 4.0, 2)
-            HG[i, j] = dome * 0.55 + 0.30 * math.sqrt(lob2) + 0.18 * math.sqrt(lob)
+            lob2 = billow(lu * 6.0 + 7.1, (lv + t * 0.008) * 6.0, t * 0.04 + 4.0, 2)
+            HG[i, j] = dome * 0.60 + 0.32 * math.sqrt(lob2) + 0.08 * math.sqrt(lob)
     # splash puff when the foot lands
     if puff_age > 0.0:
         R = 0.03 + 0.05 * puff_age ** 0.6

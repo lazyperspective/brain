@@ -48,39 +48,44 @@ BOAT_U, BOAT_V = 0.352, 1.400
 
 
 def boat(canvas, t, ripple_off):
-    """Rowboat silhouette against the sun path, with a small warm accent (rower's coat)."""
+    """Rowboat silhouette in the sun path; the rower (deep red coat) looks up at the giant."""
     cx, cy = BOAT_U * FX, BOAT_V * FX
-    bob = 0.6 * math.sin(t * 1.3)
-    cy += bob
-    dark = (0.10, 0.08, 0.17)
-    dark2 = (0.16, 0.11, 0.20)
-    rim = (1.00, 0.70, 0.38)
-    # reflection first (broken horizontal dashes)
+    cy += 0.7 * math.sin(t * 1.3)
+    roll = 0.012 * math.sin(t * 1.3 + 0.8)
+    dark = (0.09, 0.07, 0.15)
+    dark2 = (0.15, 0.10, 0.19)
+    rim = (1.00, 0.72, 0.40)
+    # reflection: broken horizontal dashes, darker and cooler
     r = np.random.RandomState(3)
-    for k in range(16):
-        yy = cy + 7 + k * 2.6
-        wob = 2.5 * math.sin(t * 2.0 + k * 0.9) + ripple_off
-        length = 78 * (1 - k / 18.0) * r.uniform(0.6, 1.0)
-        stroke(canvas, cx + wob + r.uniform(-6, 6), yy, length, 2.6, 0.0, 0.14, 0.11, 0.22,
-               0.55 * (1 - k / 17.0), 0.0, 0.3)
-    # figure reflection (smaller, darker, inverted)
-    stroke(canvas, cx + 4 + 2 * math.sin(t * 2.2), cy + 22, 6, 22, 0.0, 0.17, 0.10, 0.18, 0.45, 0, 0.3)
-    stroke(canvas, cx + 4 + 2 * math.sin(t * 2.2 + 1), cy + 22, 3, 18, 0.0, 0.38, 0.12, 0.10, 0.35, 0, 0.3)
-    # hull: long curved crescent
-    stroke(canvas, cx, cy + 2, 92, 11, 0.0, *dark, 1.0, 0.55, 0.35)
-    stroke(canvas, cx - 40, cy - 1, 18, 7, -0.25, *dark, 1.0, 0.0, 0.4)     # bow lifts
-    stroke(canvas, cx, cy - 3, 86, 2.2, 0.0, *rim, 0.75, 0.5, 0.4)          # gunwale rim light
-    # oars resting, dipping into the water
-    stroke(canvas, cx - 18, cy + 5, 54, 2.2, 0.28, *dark2, 0.95, 0.0, 0.3)
-    stroke(canvas, cx + 22, cy + 6, 50, 2.2, -0.30, *dark2, 0.95, 0.0, 0.3)
-    # rower, seated, face lifted toward the giant (up-right)
-    fx, fy = cx + 4, cy - 14
-    stroke(canvas, fx, fy, 22, 12, 1.45, 0.46, 0.12, 0.10, 1.0, 0.0, 0.35)    # coat (deep red)
-    stroke(canvas, fx - 2, fy - 2, 14, 3, 1.45, 0.95, 0.40, 0.22, 0.85, 0.0, 0.3)  # sunlit edge
-    stroke(canvas, fx + 2, fy + 2, 16, 5, 1.45, 0.22, 0.06, 0.08, 0.8, 0.0, 0.3)
-    stroke(canvas, fx + 1, fy - 14, 9, 8.5, 0.0, 0.14, 0.09, 0.15, 1.0, 0.0, 0.35)   # head
-    stroke(canvas, fx - 2, fy - 15, 4, 5, 0.0, 1.0, 0.72, 0.45, 0.8, 0.0, 0.3)  # lit face edge
-    stroke(canvas, fx + 1, fy - 18.5, 13, 3.2, -0.08, 0.10, 0.08, 0.14, 1.0, 0.0, 0.4)  # hat brim
+    for k in range(14):
+        yy = cy + 9 + k * 3.0
+        wob = 3.0 * math.sin(t * 1.7 + k * 0.9) + ripple_off
+        length = 104 * (1 - k / 16.0) * r.uniform(0.55, 1.0)
+        stroke(canvas, cx + wob + r.uniform(-8, 8), yy, length, 3.0, 0.0, 0.12, 0.10, 0.22,
+               0.55 * (1 - k / 15.0), 0.0, 0.3)
+    for k in range(5):
+        stroke(canvas, cx + 6 + 2.5 * math.sin(t * 2.0 + k), cy + 18 + k * 5.5, 9 - k, 4.0, 0.0,
+               0.30 if k < 3 else 0.14, 0.08, 0.12, 0.45, 0, 0.3)
+    # hull: shallow banana shape, sheer rising to bow (left) and stern (right)
+    stroke(canvas, cx, cy + 3, 112, 12, roll, *dark, 1.0, 1.1, 0.4)
+    stroke(canvas, cx, cy + 6, 96, 8, roll, *dark, 1.0, 0.6, 0.4)
+    stroke(canvas, cx - 50, cy - 2, 20, 6, -0.35 + roll, *dark, 1.0, 0.0, 0.45)
+    stroke(canvas, cx + 52, cy - 1, 16, 6, 0.30 + roll, *dark, 1.0, 0.0, 0.45)
+    stroke(canvas, cx - 2, cy - 2.5, 104, 2.4, roll, *rim, 0.8, 1.2, 0.4)     # gunwale catching the sun
+    # oars resting across the gunwales, blades in the water
+    stroke(canvas, cx - 30, cy + 7, 66, 2.4, 0.22, *dark2, 0.95, 0.0, 0.3)
+    stroke(canvas, cx - 62, cy + 14, 10, 4, 0.22, *dark2, 0.9, 0.0, 0.3)
+    stroke(canvas, cx + 30, cy + 7, 60, 2.4, -0.24, *dark2, 0.95, 0.0, 0.3)
+    # rower seated aft of centre, leaning back, face lifted up-left to the giant
+    fx, fy = cx + 10, cy - 13
+    stroke(canvas, fx, fy, 26, 15, 1.40, 0.40, 0.09, 0.09, 1.0, 0.0, 0.45)       # coat
+    stroke(canvas, fx - 4, fy - 1, 20, 4, 1.40, 0.95, 0.38, 0.20, 0.85, 0.0, 0.35)   # sunlit edge
+    stroke(canvas, fx + 4, fy + 2, 20, 6, 1.40, 0.18, 0.05, 0.08, 0.8, 0.0, 0.35)
+    stroke(canvas, fx - 9, fy + 2, 13, 4.5, 0.50, 0.32, 0.07, 0.08, 1.0, 0.0, 0.35)  # arm on the oar
+    stroke(canvas, fx - 1, fy - 17, 10, 10, 0.0, 0.13, 0.08, 0.14, 1.0, 0.0, 0.4)    # head
+    stroke(canvas, fx - 4.5, fy - 18, 4, 6, 0.3, 1.0, 0.74, 0.48, 0.85, 0.0, 0.3)    # lit face
+    stroke(canvas, fx, fy - 21.5, 15, 3.4, -0.25, 0.10, 0.07, 0.13, 1.0, 0.0, 0.45)  # hat brim
+    stroke(canvas, fx + 1, fy - 24, 8, 5, -0.25, 0.10, 0.07, 0.13, 1.0, 0.0, 0.45)
 
 
 def geese(canvas, t):
@@ -94,9 +99,9 @@ def geese(canvas, t):
         ph = t * 3.1 + k * 0.7
         flap = 0.55 * math.sin(ph)
         col = (0.20, 0.20, 0.32)
-        stroke(canvas, x - 4.0, y + flap * 1.5, 9.0, 2.2, -0.35 - flap, *col, 0.85, 0.0, 0.3)
-        stroke(canvas, x + 3.5, y + flap * 1.5, 9.0, 2.2, 0.35 + flap, *col, 0.85, 0.0, 0.3)
-        stroke(canvas, x - 1.0, y, 5.5, 2.4, 0.1, *col, 0.9, 0.0, 0.3)
+        stroke(canvas, x - 5.0, y + flap * 2.0, 11.0, 2.6, -0.35 - flap, *col, 0.9, 0.0, 0.3)
+        stroke(canvas, x + 4.5, y + flap * 2.0, 11.0, 2.6, 0.35 + flap, *col, 0.9, 0.0, 0.3)
+        stroke(canvas, x - 1.5, y, 7.0, 2.8, 0.1, *col, 0.95, 0.0, 0.3)
 
 
 class Glitter:
@@ -136,15 +141,15 @@ def drips(canvas, t, foot_u, foot_v, lift, T_PLANT):
     """Golden droplets falling from the lifted foot."""
     r = np.random.RandomState(21)
     for k in range(60):
-        tb = 0.55 + r.rand() * 2.6
+        tb = 0.9 + r.rand() * 2.0
         age = t - tb
         if age < 0:
             continue
         # foot position at birth is approximated by current-frame position history
         bu = foot_u_hist(tb) + r.uniform(-0.018, 0.018)
         bv = foot_v_hist(tb) + r.uniform(-0.004, 0.006)
-        v = bv + 0.5 * 0.022 * age * age
-        if v > S.VG + 0.01:
+        v = bv + 0.5 * 0.06 * age * age
+        if v > S.VG + 0.005 or bv > S.VG - 0.03:
             continue
         x = bu * FX; y = v * FX
         a = 0.85 * min(1.0, age * 4)

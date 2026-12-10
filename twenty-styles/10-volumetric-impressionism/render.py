@@ -25,6 +25,16 @@ class Renderer:
         self.fr = FR.Frame()
         self.pt = P.Painter()
         self.gl = A.Glitter()
+        from scipy.ndimage import maximum_filter, gaussian_filter
+        st = self.fr.st
+        trees = np.maximum(st.a_side, st.a_far * 0.6)
+        trees = np.maximum(trees, np.where(st.water, 0, 0))
+        # reflected trees are detail too
+        V = st.V; sh = st.shore[None, :]
+        vr = np.clip(((2 * sh - V) * S.SC - 0.5).astype(int), 0, S.H0 - 1)
+        refl = np.take_along_axis(trees, vr, 0) * st.water
+        det = gaussian_filter(maximum_filter(np.maximum(trees, refl * 0.7), 3), 1.5)
+        self.pt.set_detail(np.clip(det, 0, 1))
         A._hist['fn'] = lambda tb: FR.skeleton(tb)[2]
 
     def render(self, t):

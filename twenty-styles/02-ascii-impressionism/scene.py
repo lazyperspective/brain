@@ -86,7 +86,7 @@ BLOCKS[1][0] = (0, 46, 20.0, 0)
 
 def lamps():
     """(x, z, intensity) of every lamp. The central one is the focal light."""
-    L = [(1.9, 10.0, 2.6)]
+    L = [(1.4, 14.5, 3.0)]
     for k in range(22):
         L.append((-CURB - 0.1, 17.0 + 16 * k, 0.55))
         L.append((CURB + 0.1, 25.0 + 16 * k, 0.55))
@@ -136,20 +136,23 @@ def sky(u, ve, mode, t):
         col = col + FOG_WARM[None, None] * 0.8 * vp[..., None]
         return col
     else:  # summer afternoon
-        g = np.clip(e / 0.38, 0, 1)[..., None]
-        hor = np.array([0.62, 0.76, 0.92], np.float32)
-        top = np.array([0.04, 0.20, 0.78], np.float32)
-        col = hor * (1 - g ** 0.55) + top * g ** 0.55
+        g = np.clip(e / 0.75, 0, 1)[..., None]
+        hor = np.array([1.10, 0.72, 0.30], np.float32)    # warm gold low down
+        mid = np.array([0.55, 0.75, 0.95], np.float32)
+        top = np.array([0.08, 0.36, 0.95], np.float32)
+        a1 = smoothstep(0.0, 0.35, g); a2 = smoothstep(0.30, 0.85, g)
+        col = hor * (1 - a1) + mid * a1
+        col = col * (1 - a2) + top * a2
         cx = u / e; cz = 1.0 / e
         n = fbm(cx * 0.55 + 0.05 * np.sin(2 * np.pi * t / T), cz * 0.9, 5, seed=9)
-        cl = smoothstep(0.50, 0.70, n)
+        cl = smoothstep(0.46, 0.64, n)
         shade = fbm(cx * 1.3, cz * 2.0, 3, seed=19)
-        cloud = np.array([1.25, 1.18, 1.05], np.float32)[None, None] * (0.75 + 0.35 * shade[..., None]) \
-            - np.array([0.25, 0.18, 0.0], np.float32) * (1 - smoothstep(0.5, 0.9, n))[..., None]
+        cloud = np.array([1.35, 1.15, 0.90], np.float32)[None, None] * (0.75 + 0.35 * shade[..., None]) \
+            - np.array([0.30, 0.25, 0.05], np.float32) * (1 - smoothstep(0.5, 0.9, n))[..., None]
         col = col * (1 - cl[..., None]) + cloud * cl[..., None]
         # sun glow from upper left
-        sg = np.exp(-((u + 0.55) ** 2 + (e - 0.9) ** 2) / 0.08)[..., None]
-        col += np.array([0.9, 0.7, 0.4], np.float32) * sg * 0.6
+        sg = np.exp(-((u + 0.35) ** 2 + (e - 0.45) ** 2) / 0.12)[..., None]
+        col += np.array([1.0, 0.75, 0.40], np.float32) * sg * 0.9
         return col
 
 
@@ -189,7 +192,7 @@ def facade_tex(side, z, h, height, mode, t):
         col[dl] = warm[dl] * 0.7; mat[dl] = M_EMIS
         sid = hash2(np.floor(z / 4.4).astype(np.int64), np.full(n, side, np.int64), 99)
         sh = shop & (sid < 0.8)
-        shopcol = np.stack([1.4 + 0 * sid, 0.68 + 0.25 * sid, 0.22 + 0.15 * sid], -1) * (1.0 + 1.2 * sid)[..., None]
+        shopcol = np.stack([1.4 + 0 * sid, 0.68 + 0.25 * sid, 0.22 + 0.15 * sid], -1) * (0.4 + 0.8 * sid)[..., None]
         col[sh] = shopcol[sh] * (0.7 + 0.5 * fbm(z[sh] * 2, h[sh] * 3, 2, seed=4))[..., None]
         mat[sh] = M_EMIS
         col[awning] = np.array([0.05, 0.03, 0.04], np.float32) + LAMP_COL * 0.05
@@ -200,7 +203,7 @@ def facade_tex(side, z, h, height, mode, t):
         base = np.array([0.80, 0.66, 0.48], np.float32) * (0.85 + 0.3 * stone_n)[..., None]
         if sunlit:
             lightk = np.where(h > shadow_line, 1.25, 0.42)[..., None]
-            tint = np.where((h > shadow_line)[..., None], np.array([1.0, 0.95, 0.85], np.float32), np.array([0.55, 0.62, 0.95], np.float32))
+            tint = np.where((h > shadow_line)[..., None], np.array([1.1, 0.92, 0.70], np.float32), np.array([0.55, 0.58, 0.85], np.float32))
         else:
             lightk = 0.45
             tint = np.array([0.55, 0.62, 0.95], np.float32)

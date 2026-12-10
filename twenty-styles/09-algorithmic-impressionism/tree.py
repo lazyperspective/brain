@@ -4,8 +4,12 @@ from puffs import Puffs
 
 BLOSSOM = [(0.0, (0.26, 0.16, 0.25)), (0.22, (0.48, 0.27, 0.38)), (0.45, (0.78, 0.46, 0.56)),
            (0.65, (0.95, 0.69, 0.71)), (0.82, (1.0, 0.86, 0.82)), (1.0, (1.0, 0.95, 0.88))]
-BARK = [(0.0, (0.07, 0.06, 0.07)), (0.4, (0.15, 0.11, 0.11)), (0.7, (0.30, 0.22, 0.19)),
-        (1.0, (0.55, 0.45, 0.36))]
+BARK = [(0.0, (0.06, 0.05, 0.07)), (0.35, (0.14, 0.10, 0.11)), (0.6, (0.30, 0.22, 0.20)),
+        (0.8, (0.50, 0.42, 0.36)), (1.0, (0.74, 0.66, 0.54))]
+
+
+def rng_j(li, o):
+    return 0.12 * np.sin(li * 12.9898 + o * 78.233) * 1.0
 
 
 class Tree:
@@ -85,7 +89,7 @@ class Tree:
         for li, (pts, rad, d) in enumerate(self.limbs):
             ns = max(1, int(round(2 * rad[0] / 2.4)))
             st.append((li, 0.0, 0.0, 1.0, 1))     # dark core
-            for j in range(int(ns * 1.6) + 1):
+            for j in range(int(ns * 2.2) + 1):
                 o = rng.uniform(-0.85, 0.85)
                 a0 = rng.uniform(0, 0.15)
                 a1 = rng.uniform(0.8, 1.0)
@@ -133,9 +137,9 @@ class Tree:
             out.append(P_ + N_ * (o * R_)[:, None])
             if core:
                 cols.append(0.12)
-                wids.append(max(1.5, R_[0] * 2.0))
+                wids.append(max(1.5, R_[0] * 1.85))
                 continue
             lam = (N_[NP // 2] @ Ld) * o
-            cols.append(np.clip(0.42 + 0.6 * lam, 0, 1))
+            cols.append(np.clip(0.40 + 0.75 * lam + rng_j(li, o), 0, 1))
             wids.append(max(1.4, min(3.4, R_[NP // 2] * 1.0)))
         return np.array(out, np.float32), np.array(cols), np.array(wids)

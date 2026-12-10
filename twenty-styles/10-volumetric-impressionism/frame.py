@@ -146,10 +146,10 @@ class Frame:
         B = sky.copy()
         hillc = haze * 0.80 + np.array([0.36, 0.42, 0.55]) * 0.20
         B = B + (hillc - B) * (st.a_hill * 0.55)[..., None]
-        farc = np.array([0.14, 0.22, 0.30]) * 0.5 + haze * 0.5
+        farc = np.array([0.10, 0.16, 0.26]) * 0.62 + haze * 0.38
         farc = farc + glow * 0.45 * sunc * st.rim_far[..., None] + glow * 0.10 * sunc
         B = B + (farc - B) * st.a_far[..., None]
-        sidec = np.array([0.06, 0.12, 0.17]) * 0.78 + haze * 0.22
+        sidec = np.array([0.04, 0.08, 0.14]) * 0.88 + haze * 0.12
         sidec = sidec + glow * 0.7 * sunc * st.rim_side[..., None]
         B = B + (sidec - B) * st.a_side[..., None]
         # ---------------- giant
@@ -166,24 +166,24 @@ class Frame:
         Db = gaussian_filter(D, 7)
         aG = 1 - np.exp(-3.5 * D ** 1.3)
         # sculpted relief shading: density as a height field, lit toward the sun
-        Dh = gaussian_filter(self.HG * np.clip(D * 1.5, 0, 1), 1.6)
+        Dh = gaussian_filter(self.HG * np.clip(D * 1.5, 0, 1), 2.4)
         gy, gx = np.gradient(Dh)
-        k = 9.0
+        k = 24.0
         nx, ny, nz = -gx * k, -gy * k, np.ones_like(Dh)
         nn = np.sqrt(nx * nx + ny * ny + nz * nz); nx /= nn; ny /= nn; nz /= nn
         lx, ly = (su - U), (sv - V)
         ll = np.sqrt(lx * lx + ly * ly) + 1e-6
-        Lx, Ly, Lz = lx / ll * 0.80, ly / ll * 0.80 - 0.18, 0.42
+        Lx, Ly, Lz = lx / ll * 0.55 - 0.35, ly / ll * 0.55 - 0.25, 0.45
         Ln = math.sqrt(1) if False else np.sqrt(Lx * Lx + Ly * Ly + Lz * Lz)
-        diff = np.clip((nx * Lx + ny * Ly + nz * Lz) / Ln * 1.0 + 0.10, 0, 1.1) / 1.1
+        diff = np.clip((nx * Lx + ny * Ly + nz * Lz) / Ln * 1.25 - 0.05, 0, 1.0)
         selfsh = 0.45 + 0.55 * T ** 0.22
         lit = diff * selfsh
         kk = np.clip((V - 0.2) / 0.9, 0, 1)[..., None]
-        sh_top = np.array([0.50, 0.54, 0.78]); sh_low = np.array([0.30, 0.31, 0.50])
+        sh_top = np.array([0.46, 0.52, 0.82]); sh_low = np.array([0.28, 0.30, 0.54])
         kk2 = np.clip((V - 0.25) / 0.80, 0, 1)[..., None] ** 1.3
         shadow = (sh_top + (sh_low - sh_top) * kk2) * (1 - 0.18 * np.clip(Db, 0, 1))[..., None]
         near = np.exp(-dsun / 0.35)[..., None]
-        litc = np.array([1.00, 0.84, 0.74]) * (1 - near) + np.array([1.05, 0.82, 0.55]) * near
+        litc = np.array([1.00, 0.80, 0.64]) * (1 - near) + np.array([1.05, 0.78, 0.48]) * near
         litc = litc * (0.85 + 0.55 * near)
         Lg = shadow + (litc - shadow) * lit[..., None]
         edge = np.clip(D * (1.2 - D) * 3.0, 0, 1)
@@ -217,7 +217,7 @@ class Frame:
         self.Rmap = R
         fogA = 0.5 + 0.5 * self._fbm_grid(U * 2.5 - t * 0.02, V * 4.0, 9.0 + t * 0.05)
         fogA = np.clip(fogA, 0, 1) ** 1.5 * (0.55 + 0.9 * np.exp(-np.abs(VH - V) / 0.30))
-        shafts = (R * fogA)[..., None] * sunc * 1.3
+        shafts = (np.clip(R - 0.08, 0, None) * (0.3 + fogA))[..., None] * sunc * 1.5
         # ---------------- water
         shore = st.shore
         istart = int((VH - 0.002) * SC)
@@ -246,8 +246,8 @@ class Frame:
         refl = refl * (1 - aFm[:, None]) + LFm * aFm[:, None]
         refl = refl + Rm[:, None] * sunc * 1.1
         dvw = vw - VE
-        fres = (0.70 - 0.16 * np.clip(dvw / 0.7, 0, 1))[:, None]
-        deep = np.array([0.03, 0.07, 0.12])
+        fres = (0.70 - 0.30 * np.clip(dvw / 0.7, 0, 1))[:, None]
+        deep = np.array([0.04, 0.09, 0.20])
         wcol = refl * fres * np.array([0.88, 0.96, 1.06]) + deep * (1 - fres)
         hlw = HL[Iw, Jw]
         wcol = wcol * (1 + 0.20 * hlw)[:, None]
@@ -255,15 +255,15 @@ class Frame:
         Z = 0.06 / np.maximum(dvw, 0.01)
         X = (U[Iw, Jw] - 0.5) * Z
         wn = 0.5 + 0.5 * self._fbm_pts(X * 1.6 + t * 0.025, Z * 3.2, 2.0 + t * 0.05)
-        wd = np.clip((wn - 0.48) / 0.3, 0, 1) ** 1.3 * (0.30 + 0.9 * np.exp(-(vw - VH) / 0.18))
+        wd = np.clip((wn - 0.52) / 0.3, 0, 1) ** 1.3 * (0.12 + 0.9 * np.exp(-(vw - VH) / 0.14))
         aW = 1 - np.exp(-wd * 1.1)
         dsw = dsun[Iw, Jw]
         LW = (sunc * (0.30 + 1.2 * np.exp(-dsw / 0.25)))[...] if False else \
-            sunc[None, :] * (0.20 + 0.8 * np.exp(-dsw / 0.25))[:, None] + haze[0, Jw] * 0.40
+            sunc[None, :] * (0.20 + 0.8 * np.exp(-dsw / 0.25))[:, None] + (haze[0, Jw] * 0.25 + np.array([0.30, 0.36, 0.55]) * 0.25)
         LW = LW + (R[Iw, Jw] * 1.6)[:, None] * sunc
         wcol = wcol * (1 - aW[:, None]) + LW * aW[:, None]
         # shafts in the air above the water too
-        wcol = wcol + (R[Iw, Jw] * fogA[Iw, Jw] * 0.6)[:, None] * sunc
+        wcol = wcol + (np.clip(R[Iw, Jw] - 0.06, 0, None) * (0.35 + 0.9 * fogA[Iw, Jw]) * 0.9)[:, None] * sunc
         out = Cup + shafts
         out[Iw, Jw] = wcol
         out = out + (fgc - out) * st.a_fg[..., None]
@@ -292,7 +292,14 @@ def _fbm_arr(out, X, Y, Z, octs):
 
 
 def tonemap(x):
+    """Hue-preserving highlight roll-off, so glows stay gold instead of going white."""
     x = np.maximum(x, 0)
-    k = 0.72
-    y = np.where(x < k, x, k + (1 - k) * (1 - np.exp(-(x - k) / (1 - k))))
-    return y
+    Y = x @ np.array([0.30, 0.59, 0.11]) + 1e-6
+    k = 0.62
+    Yt = np.where(Y < k, Y, k + (1 - k) * (1 - np.exp(-(Y - k) / (1 - k))))
+    y = x * (Yt / Y)[..., None]
+    # only a little desaturation where a channel would clip
+    m = y.max(-1, keepdims=True)
+    over = np.clip(m - 1.0, 0, None)
+    y = y / np.maximum(m, 1.0) + over * 0.35
+    return np.clip(y, 0, 1)

@@ -227,7 +227,7 @@ class PetalSystem:
     def deer_center(self, t):
         u = (t - 0.06) / 0.86
         x = 120 + 820 * u
-        y = 720 - 420 * u - 60 * np.abs(np.sin(np.pi * 2 * u))
+        y = 590 - 170 * u - 70 * np.abs(np.cos(np.pi * 2 * u))
         return np.array([x, y])
 
     def deer_points(self, t):
@@ -235,8 +235,8 @@ class PetalSystem:
         c = self.deer_center(t)
         c2 = self.deer_center(t + 0.004)
         pitch = np.clip(np.arctan2(c2[1] - c[1], c2[0] - c[0]) * 0.3, -0.16, 0.12)
-        phase = (2 * u) % 1.0
-        pts, dn, perp = self.deer.pose(phase, 1.95, c[0], c[1], pitch)
+        phase = (2 * u + 0.5) % 1.0
+        pts, dn, perp = self.deer.pose(phase, 1.8, c[0], c[1], pitch)
         return pts, dn, perp
 
     def amount(self, t):

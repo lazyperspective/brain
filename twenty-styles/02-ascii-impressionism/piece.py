@@ -10,8 +10,9 @@ from scipy.ndimage import gaussian_filter, gaussian_filter1d, map_coordinates, z
 import scene as S
 
 W, H = 1080, 1920
-CW, CH = 9, 16
-COLS, ROWS = W // CW, H // CH      # 120 x 120
+CW, CH = 8, 14
+COLS, ROWS = W // CW, H // CH      # 135 x 137
+PADT = (H - ROWS * CH) // 2
 NF = 150
 HERE = __file__.rsplit('/', 1)[0] if '/' in __file__ else '.'
 
@@ -26,12 +27,12 @@ def make_ground(t):
 
     # ---- puddles (world space) -------------------------------------------------
     n1 = S.fbm(xg * 0.8, zg * 0.8, 3, seed=401)
-    main = ((xg + 0.9) / 2.7) ** 2 + ((zg - 8.2) / 3.7) ** 2 + 1.1 * (n1 - 0.5)
+    main = ((xg + 0.55) / 1.9) ** 2 + ((zg - 9.5) / 2.9) ** 2 + 1.0 * (n1 - 0.5)
     pud = S.smoothstep(1.02, 0.94, main) * (zg > 2.0)
     n2 = S.fbm(xg / 1.2 + 7, zg / 2.4, 4, seed=402)
-    side = S.smoothstep(0.645, 0.665, n2) * (zg > 4) * (zg < 70) * (np.abs(xg) < 8.6)
+    side = S.smoothstep(0.665, 0.685, n2) * (zg > 3) * (zg < 60) * (np.abs(xg) < 8.6)
     # keep the lamp's reflection column mostly on bare wet asphalt
-    lampcol = np.exp(-((xg - 1.9 * zg / 10.0) / 0.5) ** 2) * (zg < 10.5)
+    lampcol = np.exp(-((xg - 1.4 * zg / 14.5) / 0.55) ** 2) * (zg < 14)
     side = side * (1 - lampcol)
     pud = np.maximum(pud, side)
     pud = np.where(gm, pud, 0)
@@ -73,6 +74,10 @@ def make_ground(t):
     return dict(gm=gm, xg=xg, zg=zg, pud=pud, gx=gx, gz=gz, rings=rings)
 
 
+def S_lum(c):
+    return 0.27 * c[..., 0] + 0.62 * c[..., 1] + 0.11 * c[..., 2]
+
+
 def sample(img, yy, xx, order=1):
     return np.stack([map_coordinates(img[..., c], [yy, xx], order=order, mode='nearest') for c in range(3)], -1)
 
@@ -96,6 +101,8 @@ def ground_painter(t, G, R, Rs):
         yy2 = jj + gz * 1.3 * persp
         xx2 = ii + gx * 1.0 * persp
         refl_sum = sample(Rs['col'], yy2, xx2)
+        lm = S_lum(refl_sum)[:, None]
+        refl_sum = np.maximum(lm + (refl_sum - lm) * 1.5, 0)
         figR = map_coordinates(Rs['fig'], [yy2, xx2], order=1, mode='nearest')
         # ---- surface: cobbles in the street, big pavers on the sidewalks ---------
         street = np.abs(x) < S.CURB - 0.15
@@ -113,7 +120,7 @@ def ground_painter(t, G, R, Rs):
         alb = np.array([0.012, 0.015, 0.026], np.float32) * np.where(street, 0.8 + 0.4 * mott, 0.85 + 0.3 * tone)[:, None]
         alb = np.where(curb[:, None], np.array([0.035, 0.035, 0.045], np.float32), alb)
         E = S.lamp_light(x, np.zeros_like(x), z, 'up')
-        direct = alb * (0.6 + 30 * E[:, None] * S.LAMP_COL)
+        direct = alb * (0.6 + 70 * E[:, None] * S.LAMP_COL)
         cosv = np.clip(-S.V[gm] / np.sqrt(1 + S.V[gm] ** 2), 0, 1)
         fres = 0.28 + 0.62 * (1 - cosv) ** 6
         mott = S.fbm(x * 1.5, z * 1.5, 3, seed=88)
@@ -123,7 +130,7 @@ def ground_painter(t, G, R, Rs):
         glint = (S.fbm(x * 30, z * 30, 2, seed=5) > 0.8) * E * 6
         col += glint[:, None] * S.LAMP_COL * street[:, None]
         # puddle composite: a warm window into a sunny afternoon
-        pc = refl_sum * 0.5 + G['rings'][gm][:, None] * 0.25
+        pc = refl_sum * 0.30 + G['rings'][gm][:, None] * 0.25
         rim = S.smoothstep(0.0, 0.25, p) * S.smoothstep(1.0, 0.6, p)
         col = col * (1 - p[:, None]) + pc * p[:, None] + rim[:, None] * np.array([0.25, 0.22, 0.18]) * 0.5
         col = S.fogmix(col, z[:, None], 'dusk')
@@ -153,7 +160,7 @@ def build_atlas():
     ss = 4
     glyphs, names = [], []
     for fpath, tag in ((FONT_R, 'r'), (FONT_B, 'b')):
-        font = ImageFont.truetype(fpath, 15 * ss)
+        font = ImageFont.truetype(fpath, 13 * ss)
         asc, desc = font.getmetrics()
         for ch in CHARS:
             if tag == 'b' and ch in " .,'`":
@@ -167,7 +174,7 @@ def build_atlas():
     A = np.array(glyphs, np.float32)
     covg = A.mean((1, 2))
     # 3x4 descriptor (3 wide, 4 tall)
-    desc = A.reshape(len(A), 4, 4, 3, 3).mean((2, 4)).reshape(len(A), 12)
+    desc = np.array([np.asarray(Image.fromarray(a, 'F').resize((3, 4), Image.BOX)) for a in A]).reshape(len(A), 12)
     return A, covg, desc, names
 
 
@@ -185,20 +192,21 @@ def allowed(chars, bold=True):
 
 
 MASKS = {
-    S.M_SKY: allowed(" .'`,:-~", bold=False),
+    S.M_SKY: allowed(" .'`,:;", bold=False),
     S.M_HALO: allowed(" .'`,:*+", bold=False),
-    S.M_FAC: allowed(" .,:'-_=|!+[]#HIlnm1i"),
+    S.M_FAC: allowed(" .,:'=|!+[]#HIlnm1i"),
     S.M_EMIS: allowed(" .:+=*#@%&8BMWHN0OQ$o"),
-    S.M_GROUND: allowed(" .,:;'`-_~=|!il1I*#H"),
-    S.M_PUDDLE: allowed(" .:-=+*~oaes%&@#8"),
+    S.M_GROUND: allowed(" .,:;'`|!il1I*#H"),
+    S.M_PUDDLE: allowed(" .,:;+*oce%&@#8O0"),
     S.M_FLOWER: allowed(" .:*o0O@%&8#+x"),
-    S.M_UMB: allowed(" .'`^-_~/\\()nmAMW#*"),
+    S.M_UMB: allowed(" .'`^/\\()nmAMW#*"),
     S.M_FIG: allowed(" .'`^-_~/\\()nmAMW#*@%&8"),
     S.M_BODY: allowed(" .:|!lI[]#HMA"),
     S.M_POST: allowed(" .:|!lI#H"),
     S.M_LAMP: allowed(" *+o0O@#%&8$Q"),
 }
-SHAPEW = np.array([0.15, 0.8, 0.6, 0.35, 1.0, 0.8, 1.0, 1.0, 1.0, 1.0, 0.9, 0.1], np.float32)
+SHAPEW = np.array([0.15, 0.8, 0.6, 0.8, 0.8, 0.8, 1.0, 1.0, 1.0, 1.0, 0.9, 0.1], np.float32)
+JIT = np.array([1, 1, 1, 1, 0.3, 1, 0.5, 1, 1, 1, 0.5, 1], np.float32)
 MASKARR = np.stack([MASKS.get(i, np.ones(NG, bool)) for i in range(12)])
 
 RNG = np.random.default_rng(1234)
@@ -241,7 +249,7 @@ def box_down(img, w, h):
 
 
 # ================================================================= ascii
-EXPO = 1.5
+EXPO = 1.8
 CMAX = 0.40
 
 
@@ -263,34 +271,36 @@ def to_ascii(cv, t, fi):
     hal = box_down(cv.halo[..., None], COLS, ROWS)[..., 0]
     base = lum(Ccell) - hal * 0.6
     mat = np.where((hal > 1.2 * np.maximum(base, 0)) & (mat != S.M_LAMP) & (mat != S.M_FIG), S.M_HALO, mat).reshape(-1)
-    ct = CMAX * np.clip(Y / 0.6, 0, 1) ** 0.95
+    ct = CMAX * np.clip(Y / 0.7, 0, 1) ** 0.9
     # sparse haze is dithered: below C0 a cell holds either nothing or a light mark
     C0 = 0.055
+    ct0 = ct.copy()
     dith = CELL_R4.reshape(-1)
     low = ct < C0
     keep = dith < (ct / C0) ** 1.6
     ct = np.where(low, np.where(keep, C0 * (0.7 + 0.5 * CELL_R2.reshape(-1)), 0), ct)
     ish = mat == S.M_HALO
-    hk = CELL_R4.reshape(-1) < np.clip(Y * 2.0, 0, 0.6) ** 1.3
+    hk = CELL_R4.reshape(-1) < np.clip(Y * 1.6, 0, 0.6) ** 1.6
     ct = np.where(ish, np.where(hk, np.clip(ct, 0.03, 0.12), 0), ct)
     Prel = P / (P.mean(1, keepdims=True) + 1e-4) * ct[:, None]
     dist = ((Prel[:, None, :] - DESC[None]) ** 2).mean(-1) * SHAPEW[mat][:, None] + 3.0 * (COV[None] - ct[:, None]) ** 2
-    dist += 0.005 * CELL_NOISE
+    dist = dist / (ct[:, None] + 0.03) ** 2 + 0.35 * CELL_NOISE
     dist[~MASKARR[mat]] = 1e9
     gi = dist.argmin(1)
     cov = np.maximum(COV[gi], 0.015)
-    b = np.clip(0.80 * np.maximum(Y, 0.0) / cov, 0, 1.0)
-    b = np.where(low & keep, np.clip(0.8 * Y / cov * (ct > 0), 0, 1) , b)
+    b = np.clip(0.42 * np.maximum(Y, 0.0) / cov, 0, 1.0)
+    b = np.where(low & keep, np.clip(0.42 * Y / np.maximum(ct0, 1e-3), 0, 1), b)
     b = np.where(gi == 0, 0, b)
     # ---- impressionist broken colour ------------------------------------------
     hsv = rgb2hsv(np.clip(Tl, 0, 1) ** (1 / 2.2)).reshape(-1, 3)
     r1 = CELL_R1.reshape(-1); r2 = CELL_R2.reshape(-1); r3 = CELL_R3.reshape(-1)
-    s = np.clip(hsv[:, 1] * 1.3 + 0.04, 0, 1)
-    h = hsv[:, 0] + (r1 - 0.5) * 0.07
+    s = np.clip(hsv[:, 1] * np.where(mat == S.M_PUDDLE, 1.6, 1.3) + 0.04, 0, 1)
+    jit = JIT[mat]
+    h = hsv[:, 0] + (r1 - 0.5) * 0.07 * jit
     b = b * (0.82 + 0.36 * r2)
     warm = (np.abs(((h - 0.07 + 0.5) % 1.0) - 0.5) < 0.10) & (s > 0.3)
     cool = (np.abs(((h - 0.62 + 0.5) % 1.0) - 0.5) < 0.13) & (s > 0.2)
-    flip = r3 < 0.08
+    flip = r3 < 0.08 * jit
     h = np.where(flip & warm, 0.63 + 0.08 * r1, h)
     s = np.where(flip & warm, s * 0.8, s)
     b = np.where(flip & warm, b * 0.8, b)
@@ -306,7 +316,10 @@ def to_ascii(cv, t, fi):
 def compose(gi, gcol):
     A = ATLAS[gi]                                   # R,C,16,9
     img = A[..., None] * gcol[:, :, None, None, :]
-    return img.transpose(0, 2, 1, 3, 4).reshape(H, W, 3)
+    img = img.transpose(0, 2, 1, 3, 4).reshape(ROWS * CH, COLS * CW, 3)
+    out = np.zeros((H, W, 3), np.float32)
+    out[PADT:PADT + ROWS * CH, :COLS * CW] = img
+    return out
 
 
 # ================================================================= rain & drips
@@ -398,7 +411,7 @@ def frame(fi, save_under=None):
     img = compose(gi, gcol)
     # light field for rain: blurred scene light
     Cd = tonemap(cv.col, EXPO)
-    light = gaussian_filter(Cd, (5, 5, 0)) * 1.6 + np.array([0.02, 0.03, 0.06], np.float32)
+    light = gaussian_filter(Cd, (5, 5, 0)) * 1.6 + np.array([0.01, 0.015, 0.03], np.float32)
     light = np.clip(light, 0, 1)
     rain_layer(img, t, light)
     drips(img, t, light)

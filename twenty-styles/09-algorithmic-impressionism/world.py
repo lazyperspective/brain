@@ -103,9 +103,9 @@ class World:
         self.bw = rng.uniform(3.0, 5.5, nb) * (0.7 + 0.8 * near)
         self.ba0 = -np.pi / 2 + rng.normal(0.15, 0.18, nb)
         self.bcurv = rng.uniform(0.5, 1.4, nb)
-        lit = np.clip(rng.random(nb) * 0.8 + 0.25 - 0.35 * near, 0, 1)
-        self.bc = ramp(lit, [(0, (0.07, 0.09, 0.06)), (0.35, (0.24, 0.27, 0.13)), (0.7, (0.55, 0.50, 0.26)),
-                             (1.0, (0.85, 0.74, 0.45))])
+        lit = np.clip(rng.random(nb) ** 1.4 * 0.85 + 0.12 - 0.3 * near, 0, 1)
+        self.bc = ramp(lit, [(0, (0.05, 0.08, 0.06)), (0.35, (0.18, 0.23, 0.12)), (0.7, (0.45, 0.45, 0.22)),
+                             (1.0, (0.80, 0.72, 0.44))])
         self.bseed = rng.integers(0, 2**30, nb)
         # --- fallen petals in the grass ---
         nf = 2200
@@ -185,6 +185,43 @@ class World:
         P.draw(col, hgt, pts, np.full(n, pts.shape[1], np.int64), wid, c, c * 0.85,
                np.full(n, 1.6), np.full(n, 1.0), tr.sseed, self.reg, -1, tr.stap)
         self.draw_puffs(col, hgt, pf, t, dx, dy, ~back)
+        # grass tufts over the root
+        r = np.random.default_rng(int(tr.root[0]))
+        nt = int(14 + tr.height * 0.12)
+        bx = tr.root[0] + r.normal(0, tr.height * 0.07, nt)
+        by = S.crest(bx) + r.uniform(4, 10 + tr.height * 0.05, nt)
+        ln = r.uniform(10, 26, nt) * tr.s ** 0.5
+        a = -np.pi / 2 + 0.5 + 0.2 * np.sin(2 * np.pi * 2 * t + bx / 50) + r.normal(0, 0.25, nt)
+        kk = np.linspace(0, 1, 5)[None, :]
+        pts = np.stack([bx[:, None] + np.cos(a)[:, None] * ln[:, None] * kk + 4 * kk ** 2,
+                        by[:, None] + np.sin(a)[:, None] * ln[:, None] * kk], -1)
+        c = S.ramp(r.random(nt), [(0, (0.25, 0.30, 0.15)), (1, (0.70, 0.68, 0.36))])
+        P.draw(col, hgt, pts, 5, r.uniform(2.2, 3.4, nt), c, c * 0.9, 1.3, 1.0, r.integers(0, 2**30, nt), self.reg)
+
+    def draw_figure(self, col, hgt, t):
+        """A tiny witness on the hill, scarf streaming in the gale."""
+        fx = 236.0
+        fy = float(S.crest(fx)) + 3
+        w = 2 * np.pi
+        dark = np.array([0.07, 0.08, 0.10])
+        strokes = []
+        # legs
+        strokes.append(([[fx - 3, fy - 16], [fx - 4, fy - 8], [fx - 5, fy]], 3.2, dark))
+        strokes.append(([[fx + 2, fy - 16], [fx + 3, fy - 8], [fx + 4, fy]], 3.2, dark))
+        # coat, leaning into the wind
+        strokes.append(([[fx + 1.5, fy - 36], [fx, fy - 27], [fx - 1, fy - 18], [fx - 2, fy - 12]], 9.0, dark))
+        # arm shading the eyes, looking up at the sky
+        strokes.append(([[fx + 3, fy - 33], [fx + 8, fy - 38], [fx + 6, fy - 43]], 2.6, dark))
+        # head
+        strokes.append(([[fx + 2, fy - 42], [fx + 3, fy - 44]], 6.5, dark))
+        # scarf
+        k = np.linspace(0, 1, 8)
+        sx = fx + 3 + 22 * k
+        sy = fy - 37 + 3 * k + 3.5 * np.sin(w * (3 * t) - 6 * k) * k
+        strokes.append((np.stack([sx, sy], 1), 3.4, np.array([0.86, 0.24, 0.16])))
+        for (pts, wd, c) in strokes:
+            pts = np.asarray(pts, np.float32)[None]
+            P.draw(col, hgt, pts, pts.shape[1], wd, c[None], c[None] * 0.8, 1.6, 1.0, 7, self.reg, -1, 0.3)
 
     # ------------------------------------------------------------------
     def grass_field(self, t):
@@ -229,6 +266,7 @@ class World:
                        np.full(n, 1.0), np.full(n, 0.9), self.fseed, clip, np.full(n, 3, np.int64))
         for tr in self.trees:
             self.draw_tree(col, hgt, tr, t)
+        self.draw_figure(col, hgt, t)
         # petals and deer
         pts, npts, wd, c1, c2, op, seeds, ppos, sd = self.petals.strokes(t, (0.6, -0.8))
         P.draw(col, hgt, pts, npts, wd, c1, c2, np.full(len(wd), 1.3), op, seeds, clip,

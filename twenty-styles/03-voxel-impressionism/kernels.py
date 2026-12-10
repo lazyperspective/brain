@@ -167,17 +167,17 @@ def srgb2lin(c):
 def haze_col(fx, fy):
     """atmosphere colour by normalized screen position (0..1)"""
     t = min(max(fy, 0.0), 1.0)
-    # vertical gradient: luminous gold at the top -> warm apricot -> soft teal-grey low
-    if t < 0.45:
-        k = t / 0.45
-        r = 1.10 * (1 - k) + 0.95 * k
-        g = 0.70 * (1 - k) + 0.60 * k
-        b = 0.30 * (1 - k) + 0.38 * k
+    # gold at the top -> pale luminous cream -> pale aqua low (no muddy orange-over-teal)
+    if t < 0.28:
+        kk = t / 0.28
+        r = 1.30 * (1 - kk) + 1.12 * kk
+        g = 0.82 * (1 - kk) + 0.92 * kk
+        b = 0.40 * (1 - kk) + 0.66 * kk
     else:
-        k = min(1.0, (t - 0.45) / 0.55)
-        r = 0.95 * (1 - k) + 0.30 * k
-        g = 0.60 * (1 - k) + 0.46 * k
-        b = 0.38 * (1 - k) + 0.52 * k
+        kk = min(1.0, (t - 0.28) / 0.5)
+        r = 1.12 * (1 - kk) + 0.42 * kk
+        g = 0.92 * (1 - kk) + 0.70 * kk
+        b = 0.66 * (1 - kk) + 0.74 * kk
     gx = fx - 0.12; gy = fy + 0.01
     gl = np.exp(-(gx * gx / 0.07 + gy * gy / 0.028))
     gl2 = np.exp(-(gx * gx / 0.6 + gy * gy / 0.12))
@@ -208,25 +208,29 @@ def shade_hit(mat, col, coarse, wn, ix, iy, iz, ax, sgn, px, py, pz, Lx, Ly, Lz,
     e = min(min(u, 1 - u), min(v, 1 - v))
     seam = 1.0
     if e < 0.06:
-        seam = 0.80
+        seam = 0.80 if m != 2 else 0.92
     elif ax != 2 and v > 0.90:
         seam = 1.07
     k = fv * dv * stroke * seam
     # broken colour: hue shifts at near-constant luminance (face + dab level)
     c1 = (hash3(ix + 7 * ax, iy * 3 + sgn, iz * 11) - 0.5) * 0.34 + (dh - 0.5) * 0.16
     c2 = (hash3(iz + 5, ix * 7 + ax, iy * 13 + sgn) - 0.5) * 0.24 + (hash3(su + ix * 2, sv + iy * 2, iz + ax) - 0.5) * 0.12
+    if m == 2:
+        c1 *= 0.45; c2 *= 0.45; k = 1.0 + (k - 1.0) * 0.5
     ar = ar * k * (1 + 0.85 * c1 - 0.45 * c2)
     ag = ag * k * (1 + 0.10 * c1 + 0.80 * c2)
     ab = ab * k * (1 - 0.95 * c1 - 0.45 * c2)
     ar = max(ar, 0.0); ag = max(ag, 0.0); ab = max(ab, 0.0)
     # ---- sun (curved terrace walls light with the smooth wall normal, so the voxel steps don't stripe)
     lnx = nx; lny = ny; lnz = nz
-    if (m == 1 or m == 3) and ax != 2:
-        wx_ = wn[ix, iy, 0]; wy_ = wn[ix, iy, 1]
-        if wx_ * nx + wy_ * ny > -0.2 and (wx_ != 0.0 or wy_ != 0.0):
-            lnx = 0.3 * nx + 0.7 * wx_; lny = 0.3 * ny + 0.7 * wy_
-            ll = np.sqrt(lnx * lnx + lny * lny)
-            lnx /= ll; lny /= ll
+    sn0 = wn[ix, iy, iz, 0] / 127.0; sn1 = wn[ix, iy, iz, 1] / 127.0; sn2 = wn[ix, iy, iz, 2] / 127.0
+    if sn0 * nx + sn1 * ny + sn2 * nz > 0.05:
+        wsm = 0.35
+        if m == 2 or m == 1 or m == 3:
+            wsm = 0.72
+        lnx = (1 - wsm) * nx + wsm * sn0; lny = (1 - wsm) * ny + wsm * sn1; lnz = (1 - wsm) * nz + wsm * sn2
+        ll = np.sqrt(lnx * lnx + lny * lny + lnz * lnz) + 1e-9
+        lnx /= ll; lny /= ll; lnz /= ll
     ndl = lnx * Lx + lny * Ly + lnz * Lz
     sh = 0.0
     if ndl > 0:

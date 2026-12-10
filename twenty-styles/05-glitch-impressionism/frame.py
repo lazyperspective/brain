@@ -51,11 +51,14 @@ def tex(name):
     return TEX[name]
 
 
-def tex_patch(name, x0, y0, w, h, step=1.0):
+def tex_patch(name, x0, y0, w, h, step=1.0, stepx=None):
     """window of periodic texture starting at (x0,y0), sampled at 'step' texels per px."""
     T = tex(name)
     n = T.shape[0]
-    if step == 1.0:
+    if stepx is not None:
+        ys = (np.floor(np.arange(h) * step + y0).astype(np.int64)) % n
+        xs = (np.floor(np.arange(w) * stepx + x0).astype(np.int64)) % n
+    elif step == 1.0:
         ys = (np.arange(h) + int(y0)) % n
         xs = (np.arange(w) + int(x0)) % n
     else:
@@ -206,8 +209,12 @@ def make_puffs():
     # hissing cylinder-cock jets, both sides, rolling out and towards the camera
     for side in (-1, 1, -1):
         for i in range(10 if side > 0 else 9):
-            puffs.append(dict(g="jet", off=i / 14 + rng.uniform(0, 0.03), k=2, side=side,
+            puffs.append(dict(g="jet", off=i / 10 + rng.uniform(0, 0.08), k=2, side=side, stretch=rng.uniform(1.5, 2.3),
                               seed=rng.integers(0, 10 ** 6), rmul=rng.uniform(0.7, 1.3), sp=rng.uniform(0.8, 1.2)))
+    # low bank of steam around and in front of the loco, lit by the headlamp cone
+    for i in range(12):
+        puffs.append(dict(g="base", off=i / 12, k=1, side=rng.uniform(-1, 1), seed=rng.integers(0, 10 ** 6),
+                          rmul=rng.uniform(0.7, 1.3), stretch=rng.uniform(1.2, 1.8)))
     return puffs
 
 
@@ -230,9 +237,17 @@ def puff_state(p, f):
         y = cy + p["amp"] * 0.6 * math.sin(ang)
         z = cz
         r = p["r"] * (1 + 0.05 * math.sin(ang * 2))
-        a = 0.55
+        a = 0.45
         dens = 0.75
         phi = 0.5
+    elif p["g"] == "base":
+        s = p["side"]
+        x = s * 1.0 + s * 3.0 * phi
+        y = -0.7 + 1.2 * phi ** 0.8
+        z = S.LOCO_Z - 0.3 - 3.0 * phi
+        r = (0.5 + 1.1 * phi ** 0.6) * p["rmul"]
+        a = sm(0.0, 0.15, phi) * (1 - sm(0.5, 1.0, phi)) * 0.6
+        dens = 1.0
     else:
         s = p["side"]
         x = s * (1.5 + 6.5 * phi ** 0.55 * p["sp"])
@@ -265,12 +280,14 @@ def render_steam(f, t_half, shafts_half):
     hl = S.HEADLAMP
     for d, c, r, a, phi, p, sx, sy in items:
         R = S.F * r / d / 2
-        x0, x1 = int(max(0, sx - 1.5 * R)), int(min(HW, sx + 1.5 * R + 1))
+        Rx = R * p.get("stretch", 1.0)
+        x0, x1 = int(max(0, sx - 1.5 * Rx)), int(min(HW, sx + 1.5 * Rx + 1))
         y0, y1 = int(max(0, sy - 1.5 * R)), int(min(HH, sy + 1.5 * R + 1))
         if x1 - x0 < 3 or y1 - y0 < 3:
             continue
         w, h = x1 - x0, y1 - y0
-        xs = (np.arange(x0, x1, dtype=np.float32) - sx) / R
+        st_x = p.get("stretch", 1.0)
+        xs = (np.arange(x0, x1, dtype=np.float32) - sx) / (R * st_x)
         ys = (np.arange(y0, y1, dtype=np.float32) - sy) / R
         qx, qy = np.meshgrid(xs, ys)
         rr = np.sqrt(qx * qx + qy * qy)
@@ -313,7 +330,7 @@ def render_steam(f, t_half, shafts_half):
         rgb = (warm[..., None] * np.array([1.0, 0.50, 0.17], np.float32)
                + cool[..., None] * np.array([0.30, 0.42, 0.75], np.float32) * 0.35
                + amber[..., None] * np.array([1.0, 0.62, 0.30], np.float32) * 0.5
-               + np.array([0.03, 0.036, 0.085], np.float32)) * shadow[..., None]
+               + np.array([0.022, 0.03, 0.085], np.float32)) * shadow[..., None]
         # depth test against geometry
         vis = smooth(d - 2.0, d + 1.0, t_half[y0:y1, x0:x1])
         al = al * vis
@@ -342,16 +359,16 @@ def shaft_field(f):
 
 
 # ------------------------------------------------------------------ steam horses
-NHORSE = 6
+NHORSE = 5
 HRNG = np.random.default_rng(21)
-HORSES = [dict(off=i / NHORSE, lane=HRNG.uniform(-1, 1), ht=[-1.0, 0.7, -0.2, 1.0, -0.7, 0.3][i], gal=HRNG.uniform(),
+HORSES = [dict(off=i / NHORSE, lane=HRNG.uniform(-1, 1), ht=[-1.0, 0.8, -0.3, 1.0, -0.6][i], gal=HRNG.uniform(),
                seed=int(HRNG.integers(0, 10 ** 6)), size=HRNG.uniform(0.85, 1.1)) for i in range(NHORSE)]
 
 
 def horse_state(hs, f):
     phi = ((2 * f / NF) + hs["off"]) % 1.0
-    s0 = np.array([-0.6 + 0.8 * hs["lane"], 7.5 + 1.6 * hs["ht"], S.LOCO_Z + 9.0], np.float32)
-    s1 = np.array([8.5 + 1.5 * hs["lane"], 3.6 + 1.6 * hs["ht"], 6.0 + 0.8 * hs["lane"]], np.float32)
+    s0 = np.array([-0.6 + 0.8 * hs["lane"], 7.5 + 2.6 * hs["ht"], S.LOCO_Z + 9.0], np.float32)
+    s1 = np.array([8.5 + 1.5 * hs["lane"], 4.0 + 2.6 * hs["ht"], 6.0 + 1.5 * hs["lane"]], np.float32)
     e = phi ** 1.15
     pos = s0 + (s1 - s0) * e
     pos[1] += 0.9 * math.sin(math.pi * e)
@@ -412,10 +429,12 @@ def render_horses(f):
         warmth = 0.45 + 0.9 * math.exp(-dist_l / 500.0)
         yy_ = (np.arange(hh, dtype=np.float32)[:, None] + cy0 - sy) / scale
         core_i = (0.25 + 0.75 * np.clip(n1 * 1.4 - 0.2, 0, 1) ** 1.5) * (0.75 + 0.5 * np.clip(-yy_ - 0.3, 0, 1))
-        core = core_i[..., None] * np.array([1.0, 0.80, 0.58], np.float32) * 1.1
+        fib = tex_patch("fine", hs["seed"] % 512 - f * 9, 50, ww, hh, st * 2.5, st * 0.25)
+        core_i = core_i * (0.6 + 0.6 * fib)
+        core = core_i[..., None] * np.array([1.0, 0.80, 0.58], np.float32) * 0.95
         rgb = (core * dens[..., None]
-               + warm_rim[..., None] * dens[..., None] * np.array([1.0, 0.45, 0.12], np.float32) * 2.2 * warmth
-               + cool_rim[..., None] * dens[..., None] * np.array([0.45, 0.65, 1.0], np.float32) * 0.9
+               + warm_rim[..., None] * dens[..., None] * np.array([1.0, 0.42, 0.10], np.float32) * 3.2 * warmth
+               + cool_rim[..., None] * dens[..., None] * np.array([0.45, 0.65, 1.0], np.float32) * 1.6
                + glow[..., None] * np.array([1.0, 0.55, 0.25], np.float32) * 0.35)
         sl = (slice(cy0, cy1), slice(cx0, cx1))
         a_new = np.clip(dens * 0.9, 0, 1)
@@ -473,8 +492,8 @@ def block_dabs(img, mask, bs, f, strength):
     epoch = ((f + ph) // 10) % 15
     h1 = S.hash2(bi * 31 + epoch, bj * 17 + 5)
     h2 = S.hash2(bi * 13 + epoch, bj * 29 + 9)
-    warm = np.array([1.12, 0.92, 0.72], np.float32)
-    cool = np.array([0.80, 0.92, 1.22], np.float32)
+    warm = np.array([1.22, 0.92, 0.62], np.float32)
+    cool = np.array([0.72, 0.90, 1.35], np.float32)
     tint = np.where((h1 > 0.5)[..., None], warm, cool)
     tint = 1 + (tint - 1) * (0.5 + 0.8 * h2[..., None])
     blk = blk * tint
@@ -524,8 +543,7 @@ class Painter:
         # haze glow around the headlamp (in-scattering), anisotropic: wider sideways
         self.halo = (np.exp(-np.hypot((xx - hx) * 0.7, (yy - hy)) / 200.0) * 0.18
                      + np.exp(-dl / 55.0) * 0.8 + np.exp(-dl / 14.0) * 8.0)
-        cth = 0.28 + 0.3 * S.hash2(np.arange(W), 9)[None, :]
-        self.col_thr = cth + 0.12 * (tex_patch("med", 0, 0, W, H, 0.5) - 0.5)
+        self.col_thr = 0.45 + 0.9 * (tex_patch("coarse", 0, 0, W, H, 0.25, 1.2) - 0.5)
         self.flare = np.exp(-np.abs(yy - hy) / 3.0) * np.exp(-np.abs(xx - hx) / 260.0) * 1.2
         rl = [S.project([-0.95, 0.35, S.LOCO_Z - 0.65]), S.project([0.95, 0.35, S.LOCO_Z - 0.65])]
         self.redl = sum(np.exp(-np.hypot(xx - a, yy - b) / 4.0) * 2.0 + np.exp(-np.hypot(xx - a, yy - b) / 25.0) * 0.12 for a, b, _ in rl)
@@ -540,7 +558,7 @@ class Painter:
         img = c["base"] * (1.0 + 0.04 * math.sin(ph * 5)) + c["head"] * flick
         # atmospheric haze by depth (deep blue), plus the headlamp halo in the haze
         fog = 1 - np.exp(-c["t"] / 75.0)
-        img = img * (1 - fog[..., None]) + (S.NAVY * 0.9)[None, None] * fog[..., None]
+        img = img * (1 - fog[..., None]) + (S.NAVY * 0.6)[None, None] * fog[..., None]
         shafts = shaft_field(f)
         sh_full = np.repeat(np.repeat(shafts, 4, 0), 4, 1)[:H, :W]
         sh_half = sh_full[::2, ::2]
@@ -605,9 +623,11 @@ class Painter:
             w = np.clip(sb * 0.62, 0, 0.62) * selm
             # mosh keeps the brighter of the two, like smeared I-frame-less light
             img = img * (1 - w[..., None]) + np.maximum(img, warped * 0.97) * w[..., None]
+        # ---- faint mosaic over everything (the medium's canvas texture), stronger on wet reflections
+        img = block_dabs(img, np.full((H, W), 0.22, np.float32) + 0.5 * np.clip(self.c["wet"] * 2, 0, 1), 6, f + 11, 1.0)
         # ---- broken-colour block dabs in steam and glow
         dabm = np.clip(salp * 1.2, 0, 1) * smooth(0.03, 0.15, L)
-        img = block_dabs(img, dabm, 8, f, 0.55)
+        img = block_dabs(img, dabm, 8, f, 0.75)
         dabm2 = smooth(0.4, 0.9, salp) * smooth(0.3, 1.5, L)
         img = block_dabs(img, dabm2, 24, f + 5, 0.35)
         # ---- vertical pixel sort: steam rising as tall bright strokes
@@ -618,11 +638,13 @@ class Painter:
         E = ndi.gaussian_filter(np.hypot(gx, gy), 5)
         E = np.repeat(np.repeat(E, 2, 0), 2, 1)[:H, :W]
         vm = (salp > 0.2) & (E > thr * 0.12) & (L > 0.05) & (L < 8.0) & (ha < 0.2)
-        vm &= self.yy < hy + 40
-        imt = np.ascontiguousarray(img.transpose(1, 0, 2))
-        srt = sort_rows(imt, np.ascontiguousarray(vm.T), (40, 240), True, 101)
-        srt = np.ascontiguousarray(srt.transpose(1, 0, 2))
-        wv = (smooth(0.15, 0.5, salp) * 0.92)[..., None]
+        vm &= (self.yy < hy - 120 + 260 * self.col_thr) & (self.dl > 110)
+        k3 = 3
+        imt = np.ascontiguousarray(img[:, ::k3].transpose(1, 0, 2))
+        srt = sort_rows(imt, np.ascontiguousarray(vm[:, ::k3].T), (50, 300), True, 101)
+        srt = np.repeat(np.ascontiguousarray(srt.transpose(1, 0, 2)), k3, 1)[:, :W]
+        wv = (smooth(0.15, 0.5, salp) * 0.92 * vm)[..., None]
+        wv = ndi.uniform_filter1d(wv, 3, axis=1)
         img = img * (1 - wv) + srt * wv
         # ---- horizontal sort in the horses' wake: speed strokes
         img = img + (trail * (1 - ha))[..., None] * np.array([1.0, 0.7, 0.45], np.float32) * 0.18
@@ -644,7 +666,7 @@ class Painter:
         img[..., 2] = img[..., 2] * (1 - cw) + b * cw
         # ---- scanline tearing: a few bands near the light, periodic per frame
         rng = np.random.default_rng(1000 + f % NF)
-        ntear = rng.integers(0, 4)
+        ntear = rng.integers(0, 3) if rng.random() < 0.6 else 0
         for _ in range(ntear):
             y0 = int(hy + rng.normal(0, 120))
             hgt = int(rng.integers(2, 16))
@@ -654,7 +676,7 @@ class Painter:
             y0 = max(0, min(H - 1, y0))
             y1 = min(H, y0 + hgt)
             band = img[y0:y1, xa:xb]
-            img[y0:y1, xa:xb] = np.roll(band, dx, axis=1) * (1.0 + 0.25 * rng.random())
+            img[y0:y1, xa:xb] = np.roll(band, dx, axis=1) * (1.0 + 0.08 * rng.random())
         self.prev = img.copy()
         return img
 

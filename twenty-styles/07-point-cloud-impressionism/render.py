@@ -22,7 +22,7 @@ FOV = 52.0
 ZF = 420.0      # head wall / fall plane
 HL = 260.0      # lip height
 FALL_X0, FALL_X1 = -38.0, 16.0      # falling part of the curtain
-RISE_X0, RISE_X1 = 19.0, 37.0       # the part that falls upward
+RISE_X0, RISE_X1 = 21.0, 33.0       # the part that falls upward
 
 # ----------------------------------------------------------------------------- noise
 @nb.njit(cache=True, inline='always')
@@ -84,10 +84,11 @@ def nrm(v):
 def camera(t, scale=1.0):
     u = min(max(t / T, 0.0), 1.0)
     e = 1.0 - (1.0 - u) ** 2.2          # slow orbit that eases into a calm hold
-    az = math.radians(-4.5 + 8.0 * e)
-    R = 480.0
-    pos = np.array([R * math.sin(az), 110.0 + 4.0 * e, ZF - R * math.cos(az)])
-    tgt = np.array([4.0, 182.0, ZF])
+    az = math.radians(-3.0 + 6.0 * e)
+    R = 90.0
+    piv = np.array([-6.0, 0.0, 22.0])
+    pos = np.array([piv[0] + R * math.sin(az), 111.0 + 4.0 * e, piv[2] - R * math.cos(az)])
+    tgt = np.array([-2.0, 182.0, ZF])
     fwd = nrm(tgt - pos)
     right = nrm(np.cross(np.array([0.0, 1.0, 0.0]), fwd))
     up = np.cross(fwd, right)
@@ -298,7 +299,7 @@ def haze(P, col, cam, dist=1100.0, amount=1.0):
     v = P - pos
     d = np.linalg.norm(v, axis=1)
     dirs = v / d[:, None]
-    hz = sky_color(dirs) * 0.75 + np.array([0.012, 0.022, 0.06])
+    hz = np.array([0.020, 0.036, 0.095]) + np.array([0.05, 0.03, 0.04]) * sstep(10, 22, np.degrees(np.arcsin(dirs[:, 1])))[:, None] * 0
     f = (1 - np.exp(-d / dist))[:, None] * amount
     return col * (1 - f) + hz * f
 
@@ -316,8 +317,8 @@ def wall_w(y, z, side):
     base = wbase(z) + 0.14 * y
     n1 = 9.0 * fbm(y * 0.012, z * 0.010, side * 3.1, 5, s)
     band = np.mod(y / (17.0 + 6 * fbm(z * 0.004, 0.0, side, 2, s + 7)) + 1.2 * fbm(z * 0.006, y * 0.004, side, 3, s + 5), 1.0)
-    strata = 1.1 * sstep(0.55, 1.0, band) * (0.5 + 0.5 * fbm(z * 0.02, y * 0.01, side, 2, s + 3))
-    cracks = 2.0 * np.abs(fbm(z * 0.07, y * 0.004, side * 5.0, 3, s + 9))
+    strata = 1.4 * (0.5 + 0.5 * np.sin(2 * np.pi * band)) ** 3 * (0.5 + 0.5 * fbm(z * 0.02, y * 0.01, side, 2, s + 3))
+    cracks = 1.2 * fbm(z * 0.05, y * 0.004, side * 5.0, 3, s + 9)
     return base + n1 + strata - cracks
 
 
@@ -352,7 +353,7 @@ def head_h(x, y):
     n = 9.0 * fbm(x * 0.013, y * 0.011, 4.4, 5, 41)
     band = np.mod(y / 19.0 + 1.3 * fbm(x * 0.008, y * 0.004, 2.0, 3, 43), 1.0)
     notch = 14.0 * sstep(FALL_X1 + RISE_X1 - FALL_X0, 0, np.abs(x - 0.5 * (FALL_X0 + RISE_X1)) * 2) * sstep(HL + 5, HL - 25, y)
-    return n - 1.0 * sstep(0.5, 1.0, band) + notch
+    return n - 1.2 * (0.5 + 0.5 * np.sin(2 * np.pi * band)) ** 3 + notch
 
 
 def head_rim(x):
@@ -400,8 +401,8 @@ def light_rock(rng, P, N, cam, warm_lo=170, warm_hi=330):
     q = np.stack([np.clip(P[:, 0], FALL_X0, RISE_X1), np.clip(P[:, 1], 0, HL), np.full(n, ZF - 14)], 1)
     l = q - P
     d = np.linalg.norm(l, axis=1) + 1e-3
-    fl = np.clip((N * l).sum(1) / d, 0, 1) * 1.0 / (1 + (d / 55.0) ** 2)
-    fall = FALL_LIGHT[None, :] * (fl * 1.5)[:, None]
+    fl = np.clip((N * l).sum(1) / d, 0, 1) * 1.0 / (1 + (d / 40.0) ** 2)
+    fall = FALL_LIGHT[None, :] * (fl * 0.8)[:, None]
     # last dusk light grazing the upper gorge from behind the fall
     Ld = nrm(np.array([0.0, 0.55, 1.0]))
     kd = np.clip(N @ Ld + 0.15, 0, 1) * sstep(warm_lo, warm_hi, P[:, 1])
@@ -457,16 +458,16 @@ def gen_trees(rng, cams):
     Ps = []
     # along both rims and the head-wall shoulders
     for side in (-1, 1):
-        zs = rng.uniform(40, ZF + 10, 260)
+        zs = rng.uniform(40, ZF + 10, 520)
         for z0 in zs:
             rh = float(rim_h(np.array([z0]), side)[0])
             w = float(wall_w(np.array([rh]), np.array([z0]), side)[0])
             x0 = side * (w + rng.uniform(-1, 30))
-            Ps.append(tree_pts(rng, np.array([x0, rh - 2, z0]), rng.uniform(9, 26)))
-    xs = np.concatenate([rng.uniform(-150, -45, 80), rng.uniform(52, 150, 80)])
+            Ps.append(tree_pts(rng, np.array([x0, rh - 2, z0]), rng.uniform(5, 15) * (1 + (rng.random() < 0.1))))
+    xs = np.concatenate([rng.uniform(-150, -45, 160), rng.uniform(52, 150, 160)])
     for x0 in xs:
         rh = float(head_rim(np.array([x0]))[0])
-        Ps.append(tree_pts(rng, np.array([x0, rh - 2, ZF + rng.uniform(-5, 60)]), rng.uniform(8, 22)))
+        Ps.append(tree_pts(rng, np.array([x0, rh - 2, ZF + rng.uniform(-5, 60)]), rng.uniform(5, 14)))
     P = np.concatenate(Ps)
     P = P[visible_any(P, cams)]
     return P
@@ -476,8 +477,9 @@ def tree_pts(rng, base, h, n=None):
     if n is None:
         n = int(60 * h)
     v = rng.random(n) ** 0.8
-    tier = 0.7 + 0.3 * np.mod(v * 7 + rng.random() , 1.0) ** 0.5
-    r = 0.30 * h * (1 - v) * tier * np.sqrt(rng.random(n))
+    tier = 0.6 + 0.4 * np.mod(v * rng.uniform(5, 9) + rng.random(), 1.0) ** 0.5
+    rag = 0.7 + 0.6 * rng.random(n) ** 2
+    r = 0.24 * h * (1 - v) * tier * rag * np.sqrt(rng.random(n))
     a = rng.uniform(0, 2 * np.pi, n)
     lean = rng.normal(0, 0.03)
     P = np.stack([base[0] + r * np.cos(a) + lean * v * h, base[1] + v * h, base[2] + r * np.sin(a)], 1)
@@ -566,10 +568,16 @@ def gen_rise(rng, cams, n=320_000):
     top = np.array([0.5 * (RISE_X0 + RISE_X1) + 6, HL + 120, ZF - 30])
     d = (top - pos) @ Rm.T
     tsx = W0 / 2 + f * d[0] / d[2]; tsy = H0 / 2 - f * d[1] / d[2]
-    ang = rng.normal(-0.25, 0.62, n)            # radians from vertical (negative = leaning left)
-    rad = 1100 * rng.random(n) ** 1.15 + np.abs(rng.normal(0, 40, n))
-    sx = tsx + np.sin(ang) * rad * 0.9
-    sy = tsy - np.cos(ang) * rad * 0.75
+    A = np.array([tsx, tsy]); B = np.array([-80.0, 40.0])
+    sb = rng.random(n) ** 0.9
+    ax = B - A; L = np.linalg.norm(ax); ax /= L; pr = np.array([-ax[1], ax[0]])
+    wid = 25 + 150 * sb
+    off = rng.standard_normal(n) * wid * (1 + 0.6 * (rng.random(n) < 0.15))
+    bend = 140 * np.sin(np.pi * sb)          # the band bows gently
+    sx = A[0] + ax[0] * L * sb + pr[0] * (off + bend)
+    sy = A[1] + ax[1] * L * sb + pr[1] * (off + bend)
+    far = rng.random(n) < 0.08
+    sx[far] = rng.uniform(0, W0, far.sum()); sy[far] = rng.uniform(-0.05 * H0, 0.35 * H0, far.sum())
     dist = rng.uniform(500, 1500, n) * (1 + 0.6 * rng.random(n))
     xc = (sx - W0 / 2) / f; yc = -(sy - H0 / 2) / f
     dirs = xc[:, None] * Rm[0] + yc[:, None] * Rm[1] + Rm[2]
@@ -582,6 +590,9 @@ def gen_rise(rng, cams, n=320_000):
              strand=0.4 + 0.6 * sstep(-0.2, 0.5, fbm(x * 0.2, 2.5, 0.5, 3, 91)),
              tint=broken(rng, n, 0.6),
              stint=np.array([[1.0, 0.95, 0.85], [0.75, 0.88, 1.0], [1.0, 0.75, 0.5], [0.9, 0.9, 1.0]])[rng.choice(4, n, p=[0.45, 0.3, 0.1, 0.15])])
+    lane = sstep(-0.15, 0.3, fbm(sb * 5.0, off / wid * 1.2, 0.5, 3, 95))
+    R['star'] = R['star'] * (0.15 + 0.85 * lane)
+    R['clump'] = 0.3 + 0.7 * sstep(-0.2, 0.4, fbm(x * 0.09, R['s0'] * 14.0, 3.0, 3, 97))
     return R
 
 
@@ -603,7 +614,7 @@ def rise_pos(R, t):
     w = (u[s2] - RISE_S1) / (1 - RISE_S1)
     s = 1 - (1 - w) ** 3
     P1 = np.stack([R['x0'][s2], np.full(s2.sum(), HL), ZF - 9 - R['dz'][s2]], 1)
-    K = P1 + np.array([0.0, 130.0, -10.0]) + np.stack([R['bx'][s2] * 6, np.zeros(s2.sum()), R['bz'][s2] * 6], 1)
+    K = P1 + np.array([-12.0, 80.0, -10.0]) + np.stack([R['bx'][s2] * 14, R['bz'][s2] * 18, R['bz'][s2] * 10], 1)
     S = R['S'][s2]
     ss = s[:, None]
     P[s2] = (1 - ss) ** 2 * P1 + 2 * (1 - ss) * ss * K + ss ** 2 * S
@@ -618,7 +629,7 @@ def rise_color(R, P, u, t):
     # stage 1: water, cool at the bottom, catching the dusk near the lip
     top = sstep(HL - 70, HL + 20, y)[:, None]
     cw = np.array([0.62, 0.80, 1.0]) * (1 - top) + np.array([1.0, 0.82, 0.58]) * top
-    bw = R['b'] * R['strand'] * sstep(10, 60, y)
+    bw = R['b'] * R['strand'] * R['clump'] * sstep(10, 60, y)
     w = np.clip((u - RISE_S1) / (1 - RISE_S1), 0, 1)
     tw = 0.65 + 0.35 * np.sin(R['ph'] + t * R['tw'])
     star_b = R['star'] * tw
@@ -634,7 +645,7 @@ def gen_mist(rng, n=1_100_000):
     c = np.array([5.0, 30.0, ZF - 45])
     m = n * 4
     p = rng.standard_normal((m, 3)) * np.array([95.0, 80.0, 80.0]) + c
-    p[:, 1] = np.abs(p[:, 1] - c[1]) * 1.4 + 0.0
+    p[:, 1] = np.abs(p[:, 1] - c[1]) * 1.9 + 0.0
     dens = fbm(p[:, 0] * 0.010, p[:, 1] * 0.013, p[:, 2] * 0.010, 5, 101)
     k = rng.random(m) < sstep(-0.05, 0.30, dens) * np.exp(-p[:, 1] / 150)
     P1 = p[k][: int(n * 0.72)]
@@ -645,13 +656,24 @@ def gen_mist(rng, n=1_100_000):
     d2 = fbm(q[:, 0] * 0.015, q[:, 1] * 0.03, q[:, 2] * 0.01, 4, 111)
     k2 = rng.random(m2) < sstep(-0.2, 0.3, d2)
     P2 = q[k2][: int(n * 0.28)]
-    P = np.concatenate([P1, P2])
+    # billows: puffs clustered at the plunge, rising and spreading
+    npuff = 2600
+    pc = np.stack([rng.normal(-6, 38, npuff), np.abs(rng.normal(0, 70, npuff)), ZF - 25 - np.abs(rng.normal(0, 45, npuff))], 1)
+    pr = 7 + 22 * rng.random(npuff) * (1 + pc[:, 1] / 120)
+    per = rng.integers(0, npuff, int(n * 0.55))
+    off = rng.standard_normal((len(per), 3)); off /= np.linalg.norm(off, axis=1)[:, None]
+    off *= (rng.random(len(per)) ** 0.33)[:, None]
+    P3 = pc[per] + off * pr[per][:, None]
+    top3 = 0.45 + 0.55 * np.clip(off[:, 1] * 0.5 + 0.5, 0, 1) ** 1.5
+    P1 = P1[: int(n * 0.30)]; P2 = P2[: int(n * 0.15)]
+    P = np.concatenate([P1, P2, P3])
     nn = len(P)
+    shade = np.concatenate([np.full(len(P1), 0.55), np.full(len(P2), 0.5), top3])
     M = dict(P=P, ph=rng.uniform(0, 2 * np.pi, nn), sp=rng.uniform(0.5, 1.5, nn),
-             b=rng.random(nn) ** 2, tint=broken(rng, nn, 0.8))
+             b=rng.random(nn) ** 2 * shade + 0.25 * shade, tint=broken(rng, nn, 0.8))
     # brightness from the fall's light
     d = np.abs(P[:, 2] - (ZF - 15)) + 0.4 * np.maximum(np.abs(P[:, 0] - 0) - 35, 0)
-    M['lit'] = 0.25 + 1.3 * np.exp(-d / 70.0) * sstep(200, 0, P[:, 1])
+    M['lit'] = 0.25 + 1.3 * np.exp(-d / 70.0) * sstep(260, 0, P[:, 1])
     return M
 
 
@@ -667,8 +689,8 @@ def mist_pos(M, t):
 def mist_color(M, P):
     y = P[:, 1]
     hi = sstep(60, 220, y)[:, None]
-    c = np.array([0.50, 0.64, 0.95]) * (1 - hi) + np.array([0.75, 0.55, 0.62]) * hi
-    b = (0.15 + 0.85 * M['b']) * M['lit'] * 0.10
+    c = np.array([0.50, 0.64, 0.95]) * (1 - hi) + np.array([0.62, 0.62, 0.92]) * hi
+    b = M['b'] * M['lit'] * 0.13
     return c * b[:, None] * M['tint']
 
 def gen_floor(rng, cams, A_target=3.0):
@@ -690,7 +712,7 @@ def floor_color(Fl, t):
     fo = sstep(0.05 - 0.25 * near, 0.45, foam) * (0.25 + 0.75 * near)
     d = np.hypot(P[:, 0] * 0.6, ZF - P[:, 2])
     sheen = np.exp(-d / 160.0) * (Fl['g'] > 0.6)
-    c = np.array([0.010, 0.018, 0.045]) + np.array([0.45, 0.60, 1.0]) * (0.20 * fo + 0.25 * sheen * Fl['g'])[:, None]
+    c = np.array([0.004, 0.008, 0.022]) + np.array([0.45, 0.60, 1.0]) * (0.07 * fo + 0.10 * sheen * Fl['g'])[:, None]
     return c * Fl['tint']
 
 
@@ -731,7 +753,7 @@ def gen_bridge(rng):
         Pk = Dk[0] + lat * a[:, None] + along * (b + tilt * a)[:, None] + np.array([0, 0.02, 0]) * rng.random((m, 1))
         Ps.append(Pk); Ks.append(np.ones(m))
     # suspenders
-    for uu in np.linspace(0.02, 0.98, int(L / 1.3)):
+    for uu in np.linspace(0.02, 0.98, int(L / 2.6)):
         for sgn in (-1, 1):
             Dk, _, _ = bridge_frame(np.array([uu]))
             hh = np.linspace(0, 1.15 + 0.6 * 4 * uu * (1 - uu) * 0.3, 22)
@@ -747,7 +769,7 @@ def gen_bridge(rng):
     return dict(P=P, kind=np.concatenate(Ks), tint=broken(rng, len(P), 0.7))
 
 
-KEEP_U0, KEEP_U1 = 0.465, 0.515
+KEEP_U0, KEEP_U1 = 0.395, 0.445
 
 
 def keeper(t, rng_seed=5):
@@ -872,7 +894,7 @@ def render(S, t, scale=1.0):
     ce = alb * (SKY_AMB * 0.8 + LANTERN * 3.2 * Lb[:, None])
     ce *= np.concatenate([S.bridge['tint'], np.ones((len(KP), 3))])
     ce = haze(sol_extra_P, ce, cam, dist=1100)
-    cfl = haze(S.floor['P'], floor_color(S.floor, t), cam, dist=1400, amount=0.55)
+    cfl = haze(S.floor['P'], floor_color(S.floor, t), cam, dist=1400, amount=0.3)
     sol_extra_P = np.concatenate([sol_extra_P, S.floor['P']])
     ce = np.concatenate([ce, cfl])
 
@@ -911,7 +933,7 @@ def render(S, t, scale=1.0):
     Lm = lantern_light(Pm, lamp)
     cm += LANTERN[None, :] * (Lm * 0.5)[:, None] * (0.2 + S.mist['b'])[:, None]
     mx, my, mz = prj(Pm)
-    splat_add(mx, my, mz, np.full(len(Pm), 0.8 * rs), cm, np.full(len(Pm), 0.025), zbuf, add, op)
+    splat_add(mx, my, mz, np.full(len(Pm), 0.85 * rs), cm, np.full(len(Pm), 0.05), zbuf, add, op)
 
     # --- near spray, lit by lantern
     sp = S.spray
