@@ -47,18 +47,25 @@ def ship_state(tau):
         return None
     u = tau / T_END
     P0 = np.array(LY.SHIP_START); P1 = np.array((830.0, 1846.0))
-    P2 = np.array((870.0, 1200.0)); P3 = np.array(PUPIL[0])
-    # arc-length-ish easing: slow along the border, gliding into the eye
-    s = u ** 1.08
+    P2 = np.array((880.0, 1150.0)); P3 = np.array(PUPIL[0])
     b = lambda s: (1 - s) ** 3 * P0 + 3 * (1 - s) ** 2 * s * P1 + 3 * (1 - s) * s * s * P2 + s ** 3 * P3
+    # arc-length parametrisation, decelerating into the eye
+    ss_ = np.linspace(0, 1, 801)
+    pts = np.array([b(s) for s in ss_])
+    seg = np.r_[0, np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))]
+    Ltot = seg[-1]
+    e = 1 - (1 - u) ** 1.5
+    s = float(np.interp(e * Ltot, seg, ss_))
     pos = b(s)
     tan = b(min(s + 1e-3, 1)) - b(max(s - 1e-3, 0))
     rem = np.linalg.norm(P3 - pos)
-    scale = 0.205 * (1 - 0.72 * u ** 0.9) * min(1.0, (1 - u) / 0.13) ** 0.75
+    scale = 0.205 * (1 - 0.62 * e) * min(1.0, rem / 60.0) ** 0.8
     ang = math.atan2(-tan[1], -tan[0])  # bow points -x in sprite space
     ang = max(-0.45, min(0.45, ang)) * 0.6
     ang += 0.05 * math.sin(2 * math.pi * tau * 7) + 0.03 * math.sin(2 * math.pi * tau * 11 + 1)
     pos = pos + np.array([0.0, 2.5 * math.sin(2 * math.pi * tau * 7 + 0.5)]) * min(1, rem / 300)
+    if scale < 0.004:
+        return None
     return pos, scale, ang
 
 
@@ -285,13 +292,24 @@ def finalize_static(st):
         del a, col
     st['alb0'] = alb.astype(F32)
     del alb
+    # handling: faint soiling, heavier along the fold, and a few dust specks
+    soil = np.clip(gnoise_big((HS, WS), 90 * SS, 51) * 0.5 + 0.3, 0, None) * 0.025
+    soil += np.clip(-st['fold_h'], 0, None) * 0.06
+    rng = np.random.default_rng(5)
+    for _ in range(40):
+        y, x = rng.integers(0, HS - 8), rng.integers(0, WS - 8)
+        r = rng.uniform(0.6, 1.8) * SS
+        yy, xx = np.mgrid[0:8, 0:8]
+        soil[y:y + 8, x:x + 8] += 0.35 * np.exp(-((yy - 4) ** 2 + (xx - 4) ** 2) / (r * r))
+    st['alb0'] *= (1 - soil)[..., None]
+    del soil
     h = st['paper_h'] * 0.22
     h[ws] += st['wm'] * 0.25
     h += st['fold_h']
     h -= ndi.gaussian_filter(st['red'], 0.8 * SS) * 0.8
     h[tsl] += st['thr_band'] * 0.5 - st['thr_win'] * 0.2
     st['h0'] = h.astype(F32)
-    for k in ('paper_a', 'paper_h', 'fib_r', 'fib_b', 'under', 'under_s', 'fold_h', 'wm', 'wm_clear'):
+    for k in ('paper_a', 'paper_h', 'fib_r', 'fib_b', 'under', 'under_s', 'fold_h', 'wm', 'wm_clear'):  # noqa
         st.pop(k, None)
     por = st['por']
     for k in ('hairm', 'skin', 'hit', 'dif', 'sh', 'T', 'lx', 'near_eye'):
@@ -308,7 +326,7 @@ def finalize_static(st):
     # locate the near (image-right) pupil from the rendered eye maps
     yy, xx = np.nonzero((por['eyeball'] > 0.5) & (por['rho'] < 0.12))
     sx = ex0 + (xx + 0.5) / SS; sy = ey0 + (yy + 0.5) / SS
-    right = sx > np.median(sx) + 40 if sx.max() - sx.min() > 80 else np.ones_like(sx, bool)
+    right = sx > (sx.min() + sx.max()) / 2
     PUPIL[0] = (float(sx[right].mean()), float(sy[right].mean()))
     print('pupil at', PUPIL[0], 'analytic', _pupil())
     stm = st['storm']

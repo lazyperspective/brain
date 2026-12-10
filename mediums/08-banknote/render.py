@@ -14,7 +14,7 @@ from still import build_static
 import frame as FR
 
 NF = 150
-STILL_FRAME = 66
+STILL_FRAME = 120
 
 
 def main():

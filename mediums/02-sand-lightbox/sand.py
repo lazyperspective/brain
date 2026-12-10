@@ -214,10 +214,10 @@ def k_plough(px, py, lab, cnt, thr, nearf, n, lx, ly, th_cur, width, rmin,
 
 
 @njit(cache=True)
-def k_splat(px, py, pw, lab, appear, n, f, tau):
+def k_splat(px, py, pw, lab, appear, n, f, tau, skip=-9):
     h, w = tau.shape
     for i in range(n):
-        if lab[i] < 0 or appear[i] > f:
+        if lab[i] < 0 or appear[i] > f or lab[i] == skip:
             continue
         x = px[i] - 0.5; y = py[i] - 0.5
         ix = int(math.floor(x)); iy = int(math.floor(y))
@@ -905,7 +905,6 @@ class Show:
         rr = np.sqrt(u * (rmax ** 2 - rmin ** 2) + rmin ** 2)
         th = a0 + (a1 - a0) * RNG.random(nc)
         # a fraction lands as a spray ahead of the falling front (into the beam)
-        th -= np.abs(RNG.normal(0, math.radians(0.7), nc))
         spray = RNG.random(nc) < 0.03
         th[spray] += np.abs(RNG.normal(0, math.radians(3.0), spray.sum()))
         x = LAMP[0] - rr * np.cos(th)
@@ -933,8 +932,8 @@ class Show:
                     k_plough(px, py, lab, cnt, thr, nearf, NUSED, LAMP[0], LAMP[1], th,
                              BEAM_W, 32.0, self.edge_off, 5.0, self.rtab, f * 100 + k)
             cur = np.zeros((H, W), np.float32)
-            k_splat(px, py, pw, lab, appear, NUSED, f + 30, cur)
-            self.cur = ndi.gaussian_filter(cur, 2.5)
+            k_splat(px, py, pw, lab, appear, NUSED, f + 30, cur, 4)
+            self.cur = ndi.gaussian_filter(cur, 1.2)
             self.sprinkle(f)
         # fish
         P = F.poses[f]

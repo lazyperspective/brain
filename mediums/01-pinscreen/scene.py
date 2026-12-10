@@ -590,7 +590,7 @@ def build_mountains(sk, strands):
         lay = val * (0.85 + 0.3 * np.exp(-dd / 40.0)) + rim + speck * 0.8
         lay = lay + 0.14 * smoothstep(50, 200, dd) * (1 - k / 9)
         lay = lay * (0.85 + 0.15 * smoothstep(-1, 1, fbm(50, 240 + k, 3)))
-        firs = np.clip(noise(5 + k * 0.6, 260 + k, (2.6, 0.5)), -1, 2) * (0.035 + 0.01 * k)
+        firs = np.clip(noise(4 + k * 0.4, 260 + k, (1.8, 0.6)), -1, 2) * (0.025 + 0.004 * k)
         lay = lay + firs * smoothstep(0, 25, dd)
         m = m * (1 - msk) + msk * lay
     # river along the centreline, widening toward us
