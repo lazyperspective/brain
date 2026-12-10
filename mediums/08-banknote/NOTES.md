@@ -45,7 +45,10 @@ An invented note from Somnivera, a country that does not exist. The portrait is 
    - Light soiling and dust were added.
 
 ## Render
-RENDER_TIME_PLACEHOLDER
+- Final render: **6.2 min** total under `nice -n 10`, single process. That breaks down into about 20 s to build the static print and about 2.3 s per frame. Frames are piped straight into ffmpeg (libx264, CRF 18, `-tune grain`, yuv420p, +faststart), so no PNG sequence is written. Peak RSS is about 1.1 GB.
+- Run order: `python3 portrait.py` (head maps, about 10 s), then `SS=2 python3 render.py`. To render a single still: `SS=2 python3 still.py <tau> <out.png>`.
+- `out/still.png` is frame 120, with the ship at her eye.
+- Loop check: the luminance difference across the 149→0 seam (5.2) matches every other gear-tick transition (5.1 to 5.3). Raw rendered frames match too. An earlier encode without `-tune grain` showed a small grain pop at the I-frame, so the clip was re-encoded.
 
 ## Honest weaknesses
 - The face is a procedural SDF and still reads a little like a mannequin. It has no real likeness, and the expression is stiff. The engraving line logic is simpler than a master engraver's: there is no flick-and-lozenge system that follows each form individually.
