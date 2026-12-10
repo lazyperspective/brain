@@ -47,14 +47,14 @@ def ship_state(tau):
         return None
     u = tau / T_END
     P0 = np.array(LY.SHIP_START); P1 = np.array((830.0, 1846.0))
-    P2 = np.array((870.0, 1200.0)); P3 = np.array(EP_PUPIL)
+    P2 = np.array((870.0, 1200.0)); P3 = np.array(PUPIL[0])
     # arc-length-ish easing: slow along the border, gliding into the eye
     s = u ** 1.08
     b = lambda s: (1 - s) ** 3 * P0 + 3 * (1 - s) ** 2 * s * P1 + 3 * (1 - s) * s * s * P2 + s ** 3 * P3
     pos = b(s)
     tan = b(min(s + 1e-3, 1)) - b(max(s - 1e-3, 0))
     rem = np.linalg.norm(P3 - pos)
-    scale = 0.205 * min(1.0, (rem / 900.0)) ** 0.85
+    scale = 0.205 * (1 - 0.72 * u ** 0.9) * min(1.0, (1 - u) / 0.13) ** 0.75
     ang = math.atan2(-tan[1], -tan[0])  # bow points -x in sprite space
     ang = max(-0.45, min(0.45, ang)) * 0.6
     ang += 0.05 * math.sin(2 * math.pi * tau * 7) + 0.03 * math.sin(2 * math.pi * tau * 11 + 1)
@@ -67,7 +67,7 @@ def _pupil():
     return (pc[0], pc[1])
 
 
-EP_PUPIL = _pupil()
+PUPIL = [_pupil()]
 
 
 # ------------------------------------------------------------- dynamic inks
@@ -305,6 +305,12 @@ def finalize_static(st):
     for k in ('eyeball', 'rho', 'az'):
         por[k] = por[k][loc].copy()
     por['eye_box'] = (ex0, ex1, ey0, ey1)
+    # locate the near (image-right) pupil from the rendered eye maps
+    yy, xx = np.nonzero((por['eyeball'] > 0.5) & (por['rho'] < 0.12))
+    sx = ex0 + (xx + 0.5) / SS; sy = ey0 + (yy + 0.5) / SS
+    right = sx > np.median(sx) + 40 if sx.max() - sx.min() > 80 else np.ones_like(sx, bool)
+    PUPIL[0] = (float(sx[right].mean()), float(sy[right].mean()))
+    print('pupil at', PUPIL[0], 'analytic', _pupil())
     stm = st['storm']
     for k in ('fx', 'fy', 'gx', 'gy', 'region', 'dens', 'A', 'core', 'hair'):
         stm[k] = np.ascontiguousarray(stm[k], dtype=F32)
