@@ -26,8 +26,8 @@
    The wood grain was too regular, like corduroy. It now has irregular ring spacing and varying contrast.
 
 ## Render
-- Painting the views: about 1.5 min. Video: about 9–15 s per frame on the shared machine (6 spp at 1080×1920, single thread), so roughly 25–35 min for 150 frames. That is over the 20-minute target; the cost is the 6 spp needed to keep the 1-px ridge highlights from shimmering.
-- Peak memory: about 0.5 GB.
+- Painting the views: about 1.5 min. Video: 1345 s (22.4 min) for 150 frames, about 9 s per frame (6 spp at 1080×1920, single thread, shared machine). That is slightly over the 20-minute target; the cost is the 6 spp needed to keep the 1-px ridge highlights from shimmering. The caches (views.npy, table.npy, grime.npy) were deleted to stay under the folder limit: re-run `paint.py` before `render.py`.
+- Peak memory: about 0.5 GB. Loop seam checked (frames 148, 149 → 0) and the flip sweep checked (frames 60–62).
 
 ## Honest weaknesses
 - The art is a clean digital-airbrush illustration. A real 70s card is usually a photo of a painting or diorama, with softer, dirtier gradients. The palms and foliage still have a slightly vector look.
