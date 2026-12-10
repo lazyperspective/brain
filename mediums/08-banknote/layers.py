@@ -25,11 +25,11 @@ GEARS = [
     dict(name='C', cx=212.0, cy=242.0, N=30, m=8.0, ink='teal', sym=6, spokes=6),
     dict(name='D', cx=0.0, cy=0.0, N=20, m=8.0, ink='burg', sym=4, spokes=4, mesh='C', ang=math.radians(-30)),
 ]
-WATERMARK = (262.0, 1040.0, 82.0, 128.0)   # cx, cy, rx, ry
+WATERMARK = (258.0, 1030.0, 86.0, 132.0)   # cx, cy, rx, ry
 THREAD_X = 1022.0
 SHIP_START = (1170.0, 1838.0)
 VORTS = [  # storm singularities: x, y, m (integer winding), b (spiral)
-    (575.0, 800.0, 4, 0.0),     # source inside the face: hair combs back radially
+    (575.0, 800.0, 6, 0.0),     # source inside the face: hair combs back radially
     (905.0, 300.0, -1, 1.5),
     (655.0, 165.0, 1, -1.3),
     (1040.0, 800.0, -1, 1.1),
@@ -160,57 +160,53 @@ def build_paper():
     return hp.astype(F32), alb.astype(F32), red.astype(F32), blue.astype(F32)
 
 
-def build_watermark():
-    """multitone watermark: a sailing ship & a small moon, as paper thickness"""
+def build_watermark(spr):
+    """multitone watermark: the ghost of the same three-master, plus a bright
+    electrotype '40' below it (paper thickness; >0 thicker, <0 thinner)"""
     cx, cy, rx, ry = WATERMARK
     x0, x1, y0, y1 = clipbox(cx - rx - 20, cx + rx + 20, cy - ry - 20, cy + ry + 20)
     X, Y = grid(x0, x1, y0, y1)
     u = (X - cx) / rx; v = (Y - cy) / ry
-    th = np.zeros_like(X)
-    # soft oval field (thin paper around, thicker inside image)
-    # hull
-    hull = smooth(0.06, 0.0, np.abs(v - 0.30) - 0.10 * (1 - u ** 2) * 0) * smooth(0.0, 0.05, 0.62 - np.abs(u) - (v - 0.22) * 0.9)
-    hull *= smooth(0.0, 0.04, v - 0.18) * smooth(0.0, 0.04, 0.42 - v)
-    th += hull * 1.0
-    # sails (three, billowing)
-    for mx, top, wdt in ((-0.28, -0.55, 0.20), (0.02, -0.75, 0.24), (0.32, -0.45, 0.18)):
-        sail = smooth(0.0, 0.04, wdt - np.abs(u - mx - 0.06 * np.sin((v - top) * 3))) * smooth(0, 0.04, v - top) * smooth(0, 0.04, 0.14 - v)
-        shade = 0.55 + 0.45 * np.cos((u - mx) / wdt * 1.4)
-        th += sail * shade * 0.8
-    # sea
-    waves = 0.5 + 0.5 * np.sin(u * 18 + np.sin(u * 5) * 2)
-    th += smooth(0.40, 0.48, v) * smooth(0.85, 0.70, v) * (0.3 + 0.4 * waves) * smooth(1.0, 0.7, np.abs(u))
-    # moon (thin = darker in transmission)
-    moon = smooth(0.02, -0.02, np.hypot(u - 0.55, v + 0.65) - 0.17)
-    th -= moon * 0.6
-    # the whole oval slightly thicker, edge vignette
-    ov = smooth(1.05, 0.85, np.hypot(u, v))
-    th = th * ov + ov * 0.15
-    th = ndi.gaussian_filter(th, 2.2 * SS)
-    clear = smooth(1.02, 0.92, np.hypot(u, v))
+    # ship tone from the sprite: blurred line density + filled silhouette
+    sil = ndi.binary_fill_holes(ndi.binary_closing(ndi.gaussian_filter(spr, 3) > 0.05, iterations=8)).astype(F32)
+    tone = ndi.gaussian_filter(spr, 9) * 1.6 + ndi.gaussian_filter(sil, 6) * 0.45
+    sc = 0.16
+    su = (X - cx) / sc + 500; sv = (Y - (cy + 10)) / sc + 640
+    th = ndi.map_coordinates(tone.astype(F32), [sv, su], order=1, mode='constant', cval=0)
+    th = np.clip(th, 0, 1.2)
+    # electrotype numerals (thin paper -> bright when backlit)
+    tm = text_mask('40', FONT_CAPS, 46, x1 - x0, y1 - y0)
+    tm = np.roll(tm, int(96 * SS), axis=0)
+    th -= ndi.gaussian_filter(tm, 0.7 * SS) * 0.9
+    ov = smooth(1.05, 0.80, np.hypot(u, v))
+    th = th * ov + ov * 0.12
+    th = ndi.gaussian_filter(th, 1.6 * SS)
+    clear = smooth(1.08, 0.95, np.hypot(u, v))
     return (x0, x1, y0, y1), th.astype(F32), clear.astype(F32)
 
 
 # ---------------------------------------------------------------- underprint
 def build_underprint():
     """offset-litho rainbow underprint: hair-fine pastel line patterns, flat"""
-    X, Y = grid(0, W, 0, H)
-    cov = np.zeros((HS, WS), F32)
-    # field of fine wavy lines
-    f = Y / 6.2 + 1.6 * np.sin(X / 41.0 + 1.3 * np.sin(Y / 97.0)) + 0.9 * np.sin(X / 13.0 + Y / 70.0)
-    cov = over(cov, line_cov(f, 0.75, gradmag(f), minsp=1.2))
-    f2 = Y / 6.2 - 1.6 * np.sin(X / 41.0 + 1.3 * np.sin(Y / 97.0) + 1.7)
-    cov = over(cov, line_cov(f2, 0.6, gradmag(f2), minsp=1.2) * 0.8)
-    # large faint rosette behind the portrait
-    r = np.hypot(X - 560, Y - 900); t = np.arctan2(Y - 900, X - 560)
-    fr = r / 7.0 + 3.0 * np.cos(36 * t) * smooth(150, 600, r)
-    fr2 = r / 7.0 - 3.0 * np.cos(36 * t) * smooth(150, 600, r)
-    m = smooth(720, 600, r) * smooth(80, 200, r)
-    cov = over(cov, (line_cov(fr, 0.7, gradmag(fr)) + line_cov(fr2, 0.7, gradmag(fr2))).clip(0, 1) * m)
-    # rainbow ("iris") colour drift across the note
-    s = np.clip((X * 0.6 + (H - Y) * 0.35) / 1400.0, 0, 1)
-    del X, Y, f, f2, r, t, fr, fr2
-    return cov.astype(F32), s.astype(F32)
+    cov_all = np.zeros((HS, WS), F32); s_all = np.zeros((HS, WS), F32)
+    step = 160
+    for y0 in range(0, H, step):
+        y1 = min(H, y0 + step)
+        a0, a1 = max(0, y0 - 2), min(H, y1 + 2)
+        X, Y = grid(0, W, a0, a1)
+        f = Y / 6.2 + 1.6 * np.sin(X / 41.0 + 1.3 * np.sin(Y / 97.0)) + 0.9 * np.sin(X / 13.0 + Y / 70.0)
+        cov = line_cov(f, 0.75, gradmag(f), minsp=1.2)
+        f2 = Y / 6.2 - 1.6 * np.sin(X / 41.0 + 1.3 * np.sin(Y / 97.0) + 1.7)
+        cov = over(cov, line_cov(f2, 0.6, gradmag(f2), minsp=1.2) * 0.8)
+        r = np.hypot(X - 560, Y - 900); t = np.arctan2(Y - 900, X - 560)
+        m = smooth(720, 600, r) * smooth(80, 200, r)
+        fr = r / 7.0 + 3.0 * np.cos(36 * t) * smooth(150, 600, r)
+        fr2 = r / 7.0 - 3.0 * np.cos(36 * t) * smooth(150, 600, r)
+        cov = over(cov, (line_cov(fr, 0.7, gradmag(fr)) + line_cov(fr2, 0.7, gradmag(fr2))).clip(0, 1) * m)
+        sv = np.clip((X * 0.6 + (H - Y) * 0.35) / 1400.0, 0, 1)
+        c0 = (y0 - a0) * SS; c1 = c0 + (y1 - y0) * SS
+        cov_all[y0 * SS:y1 * SS] = cov[c0:c1]; s_all[y0 * SS:y1 * SS] = sv[c0:c1]
+    return cov_all, s_all
 
 
 # ---------------------------------------------------------------- borders
@@ -236,7 +232,7 @@ def build_borders():
     c = over(c, rule(x1, 1.6)); c = over(c, rule(x1 - 4, 0.8))
     c = over(c, rule(x0 + 22, 0.8)); c = over(c, rule(x1 - 22, 0.8))
     mid = (x0 + x1) / 2
-    c = over(c, band_braid(Y, X - mid, (x1 - x0) / 2 - 26, 46.0, 3.1, 2.4))
+    c = over(c, band_braid(Y, X - mid, (x1 - x0) / 2 - 26, 46.0, 4.4, 1.7))
     teal[s] = over(teal[s], c)
     # microtext columns (vertical)
     for k, xc in enumerate((x0 + 13, x1 - 13)):
@@ -257,7 +253,7 @@ def build_borders():
     c = over(c, ruley(y0 + 22, 0.8)); c = over(c, ruley(y1 - 22, 0.8))
     c *= (X >= x0 - 0.5)
     midy = (y0 + y1) / 2
-    br = band_braid(X, Y - midy, (y1 - y0) / 2 - 26, 46.0, 3.1, 2.4) * smooth(652, 660, X)
+    br = band_braid(X, Y - midy, (y1 - y0) / 2 - 26, 46.0, 4.4, 1.7) * smooth(652, 660, X)
     br = over(br, np.clip((0.6 - np.abs(X - 648)) * SS + 0.5, 0, 1) * (np.abs(Y - midy) < (y1 - y0) / 2 - 22))
     c = over(c, br)
     teal[s] = over(teal[s], c)
@@ -304,7 +300,7 @@ def build_serial():
     """letterpress serial number (red), returns coverage"""
     red = np.zeros((HS, WS), F32)
     bx0, bx1, by0, by1 = 176, 470, 560, 610
-    m = text_mask('ŠV 0471993', FONT_MONO, 34, bx1 - bx0, by1 - by0, spacing=1)
+    m = text_mask('ŠV 0471993', FONT_SANS_B, 31, bx1 - bx0, by1 - by0, spacing=3)
     red[sl(bx0, bx1, by0, by1)] = np.clip(ndi.gaussian_filter(m, 0.35 * SS) * 1.1, 0, 1)
     return red
 
@@ -382,9 +378,9 @@ def build_storm(por):
     core = np.zeros(X.shape, F32)
     for (cx, cy, m, b) in VORTS[1:]:
         r = np.hypot(X - cx, Y - cy)
-        region *= smooth(22, 34, r)
+        region *= smooth(15, 23, r)
         fr = r / 2.8
-        core = over(core, line_cov(fr, 0.8, gradmag(fr), minsp=1.0) * smooth(26, 22, r))
+        core = over(core, line_cov(fr, 0.8, gradmag(fr), minsp=1.0) * smooth(20, 17, r))
         core = over(core, np.clip((2.5 - r) * SS + 0.5, 0, 1))
     dens = np.clip(0.35 + 0.65 * smooth(0.3, 1.4, cloud), 0, 1)
     # hair volume shading on the head
@@ -401,16 +397,15 @@ def build_shawl():
     yt = NECK_Y(X)
     v = Y - yt
     # drapery folds bending the lines
-    fold = 16 * np.sin(2 * np.pi * X / 230 + 1.1 * np.sin(Y / 140.0)) * smooth(0, 220, v)
-    fold += 9 * np.sin(2 * np.pi * X / 97 + 2.0) * smooth(40, 300, v)
-    s = 5.6
+    fold = 10 * np.sin(2 * np.pi * X / 260 + 1.1 * np.sin(Y / 160.0)) * smooth(0, 220, v)
+    s = 6.4
     fb = (v + fold) / s
     gyb, gxb = np.gradient(fb)
-    lam = 52.0
-    ph = 2 * np.pi * X / lam + v / 38.0
+    lam = 88.0
+    ph = 2 * np.pi * X / lam + v / 30.0 + 0.6 * np.sin(Y / 55.0)
     gyp, gxp = np.gradient(ph)
-    shade = 0.5 + 0.5 * np.cos(2 * np.pi * X / 230 + 1.1 * np.sin(Y / 140.0) + 1.2)
-    shade = np.clip(0.35 * shade + 0.65 * smooth(260, 0, v) * 0.6 + 0.15, 0, 1)
+    shade = 0.5 + 0.5 * np.cos(2 * np.pi * X / 260 + 1.1 * np.sin(Y / 160.0) + 1.2)
+    shade = np.clip(0.18 * shade + 0.55 * smooth(200, 0, v) + 0.25 + 0.2 * smooth(380, 560, v), 0, 1)
     region = np.clip(v * SS + 0.5, 0, 1) * smooth(170, 260, X) * smooth(BORDER_B[0] - 2, BORDER_B[0] - 30, Y)
     taper = smooth(170, 330, X) * smooth(0, 14, v)
     # lace trim of little loops along the neckline
@@ -523,7 +518,8 @@ def ship_sprite():
 def build_all():
     st = {}
     st['paper_h'], st['paper_a'], st['fib_r'], st['fib_b'] = build_paper()
-    st['wm_box'], st['wm'], st['wm_clear'] = build_watermark()
+    st['ship'] = ship_sprite()
+    st['wm_box'], st['wm'], st['wm_clear'] = build_watermark(st['ship'])
     st['under'], st['under_s'] = build_underprint()
     teal, burg = build_borders()
     t2, b2 = build_lettering()
@@ -537,5 +533,4 @@ def build_all():
     st['storm'] = build_storm(por)
     st['shawl'] = build_shawl()
     st['gears'] = [gear_static(g) for g in GEARS]
-    st['ship'] = ship_sprite()
     return st

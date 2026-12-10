@@ -12,7 +12,7 @@ W, H = 1080, 1920
 # head placement (final pixels)
 HX, HY = 565.0, 790.0          # head origin on screen
 SCALE = 395.0                  # px per SDF unit
-PX0, PX1, PY0, PY1 = 120, 1000, 220, 1560
+PX0, PX1, PY0, PY1 = 180, 940, 280, 1300
 YAW = math.radians(-24.0)      # negative: face turns to image-left
 PITCH = math.radians(-6.0)
 ROLL = math.radians(4.0)
@@ -149,7 +149,7 @@ def eye_parts(x, y, z):
     # lids: shell around eyeball outside the opening
     dl = math.sqrt((ax - ex) ** 2 + (y - ey) ** 2 + (z - ez) ** 2) - 0.148
     u = (ax - ex) / 0.12
-    yu = ey + 0.030 - 0.045 * u * u + 0.010 * u
+    yu = ey + 0.020 - 0.045 * u * u + 0.010 * u
     yl = ey - 0.042 + 0.022 * u * u
     dopen = max(y - yu, yl - y)
     lids = max(dl, -dopen * 0.6)

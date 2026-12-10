@@ -53,7 +53,7 @@ def ship_state(tau):
     pos = b(s)
     tan = b(min(s + 1e-3, 1)) - b(max(s - 1e-3, 0))
     rem = np.linalg.norm(P3 - pos)
-    scale = 0.165 * min(1.0, (rem / 900.0)) ** 0.85
+    scale = 0.205 * min(1.0, (rem / 900.0)) ** 0.85
     ang = math.atan2(-tan[1], -tan[0])  # bow points -x in sprite space
     ang = max(-0.45, min(0.45, ang)) * 0.6
     ang += 0.05 * math.sin(2 * math.pi * tau * 7) + 0.03 * math.sin(2 * math.pi * tau * 11 + 1)
@@ -134,21 +134,23 @@ def storm_cov(stm, tau):
         gm = np.hypot(gxx, gyy) + 1e-6
         sp = 1 / gm
         w = np.minimum(sp * wscale, 2.2)
-        cov = over(cov, line_cov(f, w, gm, minsp=1.7, fade=2.0))
+        cov = over(cov, line_cov(f, w, gm, minsp=1.7, fade=2.0, avg=True))
     return cov
 
 
 def shawl_cov(sh, tau):
-    K = 1.0
-    ph = sh['ph'] - 2 * np.pi * K * tau
-    sn = np.sin(ph); cs = np.cos(ph)
-    cov = np.zeros_like(sn)
-    for sgn, A in ((1.0, 0.30), (-1.0, 0.30)):
-        f = sh['fb'] + sgn * A * sn
-        gx = sh['fbx'] + sgn * A * cs * sh['phx']
-        gy = sh['fby'] + sgn * A * cs * sh['phy']
+    """engraved sea: two interleaved families of travelling, crested wave lines"""
+    cov = np.zeros(sh['fb'].shape, F32)
+    for off, lag in ((0.0, 0.0), (0.5, 1.1)):
+        ph = sh['ph'] - 2 * np.pi * tau + lag
+        sn = np.sin(ph) + 0.30 * np.sin(2 * ph - 0.6)
+        cs = np.cos(ph) + 0.60 * np.cos(2 * ph - 0.6)
+        A = 0.42
+        f = sh['fb'] + off + A * sn
+        gx = sh['fbx'] + A * cs * sh['phx']
+        gy = sh['fby'] + A * cs * sh['phy']
         gm = np.hypot(gx, gy) + 1e-6
-        w = np.minimum((1 / gm) * (0.10 + 0.36 * sh['shade']) * sh['taper'], 2.0)
+        w = np.minimum((1 / gm) * (0.10 + 0.40 * sh['shade']) * sh['taper'], 2.2)
         cov = over(cov, line_cov(f, w, gm, minsp=1.5))
     cov = cov * sh['region']
     return over(cov, sh['lace'])
@@ -207,7 +209,7 @@ def ship_layer(st, tau):
     cov = ndi.map_coordinates(a, [v, u], order=1, mode='constant', cval=0).astype(F32)
     knock = ndi.map_coordinates(sil, [v, u], order=1, mode='constant', cval=0).astype(F32)
     # sharpen thin minified lines back to ink-like coverage
-    cov = np.clip(cov * 1.25, 0, 1)
+    cov = np.clip(cov * 1.45, 0, 1)
     return (x0, x1, y0, y1), cov, knock
 
 
@@ -230,7 +232,8 @@ def render(st, tau, out_f32=False):
     teal[s_] = over(teal[s_], shawl_cov(sh, tau))
     # eyes
     pulse = math.exp(-((tau - 0.885) / 0.035) ** 2)
-    black[ps] = over(black[ps], iris_cov(por, tau, pulse))
+    es = sl(*por['eye_box'])
+    black[es] = over(black[es], iris_cov(por, tau, pulse))
     # gears
     for g, gs in zip(LY.GEARS, st['gears']):
         c, body = gear_cov(g, gs, gear_angle(g, tau))
@@ -252,109 +255,147 @@ def render(st, tau, out_f32=False):
     return shade(st, teal, burg, black, tau, out_f32)
 
 
-def shade(st, teal, burg, black, tau, out_f32=False):
-    # ---- albedo
-    alb = np.empty((HS, WS, 3), F32)
+def finalize_static(st):
+    """fold static paper/print properties into compact arrays; free the rest."""
+    alb = np.empty((HS, WS, 3), np.float16)
     pa = st['paper_a']
-    for c in range(3):
-        alb[..., c] = PAPER[c] * pa
-    # coloured fibres
-    alb[..., 1] *= 1 - st['fib_r'] * 0.5; alb[..., 2] *= 1 - st['fib_r'] * 0.45
-    alb[..., 0] *= 1 - st['fib_b'] * 0.45; alb[..., 1] *= 1 - st['fib_b'] * 0.25
-    # watermark: thick = brighter in mixed reflected/transmitted light
     wb = st['wm_box']; ws = sl(*wb)
-    for c in range(3):
-        alb[ws + (c,)] *= 1 + 0.16 * (st['wm'] - 0.12)
-    # underprint
-    u = st['under'] * 0.55; s = st['under_s']
+    u = st['under'] * 0.55
     u[ws] *= 1 - st['wm_clear']
+    s = st['under_s']
     t0 = np.clip(s * 2, 0, 1); t1 = np.clip(s * 2 - 1, 0, 1)
+    tx0, tx1 = st['thr_box']; tsl = sl(tx0, tx1, 0, H)
     for c in range(3):
+        a = PAPER[c] * pa
+        if c == 1:
+            a = a * (1 - st['fib_r'] * 0.5) * (1 - st['fib_b'] * 0.25)
+        elif c == 2:
+            a = a * (1 - st['fib_r'] * 0.45)
+        else:
+            a = a * (1 - st['fib_b'] * 0.45)
+        a[ws] *= 1 + 0.22 * (st['wm'] - 0.12)
         col = UND[0][c] * (1 - t0) + UND[1][c] * t0
         col = col * (1 - t1) + UND[2][c] * t1
-        alb[..., c] *= 1 - u * (1 - col)
-    # security thread (embedded shadow + windows)
-    tx0, tx1 = st['thr_box']; tsl = sl(tx0, tx1, 0, H)
-    band = st['thr_band']; win = st['thr_win']
-    for c in range(3):
-        alb[tsl + (c,)] *= 1 - 0.05 * band * (1 - win)
-    # fold crack & ink
-    fold = st['fold_crack']
-    inkall = np.zeros((HS, WS), F32)
-    for cov, col in ((teal, INK_T), (burg, INK_B), (black, INK_K)):
-        cov = cov * fold * 0.95
-        inkall = over(inkall, cov)
-        for c in range(3):
-            alb[..., c] = alb[..., c] * (1 - cov) + col[c] * cov
-    red = st['red'] * 0.92
-    for c in range(3):
-        alb[..., c] = alb[..., c] * (1 - red) + INK_R[c] * red
-    # thread windows: metallic foil with negative microtext
-    met = win * (1 - st['thr_text'] * 0.85)
-    Xs = (np.arange(HS, dtype=F32) / SS)[:, None]
-    hue = 0.5 + 0.5 * np.sin(Xs / 37.0 + tau * 2 * np.pi)
-    foil = np.stack([0.62 + 0.12 * hue, 0.64 + 0.06 * (1 - hue), 0.66 + 0.1 * (1 - hue)], -1) * np.ones((1, tx1 * SS - tx0 * SS, 1), F32)
-    for c in range(3):
-        a = alb[tsl + (c,)]
-        alb[tsl + (c,)] = a * (1 - met) + foil[..., c] * met
-    # ---- height field (final px units)
+        a *= 1 - u * (1 - col)
+        a[tsl] *= 1 - 0.05 * st['thr_band'] * (1 - st['thr_win'])
+        alb[..., c] = a
+        del a, col
+    st['alb0'] = alb
     h = st['paper_h'] * 0.22
     h[ws] += st['wm'] * 0.35
-    emb = ndi.gaussian_filter(inkall[::4, ::4], 4.0 * SS / 4)
-    emb = ndi.zoom(emb, 4, order=1)[:HS, :WS]
-    h += emb * 2.2
-    h += ndi.gaussian_filter(inkall, 0.35 * SS) * 0.9
-    h -= ndi.gaussian_filter(st['red'], 0.8 * SS) * 0.8
-    h[tsl] += band * 0.5 - win * 0.2
     h += st['fold_h']
-    # ---- lighting (raking, from the top-left)
-    gy, gx = np.gradient(h)
-    gx *= SS; gy *= SS
-    Lh = np.array([-0.80, -0.60]); el = math.radians(20)
-    L = np.array([Lh[0] * math.cos(el), Lh[1] * math.cos(el), math.sin(el)], F32)
-    nz = 1.0 / np.sqrt(1 + gx * gx + gy * gy)
-    ndl = (-gx * L[0] - gy * L[1] + L[2]) * nz
-    diff = np.clip(ndl / L[2], 0, 3.0)
-    Hv = L + np.array([0, 0, 1.0], F32); Hv /= np.linalg.norm(Hv)
-    ndh = np.clip((-gx * Hv[0] - gy * Hv[1] + Hv[2]) * nz, 0, 1)
-    spec = (ndh ** 60) * (0.05 + 0.30 * inkall) + (ndh ** 9) * 0.02
-    # cast shadows of raised ink/paper along the light direction
-    shadow = np.zeros_like(h)
-    step = 1.0
-    for k in range(1, 7):
-        dx = int(round(-Lh[0] * k * step * SS)); dy = int(round(-Lh[1] * k * step * SS))
-        hs = np.roll(np.roll(h, dy, 0), dx, 1)
-        shadow = np.maximum(shadow, hs - h - k * step * math.tan(el))
-    shadow = np.clip(shadow / 0.6, 0, 1)
-    light = (0.22 + 0.78 * diff * (1 - 0.6 * shadow))
-    # ---- downsample to output size
-    def down(a):
-        if SS == 1:
-            return a
-        sh = a.shape
-        return a.reshape(H, SS, W, SS, *sh[2:]).mean(axis=(1, 3))
-    alb_d = down(alb); light_d = down(light); spec_d = down(spec)
-    del alb, light, spec, h, gx, gy
+    h -= ndi.gaussian_filter(st['red'], 0.8 * SS) * 0.8
+    h[tsl] += st['thr_band'] * 0.5 - st['thr_win'] * 0.2
+    st['h0'] = h.astype(F32)
+    for k in ('paper_a', 'paper_h', 'fib_r', 'fib_b', 'under', 'under_s', 'fold_h', 'wm', 'wm_clear'):
+        st.pop(k, None)
+    st['fold_crack'] = st['fold_crack'].astype(np.float16)
+    por = st['por']
+    for k in ('hairm', 'skin', 'hit', 'dif', 'sh', 'T', 'lx', 'near_eye'):
+        por.pop(k, None)
+    # crop the eye parameterisation to the eyeballs' bounding box
+    ys, xs = np.nonzero(por['eyeball'] > 0.5)
+    px0, px1, py0, py1 = por['box']
+    ex0 = px0 + int(xs.min()) // SS - 2; ex1 = px0 + int(xs.max()) // SS + 3
+    ey0 = py0 + int(ys.min()) // SS - 2; ey1 = py0 + int(ys.max()) // SS + 3
+    loc = (slice((ey0 - py0) * SS, (ey1 - py0) * SS), slice((ex0 - px0) * SS, (ex1 - px0) * SS))
+    for k in ('eyeball', 'rho', 'az'):
+        por[k] = por[k][loc].copy()
+    por['eye_box'] = (ex0, ex1, ey0, ey1)
+    stm = st['storm']
+    for k in ('fx', 'fy', 'gx', 'gy', 'region', 'dens', 'A', 'core', 'hair'):
+        stm[k] = stm[k].astype(np.float16)
+
+
+LH = np.array([-0.80, -0.60]); EL = math.radians(20)
+LV = np.array([LH[0] * math.cos(EL), LH[1] * math.cos(EL), math.sin(EL)], F32)
+HV = LV + np.array([0, 0, 1.0], F32); HV = (HV / np.linalg.norm(HV)).astype(F32)
+
+
+def shade(st, teal, burg, black, tau, out_f32=False):
+    fold = st['fold_crack']
+    # total intaglio ink (for embossing): computed full-frame at low res
+    inkall = over(over(teal, burg), black) * 0.95
+    emb = ndi.gaussian_filter(inkall[::4, ::4], 4.0 * SS / 4)
+    emb = ndi.zoom(emb, 4, order=1)
+    tx0, tx1 = st['thr_box']
+    alb_d = np.empty((H, W, 3), F32); light_d = np.empty((H, W), F32); spec_d = np.empty((H, W), F32)
+    NS = 6
+    M = 16 * SS // 2 * 2
+    rows_per = HS // NS
+    for k in range(NS):
+        ya, yb = k * rows_per, (k + 1) * rows_per if k < NS - 1 else HS
+        ra, rb = max(0, ya - M), min(HS, yb + M)
+        R = slice(ra, rb)
+        alb = st['alb0'][R].astype(F32)
+        fk = fold[R].astype(F32) * 0.95
+        for cov, col in ((teal[R], INK_T), (burg[R], INK_B), (black[R], INK_K)):
+            c_ = cov * fk
+            for c in range(3):
+                alb[..., c] = alb[..., c] * (1 - c_) + col[c] * c_
+        red = st['red'][R] * 0.92
+        for c in range(3):
+            alb[..., c] = alb[..., c] * (1 - red) + INK_R[c] * red
+        # metallic window of the thread with negative microtext
+        met = st['thr_win'][R] * (1 - st['thr_text'][R] * 0.85)
+        Ys = (np.arange(ra, rb, dtype=F32) / SS)[:, None]
+        hue = 0.5 + 0.5 * np.sin(Ys / 37.0 + tau * 2 * np.pi)
+        foil = (0.62 + 0.12 * hue, 0.64 + 0.06 * (1 - hue), 0.66 + 0.1 * (1 - hue))
+        xs_ = slice(tx0 * SS, tx1 * SS)
+        for c in range(3):
+            a_ = alb[:, xs_, c]
+            alb[:, xs_, c] = a_ * (1 - met) + foil[c] * met
+        ink = inkall[R]
+        h = st['h0'][R] + emb[R] * 2.2 + ndi.gaussian_filter(ink, 0.35 * SS) * 0.9
+        h[:, xs_] -= met * 0.0
+        gy, gx = np.gradient(h)
+        gx *= SS; gy *= SS
+        nz = 1.0 / np.sqrt(1 + gx * gx + gy * gy)
+        ndl = (-gx * LV[0] - gy * LV[1] + LV[2]) * nz
+        diff = np.clip(ndl / LV[2], 0, 3.0)
+        ndh = np.clip((-gx * HV[0] - gy * HV[1] + HV[2]) * nz, 0, 1)
+        del gx, gy, nz, ndl
+        spec = (ndh ** 60) * (0.05 + 0.30 * ink) + (ndh ** 9) * 0.02
+        spec[:, xs_] += met * (ndh[:, xs_] ** 4) * 0.35
+        del ndh
+        sh = np.zeros_like(h)
+        for kk in range(1, 7):
+            dx = int(round(-LH[0] * kk * SS)); dy = int(round(-LH[1] * kk * SS))
+            hs = np.roll(np.roll(h, dy, 0), dx, 1)
+            np.maximum(sh, hs - h - kk * math.tan(EL), out=sh)
+        sh = np.clip(sh / 0.6, 0, 1)
+        light = 0.22 + 0.78 * diff * (1 - 0.6 * sh)
+        del sh, diff, h
+        ca, cb = ya - ra, ya - ra + (yb - ya)
+        fa, fb = ya // SS, yb // SS
+        def down(x):
+            x = x[ca:cb]
+            if SS == 1:
+                return x
+            return x.reshape((cb - ca) // SS, SS, W, SS, *x.shape[2:]).mean(axis=(1, 3))
+        alb_d[fa:fb] = down(alb); light_d[fa:fb] = down(light); spec_d[fa:fb] = down(spec)
+        del alb, light, spec
+    del inkall, emb
     # ---- illumination falloff of a single raking lamp + lens vignette
     yy, xx = np.mgrid[0:H, 0:W].astype(F32)
     dl = np.hypot((xx + 500) / 1080.0, (yy + 400) / 1920.0 * 0.9)
-    lamp = 1.22 - 0.42 * dl
-    vig = 1 - 0.28 * (((xx - 540) / 600) ** 2 + ((yy - 900) / 1150) ** 2)
-    lampcol = np.array([1.0, 0.955, 0.875], F32)
+    lamp = 1.30 - 0.40 * dl
+    vig = 1 - 0.22 * (((xx - 540) / 600) ** 2 + ((yy - 900) / 1150) ** 2)
+    lampcol = np.array([1.0, 0.96, 0.89], F32)
     img = alb_d * (light_d * lamp * vig)[..., None] * lampcol + (spec_d * lamp)[..., None] * np.array([1.0, 0.97, 0.92], F32)
-    # ---- macro lens: depth of field (focus on the eye, plane tilted)
+    del alb_d, light_d, spec_d
     img = dof(img, yy, xx)
-    # gentle halation & chroma
-    bl = ndi.gaussian_filter(img, (14, 14, 0))
+    bl = ndi.gaussian_filter(img[::4, ::4], (3.5, 3.5, 0))
+    bl = np.repeat(np.repeat(bl, 4, 0), 4, 1)[:H, :W]
     img = img + 0.06 * np.clip(bl - 0.75, 0, 1)
+    del bl
     img = chroma_ab(img, xx, yy)
-    # filmic tone + grain
     img = np.clip(img, 0, None)
     img = img / (1 + 0.10 * img)
-    img = np.clip(img * 1.1, 0, 1) ** (1 / 1.06)
-    rng = np.random.default_rng(int(tau * 1000) + 17)
+    img = np.clip(img * 1.13, 0, 1) ** (1 / 1.08)
+    rng = np.random.default_rng(int(round(tau * 1000)) + 17)
     gr = ndi.gaussian_filter(rng.standard_normal((H, W)).astype(F32), 0.7)
-    img = img + gr[..., None] * 0.018 * (0.4 + img)
+    img = img + gr[..., None] * 0.016 * (0.4 + img)
     img = np.clip(img, 0, 1)
     if out_f32:
         return img
@@ -364,7 +405,7 @@ def shade(st, teal, burg, black, tau, out_f32=False):
 def dof(img, yy, xx):
     fy = 790.0
     d = (yy - fy) / 1920.0 + 0.08 * (xx - 540) / 1080.0
-    sig = np.clip(np.abs(d) * 7.0 - 0.9, 0, 3.0)
+    sig = np.clip(np.abs(d) * 4.0 - 0.5, 0, 3.0)
     levels = [0.0, 1.0, 2.0, 3.0]
     blurred = [img] + [ndi.gaussian_filter(img, (s, s, 0)) for s in levels[1:]]
     out = np.zeros_like(img)
@@ -378,7 +419,7 @@ def dof(img, yy, xx):
 
 
 def chroma_ab(img, xx, yy):
-    k = 0.0009
+    k = 0.00035
     cx, cy = 540, 960
     out = img.copy()
     for c, s in ((0, 1 + k), (2, 1 - k)):
@@ -393,8 +434,9 @@ def add_fold(st):
     # line through (0, 1240) and (1080, 1105)
     a, b = -0.125, 1240.0
     d = (Y - (a * X + b)) / math.sqrt(1 + a * a)
-    d = d + 6 * np.sin(X / 260.0)
-    st['fold_h'] = (-0.9 * np.exp(-(d / 2.6) ** 2) + 0.7 * np.exp(-(d / 22.0) ** 2)).astype(F32)
+    d = d + 6 * np.sin(X / 260.0) + 2.0 * np.sin(X / 47.0)
+    amp = 0.55 + 0.45 * np.sin(X / 170.0 + 1.0) ** 2
+    st['fold_h'] = (amp * (-0.8 * np.exp(-(d / 2.4) ** 2) + 0.55 * np.exp(-(d / 20.0) ** 2))).astype(F32)
     rng = np.random.default_rng(9)
     n = gnoise((HS, WS // 4), 3 * SS, 91)
     n = np.repeat(n, 4, axis=1)[:, :WS] if n.shape[1] * 4 >= WS else n
@@ -405,7 +447,8 @@ def add_fold(st):
 
 
 def ship_sil(spr):
-    m = ndi.gaussian_filter((spr > 0.08).astype(F32), 6)
-    m = ndi.grey_closing(m, size=(25, 25))
-    m = ndi.gaussian_filter(np.clip(m * 2.5, 0, 1), 10)
+    m = (ndi.gaussian_filter(spr, 3) > 0.06).astype(F32)
+    m = ndi.binary_fill_holes(ndi.binary_closing(m > 0.5, iterations=6)).astype(F32)
+    m = ndi.maximum_filter(m, 13)
+    m = ndi.gaussian_filter(m, 5)
     return m.astype(F32)

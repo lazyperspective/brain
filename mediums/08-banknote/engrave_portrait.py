@@ -12,10 +12,7 @@ EYE_C = np.array([0.27, 0.035, 0.49])
 def load_maps():
     d = np.load('work/portrait.npz')
     m = d['m']; box = d['box']
-    px0, px1, py0, py1 = [int(v) for v in box]
-    if SS != 1:
-        m = ndi.zoom(m, (SS, SS, 1), order=1)
-    return m, (px0, px1, py0, py1)
+    return m, tuple(int(v) for v in box)
 
 
 def local_to_screen(p):
@@ -40,12 +37,50 @@ def gaze_local():
     v = np.array([sy * 0.0 - sy, 0.0, cy])  # inverse yaw of (0,0,1)
     v = np.array([-sy, 0.0, cy])
     v = np.array([v[0], cp * v[1] + sp * v[2], -sp * v[1] + cp * v[2]])
-    v += np.array([-0.10, 0.02, 0.0])
+    v += np.array([-0.10, 0.07, 0.0])
     return v / np.linalg.norm(v)
 
 
+def upsample_rows(m, r0, r1):
+    """bilinear sample of the 1x maps at SS-pixel centres for final rows r0..r1 (box-relative)"""
+    hh, ww, nc = m.shape
+    ys = (np.arange(r0 * SS, r1 * SS, dtype=F32) + 0.5) / SS - 0.5
+    xs = (np.arange(0, ww * SS, dtype=F32) + 0.5) / SS - 0.5
+    YY, XX = np.meshgrid(ys, xs, indexing='ij')
+    out = np.empty((len(ys), len(xs), nc), F32)
+    for c in range(nc):
+        if c in (7, 8, 9, 11):
+            continue
+        out[..., c] = ndi.map_coordinates(m[..., c], [YY, XX], order=1, mode='nearest')
+    return out
+
+
 def build():
-    m, (px0, px1, py0, py1) = load_maps()
+    m1, (px0, px1, py0, py1) = load_maps()
+    hh = py1 - py0
+    shape = (hh * SS, (px1 - px0) * SS)
+    rn_all = gnoise(shape, 6 * SS, 11) * 0.06
+    rough_all = gnoise(shape, 3.0 * SS, 12) * 0.07 + gnoise(shape, 0.8 * SS, 13) * 0.04
+    keys = ('face', 'hairm', 'skin', 'hit', 'dif', 'eyeball', 'rho', 'az')
+    out = {k: np.zeros(shape, F32) for k in keys}
+    step, ov = 100, 4
+    for r0 in range(0, hh, step):
+        r1 = min(hh, r0 + step)
+        a0, a1 = max(0, r0 - ov), min(hh, r1 + ov)
+        m = upsample_rows(m1, a0, a1)
+        res = _build(m, (px0, px1, py0 + a0, py0 + a1), rn_all[a0 * SS:a1 * SS], rough_all[a0 * SS:a1 * SS])
+        c0 = (r0 - a0) * SS; c1 = c0 + (r1 - r0) * SS
+        for k in keys:
+            out[k][r0 * SS:r1 * SS] = res[k][c0:c1]
+        del m, res
+    out['box'] = (px0, px1, py0, py1)
+    return out
+
+
+def _build(m, box, rn, rough):
+    px0, px1, py0, py1 = box
+
+
     hit = m[..., 0]
     dif = m[..., 1]; ao = m[..., 2]; sh = m[..., 3]
     lx, ly, lz = m[..., 4], m[..., 5], m[..., 6]
@@ -56,7 +91,7 @@ def build():
 
     # ---- hair / skin split (local coords)
     ax = np.abs(lx)
-    hl = 0.50 - 1.2 * np.maximum(ax - 0.28, 0) ** 1.3 + 0.03 * np.sin(lx * 30)
+    hl = 0.47 - 0.85 * ax ** 2 + 0.02 * np.sin(lx * 30)
     hair_front = smooth(-0.015, 0.03, ly - hl)
     hair_back = smooth(-0.02, 0.06, 0.02 - lz) * smooth(-0.45, -0.25, ly)
     hair_side = smooth(0.50, 0.58, ax) * smooth(-0.30, -0.15, ly) * smooth(-0.1, 0.25, 0.42 - lz + 0.3 * ly)
@@ -69,6 +104,8 @@ def build():
     val = lit * (0.68 + 0.32 * np.clip(ao, 0, 1))
     T = np.clip((1 - val - 0.10) / 0.82, 0, 1)
     T = T ** 1.05
+    T *= 1 - 0.40 * smooth(-0.70, -0.95, ly)
+    T = np.minimum(T, 0.86)
     # lips a touch darker, brows
     lipm = np.exp(-((lx / 0.16) ** 2 + ((ly + 0.495) / 0.055) ** 2)) * (lz > 0.55)
     T = np.clip(T + 0.18 * lipm, 0, 1)
@@ -80,7 +117,7 @@ def build():
     lids = (mat == 2).astype(F32)
     T = np.where(mat == 1, np.clip(0.12 + 0.55 * (1 - np.clip(sh, 0, 1)) + 0.4 * (1 - ao), 0, 1), T)
     # fade at bottom (vignette) and at neck
-    sy_fade = smooth(1330, 1250, Y)
+    sy_fade = smooth(1300, 1240, Y)
     T *= sy_fade
 
     # ---- line families: slicing planes through the head, blended with screen
@@ -88,14 +125,12 @@ def build():
     yup = (P.HY - Y) / P.SCALE
     xs = (X - P.HX) / P.SCALE
     k = 54.0
-    rn = gnoise(hit.shape, 6 * SS, 11) * 0.06
     f1 = k * (0.55 * ly + 0.45 * yup + 0.10 * lz + 0.06 * lx) + rn
     f2 = k * 0.95 * (0.45 * lx + 0.40 * xs - 0.48 * ly - 0.30 * yup + 0.1 * lz)
     f3 = k * 0.9 * (0.40 * lx + 0.35 * xs + 0.40 * ly + 0.35 * yup)
     g1 = gradmag(f1); g2 = gradmag(f2); g3 = gradmag(f3)
     valid = (hit > 0.5) & (ndi.minimum_filter(hit, 3) > 0.5)
     sp1 = 1 / g1
-    rough = gnoise(hit.shape, 3.0 * SS, 12) * 0.07 + gnoise(hit.shape, 0.8 * SS, 13) * 0.04
     w1 = sp1 * np.clip(0.09 + 0.56 * T, 0, 0.66)
     c1 = line_cov(f1, w1, g1, rough=rough, minsp=1.6)
     # highlights: lines break into long flicks of irregular length
@@ -106,6 +141,7 @@ def build():
     dash = 0.5 + 0.5 * np.cos(2 * np.pi * along)
     duty = np.clip((T - 0.01) / 0.13, 0, 1)
     gate = np.clip((dash - (1 - duty) * 0.9) * 6 + 0.5, 0, 1)
+    gate = np.maximum(gate, smooth(0.10, 0.16, T))
     c1 = c1 * gate
     w2 = (1 / g2) * np.clip((T - 0.42) * 0.85, 0, 0.46)
     c2 = line_cov(f2, w2, g2, rough=rough, minsp=1.6)
@@ -140,11 +176,9 @@ def build():
     cosang = (vx * g[0] + vy * g[1] + vz * g[2]) / vn
     rho = np.arccos(np.clip(cosang, -1, 1))
     az = np.arctan2(vx * e2[0] + vy * e2[1] + vz * e2[2], vx * e1[0] + vy * e1[1] + vz * e1[2])
-    near_eye = (mat == 1) & (lx > 0)
-    out = dict(box=(px0, px1, py0, py1), face=face.astype(F32), hairm=hairm.astype(F32),
+    out = dict(face=face.astype(F32), hairm=hairm.astype(F32),
                skin=skin.astype(F32), hit=hit.astype(F32), dif=dif.astype(F32),
-               sh=sh.astype(F32), eyeball=eyeball, rho=rho.astype(F32), az=az.astype(F32),
-               near_eye=near_eye.astype(F32), T=T.astype(F32), lx=lx.astype(F32))
+               eyeball=eyeball, rho=rho.astype(F32), az=az.astype(F32))
     return out
 
 

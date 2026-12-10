@@ -82,7 +82,7 @@ def build_boat(seed=4):
     band = cr([(206, 1215), (228, 1232), (300, 1241), (380, 1238), (438, 1226), (466, 1198)], 10)
     P.paint('saffron', 'rib', band, 11, 11)
     P.paint('jade', 'poly', can)
-    P.merge('ink', P.from_np(sil & (D < 2.2)))
+    P.merge('ink', P.from_np(sil & (D < 2.2 * P.wob())))
     # diamond lattice in the saffron band
     bp = resample(band[2:-2], 9)
     for p in bp:
@@ -125,7 +125,7 @@ def build_rower(seed=5):
     # face: profile with carved eye and brow
     P.add('hole', 'circle', (273, 1154), 1.1)
     P.add('hole', 'line', [(270, 1150.5), (276, 1150)], 0.7)
-    P.merge('ink', P.from_np(sil & (D < 1.6)))
+    P.merge('ink', P.from_np(sil & (D < 1.6 * P.wob())))
     for y in (1182, 1196):
         P.add('hole', 'line', [(254, y), (278, y + 2)], 0.9)
     for p in [(262, 1222), (270, 1222)]:
@@ -183,7 +183,7 @@ def build_cloud(name, c, scale, seed, color='saffron', flip=False):
     P.add('leather', 'rib', tail, 30 * scale, 4 * scale)
     sil = P.np('leather'); D = P.dist_inside()
     P.paint_mask(color, P.from_np(sil))
-    P.merge('ink', P.from_np(sil & (D < 3.5)))
+    P.merge('ink', P.from_np(sil & (D < 3.5 * P.wob())))
     clipm = P.from_np(sil & (D > 5))
     with P.clip('hole', clipm) as d:
         for (dx, dy), r in heads:

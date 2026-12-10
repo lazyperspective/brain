@@ -59,7 +59,7 @@ def build_whale(seed=1):
     P.paint_mask('saffron', P.from_np(throat))
 
     # edge: ink border and a punched dotted line inside it
-    P.merge('ink', P.from_np(sil & (D < 4.5)))
+    P.merge('ink', P.from_np(sil & (D < 4.5 * P.wob())))
     inner = inset_path(P, outline, 10, sil)
     dotted(P, 'hole', inner, 7.5, 1.4, P.from_np(D > 7.5))
 
@@ -122,6 +122,24 @@ def build_whale(seed=1):
     brow = cr([(855, 562), (877, 548), (907, 542), (934, 550), (957, 536), (965, 514)], 10)
     P.add('ink', 'rib', brow, 8, 2)
     P.add('hole', 'line', offset(brow, -7)[4:], CARVE)
+    # rows of punched dots following the crown of the head
+    hclip = P.from_np(headtop & (D > 13))
+    for dd, st, r in [(17, 8, 1.6), (27, 10, 1.15), (37, 13, 0.9)]:
+        dotted(P, 'hole', inset_path(P, outline, dd, sil), st, r, hclip)
+    # fine knife-hatching following the head's contour (keeps clear of eye and scrolls)
+    ly, lx = np.mgrid[0:sil.shape[0], 0:sil.shape[1]]
+    X = lx / P.ss + P.x0; Y = ly / P.ss + P.y0
+    keep = (np.hypot(X - EYE[0], Y - EYE[1]) > 52) & (np.hypot(X - 975, Y - 520) > 40) & (np.hypot(X - 1008, Y - 478) > 26)
+    del ly, lx, X, Y
+    hclip2 = P.from_np(headtop & (D > 44) & keep)
+    with P.clip('hole', hclip2) as d:
+        for k, dd in enumerate([48, 60, 72, 84, 96]):
+            ip = resample(inset_path(P, outline, dd, sil), 5.0 + k * 0.3)
+            nn = normals(ip)
+            for q, (p, n) in enumerate(zip(ip, nn)):
+                if q % 9 == 8:
+                    continue
+                d('line', [p - n * 3.2, p + n * 3.2], 1.05)
     # the eye: the iris is cut right through, so the flame looks out of it
     eye = np.array(EYE, float)
     t = np.linspace(0, 2 * np.pi, 90)
@@ -320,7 +338,7 @@ def build_city(P, city, sil, D, rng):
             clear(ribbon(gp, 3.6, 3.6))
             P.paint('ink', 'rib', gp, 3.6, 3.6)
         # strings of paper lanterns slung across the terrace
-        for k in range(int(rng.integers(2, 5))):
+        for k in range(int(rng.integers(0, 3))):
             xa = rng.uniform(xmin + 20, xmax - 90); xb = xa + rng.uniform(40, 90)
             ya = bot[cx(xa)] - lift - rng.uniform(30, 60); yb = bot[cx(xb)] - lift - rng.uniform(30, 60)
             if np.isnan(ya) or np.isnan(yb):
@@ -332,7 +350,7 @@ def build_city(P, city, sil, D, rng):
             for q in range(2, 28, 4):
                 P.add('hole', 'circle', line[q] + (0, 2.2), 1.5)
     # re-ink the terrace edges so the leather stays in one piece
-    P.merge('ink', P.from_np(sil & (D < 4.5)))
+    P.merge('ink', P.from_np(sil & (D < 4.5 * P.wob())))
 
 
 # =========================================================================== fin & flukes
@@ -351,11 +369,11 @@ def build_fin(seed=2):
     bumps = 6 * np.abs(np.sin(s * np.pi * 10)) * (s > 0.08) * (1 - s)
     outline = np.vstack([spine + N * (wl + bumps)[:, None], (spine - N * wr[:, None])[::-1]])
     P.add('leather', 'poly', outline)
-    P.add('leather', 'circle', piv, 32)
+    P.add('leather', 'circle', piv, 24)
     sil = P.np('leather'); D = P.dist_inside()
     P.paint_mask('jade', P.from_np(sil))
     P.paint('indigo', 'poly', np.vstack([spine + N * (wl * 0.1)[:, None], (spine - N * wr[:, None])[::-1]]))
-    P.merge('ink', P.from_np(sil & (D < 4)))
+    P.merge('ink', P.from_np(sil & (D < 4 * P.wob())))
     with P.clip('hole', P.from_np(sil & (D > 6))) as d:
         for f in (-0.55, -0.12, 0.38):
             w = wr if f < 0 else wl
@@ -397,7 +415,7 @@ def build_flukes(seed=3):
     for sgn in (1, -1):
         lobe = [piv + k * (u * a + sgn * v * p) for u, v in [(30, 22), (62, 74), (102, 158), (124, 206), (110, 126), (94, 52), (62, 20)]]
         P.paint('jade', 'poly', cr(lobe, 8, closed=True))
-    P.merge('ink', P.from_np(sil & (D < 4)))
+    P.merge('ink', P.from_np(sil & (D < 4 * P.wob())))
     with P.clip('hole', P.from_np(sil & (D > 6))) as d:
         for sgn in (1, -1):
             for q in range(7):
@@ -411,4 +429,46 @@ def build_flukes(seed=3):
     P.finalize()
     ly, lx = np.mgrid[0:P.h, 0:P.w]
     P.lift = np.clip((np.hypot(lx + P.x0 - piv[0], ly + P.y0 - piv[1]) - 70) / 200, 0, 1).astype(np.float32)
+    return P
+
+
+BLOWHOLE = (950.0, 366.0)
+
+
+def build_spout(seed=8):
+    """A filigree water-spout rising from the blowhole, holding up a flaming pearl."""
+    bh = np.array(BLOWHOLE)
+    P = Part('spout', (840, 120, 1080, 390), ss=3, seed=seed)
+    left = cr([bh + (-4, 6), (938, 318), (926, 272), (906, 238), (882, 226), (868, 236), (874, 250), (888, 248)], 10)
+    right = cr([bh + (4, 6), (962, 318), (978, 274), (1000, 242), (1024, 232), (1038, 244), (1030, 258), (1016, 254)], 10)
+    jet = cr([bh + (0, 8), (950, 300), (951, 250), (952, 222)], 10)
+    P.add('leather', 'rib', left, 13, 4)
+    P.add('leather', 'rib', right, 13, 4)
+    P.add('leather', 'rib', jet, 11, 7)
+    pc = np.array([952.0, 196.0])
+    P.add('leather', 'circle', pc, 22)
+    flames = []
+    for k in range(9):
+        a = np.radians(-90 + (k - 4) * 26)
+        dv = np.array([np.cos(a), np.sin(a)]); nv = np.array([-dv[1], dv[0]])
+        ln = 26 if k % 2 == 0 else 18
+        f = cr([pc + dv * 16, pc + dv * (20 + ln * 0.5) + nv * 4, pc + dv * (20 + ln) - nv * 3], 8)
+        flames.append(f)
+        P.add('leather', 'rib', f, 11, 1.5)
+    sil = P.np('leather'); D = P.dist_inside()
+    P.paint_mask('jade', P.from_np(sil))
+    for f in flames:
+        P.paint('red', 'rib', f, 11, 1.5)
+    P.paint('saffron', 'circle', pc, 22)
+    P.merge('ink', P.from_np(sil & (D < 2.6 * P.wob())))
+    P.add('hole', 'circle', pc, 11)
+    P.add('hole', 'line', arc(pc, 16.5, 0, 360, 60), 1.1)
+    for path in (left, right, jet):
+        for p in resample(path, 9)[1:-2]:
+            P.add('hole', 'circle', p, 1.5)
+    for f in flames:
+        P.add('hole', 'line', resample(f[3:-3], 1.5), 1.0)
+    P.finalize()
+    ly, lx = np.mgrid[0:P.h, 0:P.w]
+    P.lift = np.clip((bh[1] - (ly + P.y0) - 60) / 140, 0, 1).astype(np.float32)
     return P

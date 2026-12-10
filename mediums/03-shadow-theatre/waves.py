@@ -52,7 +52,7 @@ def build_wave(name, top, bottom, spacing, h, seed, main, alt, phase=0.0, foam='
                 P.add(c, 'rib', path, r * 0.75 + 1.5, r * 0.2 + 1, v=0)
         else:
             P.paint(foam, 'rib', path, r * 0.75 + 1.5, r * 0.2 + 1)
-    P.merge('ink', P.from_np(sil & (D < 2.8)))
+    P.merge('ink', P.from_np(sil & (D < 2.8 * P.wob())))
     # carved detail inside each hook: spiral + eye
     for xc, sp, hh, ty in crests:
         c = np.array([xc + 0.17 * sp, ty + 0.15 * hh])

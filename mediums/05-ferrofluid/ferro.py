@@ -874,39 +874,68 @@ def up(img, s, shape):
     if ww < w: out2[:, ww:] = out2[:, ww - 1:ww]
     return out2
 
+def fft_blur4(img, r):
+    """disc blur of an (h, w, c) float32 stack in one FFT pass"""
+    import scipy.fft as sf
+    k = disc_kernel(r).astype(np.float32)
+    kh, kw = k.shape
+    h, w, c = img.shape
+    H2, W2 = sf.next_fast_len(h + kh - 1), sf.next_fast_len(w + kw - 1)
+    K = sf.rfft2(k, s=(H2, W2))
+    I = sf.rfft2(img, s=(H2, W2), axes=(0, 1))
+    o = sf.irfft2(I * K[..., None], s=(H2, W2), axes=(0, 1))
+    oy, ox = kh // 2, kw // 2
+    return o[oy:oy + h, ox:ox + w].astype(np.float32)
+
+def up_fast(img, s, shape):
+    from PIL import Image
+    if s == 1:
+        return img
+    h, w = shape
+    out = np.empty((h, w, img.shape[2]), np.float32)
+    for c in range(img.shape[2]):
+        out[..., c] = np.asarray(Image.fromarray(np.ascontiguousarray(img[..., c]), mode="F").resize((w, h), Image.BILINEAR))
+    return out
+
 def dof(img, foc, fd, W, aperture_px=95.0):
-    """layered depth of field. coc (pixels) = A * |1/fd - 1/d| * fd"""
+    """layered depth of field with soft layer membership. coc (px) = A * (1/fd - 1/d) * fd"""
     img = img.astype(np.float32)
     d = np.maximum(foc, 1e-3)
-    coc = aperture_px * (1.0 / fd - 1.0 / d) * fd   # + far, - near
-    coc = np.clip(coc, -60, 75)
-    edges = [-60, -30, -16, -8, -3.5, -1.2, 1.2, 3.5, 8, 16, 30, 50, 75]
-    centers = [-42, -22, -11.5, -5.5, -2.2, 0, 2.2, 5.5, 11.5, 22, 38, 60]
+    coc = (aperture_px * (1.0 / fd - 1.0 / d) * fd).astype(np.float32)   # + far, - near
+    centers = [-44, -22, -11, -5.5, -2.4, 0, 2.4, 5.5, 11, 22, 40, 64]
+    coc = np.clip(coc, centers[0], centers[-1])
     h, w = coc.shape
     out = np.zeros_like(img)
-    # far to near ordering: large positive first
-    order = list(range(len(centers)))[::-1]
     acc_a = np.zeros((h, w), np.float32)
-    for li in order:
-        lo, hi = edges[li], edges[li + 1]
-        m = ((coc >= lo) & (coc < hi)).astype(np.float32)
+    n = len(centers)
+    for li in range(n - 1, -1, -1):        # far to near
+        c0 = centers[li]
+        m = np.zeros((h, w), np.float32)
+        if li > 0:
+            cl = centers[li - 1]
+            sel = (coc >= cl) & (coc <= c0)
+            m[sel] = ((coc[sel] - cl) / (c0 - cl))
+        if li < n - 1:
+            cr = centers[li + 1]
+            sel = (coc > c0) & (coc <= cr)
+            m[sel] = ((cr - coc[sel]) / (cr - c0))
         if li == 0:
-            m = (coc < hi).astype(np.float32)
-        if li == len(centers) - 1:
-            m = (coc >= lo).astype(np.float32)
-        if m.sum() == 0:
+            m[coc <= c0] = 1.0
+        if li == n - 1:
+            m[coc >= c0] = 1.0
+        if not m.any():
             continue
-        r = abs(centers[li])
+        r = abs(c0)
         prem = np.concatenate([img * m[..., None], m[..., None]], -1)
         if r < 0.8:
             bl = prem
         else:
-            s = 1 if r < 6 else (2 if r < 14 else (4 if r < 30 else 8))
-            bl = up(fft_blur(down(prem, s), r / s), s, (h, w))
+            sc = 1 if r < 4 else (2 if r < 10 else (4 if r < 24 else 8))
+            bl = up_fast(fft_blur4(down(prem, sc), r / sc), sc, (h, w))
         a = np.clip(bl[..., 3], 0, 1)
         out = bl[..., :3] + out * (1 - a[..., None])
         acc_a = a + acc_a * (1 - a)
-    return out / np.maximum(acc_a, 1e-4)[..., None] * (acc_a[..., None] > 0) + out * (acc_a[..., None] <= 0)
+    return out / np.maximum(acc_a, 1e-4)[..., None]
 
 def finish(hdr, seed=0, exposure=1.0):
     from scipy.ndimage import gaussian_filter
@@ -934,12 +963,12 @@ def finish(hdr, seed=0, exposure=1.0):
     r = np.random.default_rng(seed)
     g = gaussian_filter(r.standard_normal((h, w), dtype=np.float32), 0.6)
     lum = y.mean(2, keepdims=True)
-    y = y + g[..., None] * 0.020 * (0.3 + lum) * (1 - lum)
+    y = y + g[..., None] * 0.015 * (0.3 + lum) * (1 - lum)
     y = np.clip(y, 0, 1)
     srgb = np.where(y <= 0.0031308, 12.92 * y, 1.055 * np.power(y, 1 / 2.4) - 0.055)
     return (np.clip(srgb, 0, 1) * 255 + 0.5).astype(np.uint8)
 
-REFINE = 3
+REFINE = 2
 def full_frame(fi, W=1080, Hh=1920, extra=REFINE, aperture=None):
     aperture = APERTURE if aperture is None else aperture
     t = fi / FPS
@@ -963,14 +992,16 @@ if __name__ == "__main__":
         out = sys.argv[2]
         f0 = int(sys.argv[3]) if len(sys.argv) > 3 else 0
         f1 = int(sys.argv[4]) if len(sys.argv) > 4 else NFR
-        cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "1080x1920",
+        sc = float(sys.argv[5]) if len(sys.argv) > 5 else 1.0
+        VW, VH = int(1080 * sc) // 2 * 2, int(1920 * sc) // 2 * 2
+        cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{VW}x{VH}",
                "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-crf", "18", "-preset", "slow",
                "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-an", out]
         p = subprocess.Popen(cmd, stdin=subprocess.PIPE)
         T0 = time.time()
         for fi in range(f0, f1):
             t1 = time.time()
-            rgb, _, _ = full_frame(fi)
+            rgb, _, _ = full_frame(fi, VW, VH, extra=REFINE if sc >= 1 else 0)
             p.stdin.write(rgb.tobytes())
             print(f"frame {fi} {time.time()-t1:.1f}s total {time.time()-T0:.0f}s", flush=True)
         p.stdin.close(); p.wait()

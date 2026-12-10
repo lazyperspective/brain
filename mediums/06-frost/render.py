@@ -185,7 +185,8 @@ class Scene:
         self.grain_hoar = ndi.gaussian_filter((r3.random((H, W)) > 0.82).astype(np.float32), 0.55)
         self.n_fog = fbm((H, W), 120, 4, seed=51)
         self.n_fog2 = fbm((H, W), 25, 3, seed=52)
-        self.n_bead = fbm((H, W), 5, 2, seed=53)
+        nb_ = fbm((H, W), 9, 2, seed=53)
+        self.n_bead = ((nb_ - nb_.min()) / (nb_.max() - nb_.min())).astype(np.float32)
         self.n_edge = fbm((H, W), 40, 3, seed=54)
         # condensation droplets (micro)
         drops = np.zeros((H, W), np.float32)
@@ -259,9 +260,9 @@ class Scene:
         # evaporation: radius shrinks, edges first
         ev = sstep(F_MELT + 8, 142, f)
         R = R_in * (1 - ev) ** 0.8
-        edge = R + 60 * self.n_edge + 25 * self.n_fog2
+        edge = R + 45 * self.n_edge + 8 * self.n_fog2
         F = smoothstep(edge + 30, edge - 40, d)
-        dens = (0.85 + 0.2 * self.n_fog) * (1 - 0.4 * ev)
+        dens = (0.88 + 0.1 * self.n_fog) * (1 - 0.4 * ev)
         return np.clip(F * dens, 0, 1).astype(np.float32)
 
     # -------------------------------------------------------------- render
@@ -278,8 +279,8 @@ class Scene:
                 Wr = np.zeros((H, W), np.float32); dummy = np.zeros((H, W), np.float32)
                 raster(Wr, dummy, self.dx0, self.dy0, self.dx1, self.dy1, self.dw * 1.6, self.dfid,
                        wsc.astype(np.float32), np.ones(len(sc), np.float32))
-                Wb = gauss(Wr, 2.2)
-                Wt = smoothstep(0.25, 0.9, Wb * (0.55 + 1.1 * self.n_bead) * 1.6) * 3.0
+                Wb = gauss(Wr, 3.0)
+                Wt = gauss(smoothstep(0.3, 0.75, Wb * (0.2 + 1.6 * self.n_bead ** 1.5)), 1.3) * 3.0
         # density & thin ice
         dens = gauss((T > 0.05).astype(np.float32), 9)
         film = 0.22 * gauss(T, 2.5) + 0.15 * smoothstep(0.15, 0.5, dens) * self.grain_hoar \
@@ -289,7 +290,7 @@ class Scene:
         Tsm = gauss(Ttot, 0.9)
         gy, gx = np.gradient(Tsm)
         if Wt is not None:
-            wy, wx = np.gradient(gauss(Wt, 1.2))
+            wy, wx = np.gradient(Wt)
         else:
             wx = wy = 0.0
         # background with the outside stag fading with the frost stag
@@ -298,7 +299,7 @@ class Scene:
         bg = self.bg0 + self.bgsun * sunk
         # refraction
         kr = 4.5
-        ox = -kr * gx - 9.0 * wx + self.wave_x; oy = -kr * gy - 9.0 * wy + self.wave_y
+        ox = -kr * gx + 14.0 * wx + self.wave_x; oy = -kr * gy + 14.0 * wy + self.wave_y
         coords_y = np.clip(self.Y + oy, 0, H - 1); coords_x = np.clip(self.X + ox, 0, W - 1)
         refr = np.empty_like(bg)
         for c in range(3):
@@ -334,8 +335,8 @@ class Scene:
         if Wt is not None:
             wm = np.clip(Wt / 3.0, 0, 1)
             wg = np.hypot(wx, wy)
-            col = col * (1 - 0.35 * np.clip(wg * 4, 0, 1))[..., None] + \
-                (np.clip(-(wx * lx + wy * ly) / ln * 6, 0, 1) * wm)[..., None] * 0.8
+            col = col * (1 - 0.45 * np.clip(wg * 2.5, 0, 1) ** 1.5)[..., None] + \
+                (np.clip((wx * lx + wy * ly) / ln * 3, 0, 1) ** 3 * wm)[..., None] * 1.2
         # glitter
         em = np.zeros((H, W), np.float32)
         gidx = self.gl_idx

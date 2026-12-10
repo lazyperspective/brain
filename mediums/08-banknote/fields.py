@@ -51,7 +51,7 @@ def gradmag(f):
     return np.hypot(gx, gy) * SS + 1e-6
 
 
-def line_cov(f, width, gm, rough=None, minsp=1.25, fade=1.0):
+def line_cov(f, width, gm, rough=None, minsp=1.25, fade=1.0, avg=False):
     """Coverage of engraved lines at integer level sets of f.
 
     width: line width in final px (array or scalar); gm: |grad f| per final px.
@@ -63,7 +63,10 @@ def line_cov(f, width, gm, rough=None, minsp=1.25, fade=1.0):
     sp = 1.0 / gm
     if minsp:
         k = np.clip((sp - minsp) / fade, 0, 1)
-        cov = cov * k + (1 - k) * np.clip(np.asarray(width) / np.maximum(sp, 1e-3), 0, 1) * 0.0
+        if avg:
+            cov = cov * k + (1 - k) * np.clip(np.asarray(width) * gm, 0, 1)
+        else:
+            cov = cov * k
     return cov.astype(F32)
 
 

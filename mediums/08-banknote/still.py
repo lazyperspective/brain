@@ -1,5 +1,9 @@
-"""Render one still: python3 still.py <tau> <out.png> [crop specs]"""
-import sys, time
+"""Render one still: python3 still.py <tau> <out.png>"""
+import os, sys, time
+if os.environ.get('MALLOC_MMAP_THRESHOLD_') is None:
+    # large numpy buffers via mmap so freed memory goes back to the OS
+    os.environ['MALLOC_MMAP_THRESHOLD_'] = '1048576'
+    os.execv(sys.executable, [sys.executable] + sys.argv)
 import numpy as np
 from PIL import Image
 import layers as LY
@@ -11,6 +15,8 @@ def build_static():
     st = LY.build_all()
     FR.add_fold(st)
     st['ship_sil'] = FR.ship_sil(st['ship'])
+    FR.finalize_static(st)
+    import gc; gc.collect()
     print('static built in %.1fs' % (time.time() - t0), flush=True)
     return st
 

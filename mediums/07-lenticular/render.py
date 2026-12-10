@@ -183,15 +183,15 @@ def env(rx, ry, rz, sharp):
         el = math.asin(max(-1.0, min(1.0, rz))) * 57.2958
         w = sharp
         m = smooth(-16.0 - w, -16.0 + w, az) * smooth(10.0 + w, 10.0 - w, az) * \
-            smooth(49.0 - w, 49.0 + w, el) * smooth(65.0 + w, 65.0 - w, el)
+            smooth(52.0 - w, 52.0 + w, el) * smooth(63.0 + w, 63.0 - w, el)
         # mullions (cross bars) and frame
         bar = 1.0 - (1.0 - smooth(0.8 + w, 0.8 * 0.2, abs(az + 6.0))) * 0.0
         bar = 1.0 - smooth(1.2 + w * 0.5, 0.5, abs(az + 3.0)) * 0.95
-        bar *= 1.0 - smooth(1.2 + w * 0.5, 0.5, abs(el - 57.5)) * 0.95
+        bar *= 1.0 - smooth(1.2 + w * 0.5, 0.5, abs(el - 58.5)) * 0.95
         # sky gradient in window, slightly blue-white, brighter at top
-        sky = 45.0 + 20.0 * smooth(49.0, 65.0, el)
+        sky = 26.0 + 14.0 * smooth(52.0, 63.0, el)
         # distant tree silhouette at bottom of the window
-        tree = smooth(52.0, 50.0, el + 2.0 * math.sin(az * 0.5) + 1.5 * math.sin(az * 1.7))
+        tree = smooth(54.5, 53.0, el + 2.0 * math.sin(az * 0.5) + 1.5 * math.sin(az * 1.7))
         k = m * bar
         r += k * sky * (1.0 - 0.85 * tree) * 0.95
         g += k * sky * (1.0 - 0.80 * tree) * 0.98

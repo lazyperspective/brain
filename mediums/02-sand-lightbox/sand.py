@@ -23,7 +23,7 @@ LAMP = (790.0, 528.0)
 BEAM_W = math.radians(11.0)
 TH0, TH1 = math.radians(34.0), math.radians(70.0)
 SPR_LAG = math.radians(0.0)
-F_START, F_END = 8, 100
+F_START, F_END = 6, 86
 RNG = np.random.default_rng(7)
 
 # ----------------------------------------------------------------------------
@@ -457,7 +457,7 @@ def build_scene():
     print('grains after fill', NUSED, round(time.time() - t0, 1), flush=True)
 
     sky_target = (sky * (1 - hz)).astype(np.float32)
-    low = 1.25 + 1.5 * t ** 1.2
+    low = 1.0 + 1.2 * t ** 1.2
     low *= 1 + 0.25 * fbm(H, W, 31, [(160, 1.0), (50, 0.5)]) + 0.10 * smooth_noise(H, W, 4, 60, 32) + 0.12 * clump
     wsk = np.clip((yy - HORIZON + 25 * smooth_noise(H, W, 30, 30, 35)) / 30.0 + 0.5, 0, 1)
     newsky = (sky * (1 - wsk) + low * wsk).astype(np.float32)
@@ -628,10 +628,10 @@ def build_scene():
 FISH = [  # x0, y0, length, heading deg (180 = left, 270 = up), speed px/frame, turn deg/frame, wake, mirror
     (335, 1170, 170, 207, 2.2, 0.15, False, 1),
     (130, 1335, 240, 216, 2.6, 0.10, True, 1),
-    (275, 1515, 220, 213, 2.7, 0.12, True, 1),
+    (250, 1480, 220, 213, 2.7, 0.12, True, 1),
     (110, 1790, 270, 222, 3.1, 0.08, True, 1),
     (170, 1140, 100, 212, 1.6, 0.15, False, 1),
-    (450, 1335, 130, 203, 2.0, 0.12, False, 1),
+    (430, 1300, 130, 203, 2.0, 0.12, False, 1),
     (50, 1150, 80, 232, 1.4, 0.10, False, 1),
     (230, 1262, 75, 209, 1.4, 0.10, False, 1),
     (500, 1120, 70, 204, 1.3, 0.10, False, 1),
@@ -640,7 +640,7 @@ FISH = [  # x0, y0, length, heading deg (180 = left, 270 = up), speed px/frame, 
 WING_ROOT = (0.17, 0.03)
 WING_RAYS = [(142, 0.63), (149, 0.66), (156, 0.62), (163, 0.55), (170, 0.47), (177, 0.38), (184, 0.27)]
 PELV_ROOT = (-0.04, -0.06)
-PELV_RAYS = [(196, 0.25), (203, 0.22), (210, 0.17), (217, 0.11)]
+PELV_RAYS = [(190, 0.24), (196, 0.21), (202, 0.16), (208, 0.10)]
 
 
 def fin_poly(root, rays, scallop=0.86):
@@ -682,7 +682,7 @@ def fish_raster(L):
     bot = [(u, -0.85 * hh - 0.004) for u, hh in zip(us[::-1], hgt[::-1])]
     body = [top + bot]
     tail = [[(-0.37, 0.02), (-0.45, 0.05), (-0.62, 0.17), (-0.66, 0.16), (-0.55, 0.05), (-0.47, 0.0)],
-            [(-0.37, -0.01), (-0.47, 0.0), (-0.60, -0.08), (-0.76, -0.20), (-0.72, -0.20), (-0.49, -0.05), (-0.39, -0.03)]]
+            [(-0.37, -0.01), (-0.47, 0.0), (-0.60, -0.08), (-0.72, -0.17), (-0.68, -0.17), (-0.49, -0.05), (-0.39, -0.03)]]
     wing = [fin_poly(WING_ROOT, WING_RAYS)]
     pelv = [fin_poly(PELV_ROOT, PELV_RAYS, 0.8)]
     dors = [[(-0.24, 0.05), (-0.30, 0.10), (-0.34, 0.09), (-0.33, 0.03)]]
@@ -754,7 +754,7 @@ def fish_schedule(F):
     th_frames = np.array([theta_lead(f) for f in range(NF + 1)])
     rel = []
     for f_, (x0, y0, L, hd, sp, turn, wake, mir) in enumerate(FISH):
-        th_need = F.meta[f_]['th_max'] + math.radians(1.0)
+        th_need = 0.5 * (F.meta[f_]['th_max'] + F.meta[f_]['th_mean']) + math.radians(1.0)
         fr = int(np.argmax(th_frames >= th_need)) if (th_frames >= th_need).any() else NF
         rel.append(fr)
     F.reveal = rel
@@ -895,7 +895,7 @@ class Show:
         th[spray] += np.abs(RNG.normal(0, math.radians(3.0), spray.sum()))
         x = LAMP[0] - rr * np.cos(th)
         y = LAMP[1] + rr * np.sin(th)
-        ok = (th > TH0 - BEAM_W - 0.008) & (x >= 0) & (x < W - 1) & (y >= 0) & (y < H - 1)
+        ok = (th > TH0 - BEAM_W - 0.012 + 0.024 * RNG.random(nc)) & (x >= 0) & (x < W - 1) & (y >= 0) & (y < H - 1)
         x, y = x[ok], y[ok]
         d = self.newsky[y.astype(int), x.astype(int)]
         keep = RNG.random(len(x)) * dmax < d
@@ -946,7 +946,7 @@ class Show:
             while j_end < len(path):
                 qx, qy, qf = path[j_end]
                 th = math.atan2(qy - LAMP[1], -(qx - LAMP[0]))
-                if th < theta_spr(f) - math.radians(2.5) and f - qf > 10:
+                if th < theta_spr(f) - math.radians(1.0) and f - qf > 6:
                     j_end += 1
                 else:
                     break

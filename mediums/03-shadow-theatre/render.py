@@ -62,7 +62,8 @@ def build_scene():
         parts['whale'] = WH.build_whale()
         parts['fin'] = WH.build_fin()
         parts['flukes'] = WH.build_flukes()
-        parts['waveA'] = WV.build_wave('waveA', 1250, 1625, 215, 100, 21, 'jade', 'jade', phase=10, foam='saffron')
+        parts['spout'] = WH.build_spout()
+        parts['waveA'] = WV.build_wave('waveA', 1250, 1930, 215, 100, 21, 'jade', 'jade', phase=10, foam='saffron')
         parts['waveB'] = WV.build_wave('waveB', 1480, 1930, 265, 122, 22, 'indigo', 'indigo', phase=120, foam='jade')
         parts['boat'] = S.build_boat()
         parts['rower'] = S.build_rower()
@@ -78,15 +79,19 @@ def build_scene():
     nodes['whale'] = Node(p['whale'], (620, 470),
                           lambda t: (5 * sw(1, t, 2.0) + jit(t, 101, 0.6), 8 * sw(1, t, 1.0) + jit(t, 102, 0.6), 1.1 * sw(1, t) + jit(t, 103, 0.08)))
     nodes['fin'] = Node(p['fin'], WH.FIN_PIVOT,
-                        lambda t: (0, 0, 13 * sw(1, t, 0.6) + 2.5 * sw(2, t, 1.1) + jit(t, 104, 0.3)), nodes['whale'],
+                        lambda t: (0, 0, 4 + 11 * sw(1, t, 0.6) + 2.0 * sw(2, t, 1.1) + jit(t, 104, 0.3)), nodes['whale'],
                         zlift=lambda t: 16 + 14 * abs(cw(1, t, 0.6)))
     nodes['flukes'] = Node(p['flukes'], WH.FLUKE_PIVOT,
                            lambda t: (0, 0, 10 * sw(1, t, -0.9) + jit(t, 105, 0.3)), nodes['whale'],
                            zlift=lambda t: 8 + 10 * abs(cw(1, t, -0.9)))
-    nodes['cloudL'] = Node(p['cloudL'], (170, 830), lambda t: (6 * sw(1, t, 3.0), 5 * sw(1, t, 0.4), 1.5 * sw(1, t, 1.0) + jit(t, 106, 0.15)))
-    nodes['cloudR'] = Node(p['cloudR'], (905, 1030), lambda t: (-8 * sw(1, t, 1.3), 6 * sw(1, t, 2.4), -1.8 * sw(1, t, 2.0) + jit(t, 107, 0.15)))
+    nodes['spout'] = Node(p['spout'], WH.BLOWHOLE, lambda t: (0, 0, 3.5 * sw(1, t, 1.7) + 1.2 * sw(2, t, 0.3) + jit(t, 113, 0.2)), nodes['whale'],
+                          zlift=lambda t: 14 + 6 * abs(cw(1, t, 1.7)))
+    nodes['cloudL'] = Node(p['cloudL'], (170, 830), lambda t: (6 * sw(1, t, 3.0), 5 * sw(1, t, 0.4), 1.5 * sw(1, t, 1.0) + jit(t, 106, 0.15)),
+                           z=lambda t: 9 + 3 * sw(1, t, 0.2))
+    nodes['cloudR'] = Node(p['cloudR'], (905, 1030), lambda t: (-8 * sw(1, t, 1.3), 6 * sw(1, t, 2.4), -1.8 * sw(1, t, 2.0) + jit(t, 107, 0.15)),
+                           z=lambda t: 5 + 3 * sw(1, t, 1.2))
     nodes['waveA'] = Node(p['waveA'], (540, 1450), lambda t: (12 * sw(1, t), 6 * sw(2, t, 0.8), 1.6 * sw(2, t) + jit(t, 108, 0.1)))
-    nodes['waveB'] = Node(p['waveB'], (540, 1700), lambda t: (-14 * sw(1, t, 0.6), 7 * sw(2, t, 2.2), -1.8 * sw(2, t, 1.4) + jit(t, 109, 0.1)))
+    nodes['waveB'] = Node(p['waveB'], (540, 1700), lambda t: (-14 * sw(1, t, 0.6), 7 * sw(2, t, 2.2), -1.8 * sw(2, t, 1.4) + jit(t, 109, 0.1)), z=lambda t: 4.0)
     nodes['boat'] = Node(p['boat'], S.BOAT_C, lambda t: (3 * sw(1, t, 1), 8 + 6 * sw(2, t, 1.6) + jit(t, 111, 0.4), 3.5 * sw(2, t, 0.4) + jit(t, 112, 0.3)), nodes['waveA'])
     nodes['rower'] = Node(p['rower'], (265, 1234), lambda t: (0, 0, 3.0 * sw(3, t, 0.3)), nodes['boat'])
     nodes['oar'] = Node(p['oar'], S.OARLOCK, lambda t: (0, 0, 9 * sw(3, t)), nodes['boat'])
@@ -102,7 +107,7 @@ def build_scene():
         return (0, 0, np.degrees(a1 - a0))
     nodes['arm'] = Node(p['arm'], S.ROWER_SHOULDER, arm_pose, nodes['rower'])
 
-    order = ['waveB', 'waveA', 'cloudL', 'cloudR', 'whale', 'flukes', 'fin', 'boat', 'oar', 'rower', 'arm']
+    order = ['waveB', 'waveA', 'cloudL', 'cloudR', 'whale', 'spout', 'flukes', 'fin', 'boat', 'oar', 'rower', 'arm']
     rods = [  # node, attach (rest coords), bottom end function
         ('whale', (585, 520), lambda t: (470 + 30 * sw(1, t, 2.0), 2250)),
         ('whale', (975, 700), lambda t: (1060 + 25 * sw(1, t, 2.3), 2250)),
@@ -119,6 +124,7 @@ def build_scene():
 # --------------------------------------------------------------------------- static screen & stage
 
 SILL_Y = 1850
+TOP_Y = 34
 
 
 def build_static():
@@ -172,11 +178,28 @@ def build_static():
     cloth = np.where(hem, cloth * 0.72, cloth)
     stitch = (np.abs(yy - (SILL_Y - 26)) < 0.9) & ((xx % 9) < 5.5)
     cloth = np.where(stitch, cloth * 0.55, cloth)
+    # top: the cloth is laced to a beam; doubled hem, scalloped by the lacing, tension folds
+    LP = 74.0
+    xi = np.round((xx - 30) / LP) * LP + 30
+    dxl = xx - xi
+    hem_bot = TOP_Y + 20 + 5 * np.sin(np.pi * ((xx - 30) % LP) / LP) ** 2
+    them = (yy >= TOP_Y) & (yy < hem_bot)
+    cloth = np.where(them, cloth * 0.70, cloth)
+    tst = (np.abs(yy - (hem_bot - 4)) < 0.9) & ((xx % 9) < 5.5)
+    cloth = np.where(tst, cloth * 0.55, cloth)
+    ey = TOP_Y + 9
+    dy_ = yy - ey
+    rr = np.hypot(dxl, dy_)
+    ang = np.arctan2(dxl, np.maximum(dy_, 1e-3))
+    fold = np.sin(ang * 7.0 + 0.5) * np.exp(-rr / 70.0) * (dy_ > 0) * np.clip(np.abs(ang) < 1.1, 0, 1)
+    cloth *= 1 + 0.07 * fold
+    ring_ = np.abs(rr - 3.2) < 1.1
+    cloth = np.where(ring_, cloth * 0.25, cloth)
     cloth = ndi.gaussian_filter(cloth, 0.35).astype(np.float32)
     # --- the stage sill: dark lacquered wood in front of the screen
     grain = fbm((H, W), 80, 1.0)
     grain = ndi.gaussian_filter1d(grain, 14, axis=1)
-    sillc = np.array([0.050, 0.030, 0.018], np.float32)
+    sillc = np.array([0.050, 0.022, 0.009], np.float32)
     sill = sillc[None, None, :] * (1 + 0.25 * grain[..., None])
     # carved meander band, catching the light spilling from the screen
     yb = yy - SILL_Y
@@ -188,8 +211,17 @@ def build_static():
     rel = ndi.shift(relief, (-1.2, 0), order=1) - relief
     sill *= (1 + 2.2 * rel[..., None] + 0.4 * relief[..., None])
     lip = np.exp(-((yb - 3) ** 2) / 4.0)
-    sill += lip[..., None] * np.array([0.14, 0.08, 0.04])
+    sill += lip[..., None] * np.array([0.30, 0.17, 0.07])
     sillA = np.clip((yy - SILL_Y) + 0.5, 0, 1).astype(np.float32)
+    # top beam (in front of the screen), with the lacing cords wrapped over it
+    tb = np.clip(TOP_Y - yy + 0.5, 0, 1)
+    beam = sillc[None, None, :] * 0.8 * (1 + 0.3 * grain[..., None])
+    beam += np.exp(-((yy - (TOP_Y - 3)) ** 2) / 5.0)[..., None] * np.array([0.16, 0.07, 0.025])
+    cord = (np.abs(dxl - 0.25 * (yy - ey)) < 1.3) & (yy < ey - 3)
+    cordA = np.where(cord & (yy > TOP_Y - 1), 1.0, 0.0)
+    beam = np.where(cord[..., None], np.array([0.09, 0.05, 0.025]) * (0.6 + 0.4 * np.sin(yy / 3.0)[..., None] ** 2), beam)
+    sill = np.where((yy < SILL_Y - 200)[..., None], beam, sill)
+    sillA = np.maximum(sillA, np.maximum(tb, cordA)).astype(np.float32)
     sillA = ndi.gaussian_filter(sillA, 1.2)
     sill = ndi.gaussian_filter(sill, (1.2, 1.2, 0))
     d = dict(cloth=cloth, sill=sill.astype(np.float32), sillA=sillA)
@@ -246,7 +278,7 @@ def render_light(t, nodes, order, rods, static):
         # parallax: a piece lifted off the screen casts its shadow pushed away from the lamp
         corners = np.array([[P.x0, P.y0, 1], [P.x0 + P.w, P.y0, 1], [P.x0, P.y0 + P.h, 1], [P.x0 + P.w, P.y0 + P.h, 1]]).T
         sc = (M @ corners)[:2]
-        pad = 4 + 3 * 0.11 * (z + zl)
+        pad = 4 + 3 * 0.2 * (z + zl)
         xa = int(max(0, np.floor(sc[0].min() - pad))); xb = int(min(W, np.ceil(sc[0].max() + pad)))
         ya = int(max(0, np.floor(sc[1].min() - pad))); yb = int(min(H, np.ceil(sc[1].max() + pad)))
         if xb <= xa or yb <= ya:
@@ -256,13 +288,13 @@ def render_light(t, nodes, order, rods, static):
         c -= P.x0; f -= P.y0
         out = np.empty((yb - ya, xb - xa, 3), np.float32)
         warp3(P.T, out, float(xa), float(ya), a, b, c, d, e, f, 1.0)
-        sig0 = 0.11 * z
+        sig0 = 0.2 * z
         if P.lift is not None and zl > 0:
             lm = np.empty((yb - ya, xb - xa, 1), np.float32)
             warp3(P.lift[..., None], lm, float(xa), float(ya), a, b, c, d, e, f, 0.0)
             lm = lm[..., 0]
             o = 1 - out
-            sig1 = 0.11 * (z + zl)
+            sig1 = 0.2 * (z + zl)
             ob = ndi.gaussian_filter(o, (sig1, sig1, 0))
             om = ndi.gaussian_filter(o, (sig1 * 0.45, sig1 * 0.45, 0))
             lmb = ndi.gaussian_filter(lm, sig1)
@@ -327,7 +359,8 @@ def post(light, static, t, frame_seed, exposure=4.6):
 
 def render_frame(i, nodes, order, rods, static):
     t = i / 30.0
-    light = render_light(t, nodes, order, rods, static)
+    # 180-degree shutter: average two sub-frame exposures for a touch of motion blur
+    light = 0.5 * (render_light(t - 1 / 120, nodes, order, rods, static) + render_light(t + 1 / 120, nodes, order, rods, static))
     return post(light, static, t, 1000 + i)
 
 

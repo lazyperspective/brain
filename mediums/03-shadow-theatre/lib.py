@@ -110,7 +110,7 @@ HIDE = np.array([0.56, 0.37, 0.21], np.float32)
 DYES = {
     'red':     np.array([0.94, 0.12, 0.05], np.float32),
     'saffron': np.array([1.00, 0.76, 0.18], np.float32),
-    'jade':    np.array([0.13, 0.85, 0.30], np.float32),
+    'jade':    np.array([0.09, 0.66, 0.34], np.float32),
     'indigo':  np.array([0.08, 0.32, 0.95], np.float32),
     'ink':     np.array([0.030, 0.018, 0.012], np.float32),
 }
@@ -212,6 +212,15 @@ class Part:
     def from_np(self, arr):
         return Image.fromarray((arr.astype(np.uint8) * 255))
 
+    def wob(self, amp=0.3, seed=0):
+        """Smooth multiplicative noise at supersampled res (for hand-painted line widths)."""
+        h, w = self.h // 4 + 2, self.w // 4 + 2
+        n = fbm((h, w), self.seed * 13 + seed + 99, 2.4)
+        n = ndi.zoom(n, (self.h * self.ss / h, self.w * self.ss / w), order=1)[:self.h * self.ss, :self.w * self.ss]
+        out = np.ones((self.h * self.ss, self.w * self.ss), np.float32)
+        out[:n.shape[0], :n.shape[1]] = 1 + amp * n
+        return out
+
     def dist_inside(self, layer='leather'):
         """Distance (in screen px) from the edge, inside the silhouette."""
         return ndi.distance_transform_edt(self.np(layer)).astype(np.float32) / self.ss
@@ -219,6 +228,21 @@ class Part:
     # -- finalize to a transmission map
     def finalize(self, thick_amp=0.10, grain=0.06):
         size = (self.w, self.h)
+
+        # hand-cut wobble: displace every layer by the same small smooth field
+        S_ = self.ss
+        sd0 = self.seed * 101 + 5
+        dxl = fbm((self.h, self.w), sd0, 1.6, fmin=0.02, fmax=0.25)
+        dyl = fbm((self.h, self.w), sd0 + 1, 1.6, fmin=0.02, fmax=0.25)
+        dx = ndi.zoom(dxl, S_, order=1) * 0.35 * S_
+        dy = ndi.zoom(dyl, S_, order=1) * 0.35 * S_
+        yy, xx = np.mgrid[0:self.h * S_, 0:self.w * S_].astype(np.float32)
+        coords = np.array([yy + dy[:yy.shape[0], :yy.shape[1]], xx + dx[:yy.shape[0], :yy.shape[1]]])
+        del yy, xx, dx, dy
+        for k in list(self.layers):
+            a = np.asarray(self.layers[k])
+            self.layers[k] = Image.fromarray(ndi.map_coordinates(a, coords, order=1, mode='nearest'))
+        del coords
 
         def get(n):
             if n not in self.layers:
@@ -241,7 +265,14 @@ class Part:
             wgt = np.clip(get(c), 0, 1)
             if c == 'ink':
                 continue
-            strength = 1.0 + 0.28 * fbm((self.h, self.w), sd + 10 + i, 2.2) if wgt.any() else 1.0
+            if wgt.any():
+                rs = np.random.default_rng(sd + 30 + i).standard_normal((self.h, self.w)).astype(np.float32)
+                ang = (sd * 37 + i * 53) % 180
+                st = ndi.rotate(ndi.gaussian_filter(ndi.rotate(rs, ang, reshape=False, order=1), (1.5, 14)), -ang, reshape=False, order=1)
+                st /= st.std() + 1e-9
+                strength = 1.0 + 0.20 * fbm((self.h, self.w), sd + 10 + i, 2.2) + 0.08 * st
+            else:
+                strength = 1.0
             Tc += wgt[..., None] * DYES[c][None, None, :] ** np.clip(strength, 0.4, 2)[..., None]
             wsum += wgt
         wsum = np.clip(wsum, 0, 1)

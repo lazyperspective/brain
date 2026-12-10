@@ -20,7 +20,9 @@
 5. Trail: the first version was a narrow zig-zag "ladder" hanging under the belly. A literal wingtip-path version read as stray vertical scribbles. The final version (`r9_f090.png`) is a tapering woven ribbon in offset stitching, which reads as string art.
 
 ## Render time
-RENDER_TIME
+Full clip: 337 s (about 2.25 s per frame, 1080x1920, nice -n 10, one process, numba single-thread, 3 heron sub-frames for motion blur) piped straight into libx264 (CRF 18, yuv420p, +faststart). Peak memory is well under 1 GB. The moon thread sequence (greedy, 560 chords) is precomputed in under 1 s by `moon.py`, and the wood is cached on first run.
+
+Reproduce: `python3 moon.py && python3 render.py video out/clip.mp4` (still: `python3 render.py still 149 out/still.png`).
 
 ## Honest weaknesses
 - The heron is more convincing in flight than at the start. The opening standing pose with half-raised wings is stiff, and the downstroke frames briefly wrap the body in a wing "cloak".

@@ -116,9 +116,9 @@ PROFILE = curve_vu(PROFILE_VU, 16)
 YP = func_of_x(PROFILE)                      # silhouette y(x)
 FIG = smoothstep(-1.2, 1.2, YY - YP[None, :])  # 1 below silhouette
 
-HAIRLINE_VU = [(0.0, 0.035), (0.03, -0.07), (0.10, -0.20), (0.22, -0.28), (0.34, -0.32),
-               (0.40, -0.38), (0.435, -0.50), (0.47, -0.60), (0.54, -0.665), (0.66, -0.69),
-               (0.80, -0.67), (0.95, -0.63), (1.10, -0.59), (1.30, -0.56), (1.6, -0.53)]
+HAIRLINE_VU = [(0.0, 0.035), (0.03, -0.07), (0.10, -0.20), (0.22, -0.28), (0.34, -0.33),
+               (0.42, -0.40), (0.52, -0.44), (0.64, -0.465), (0.74, -0.50), (0.84, -0.575),
+               (0.95, -0.61), (1.10, -0.59), (1.30, -0.56), (1.6, -0.53)]
 HAIRLINE = curve_vu(HAIRLINE_VU, 16)
 YH = func_of_x(HAIRLINE)
 YH[: int(X0)] = YP[: int(X0)]
@@ -128,8 +128,8 @@ SKULL_R = np.array([0.64 * FH, 0.53 * FH])
 EYE = np.array(fv(0.432, -0.105))            # closed eye, lash line centre
 EAR_C = np.array(fv(0.555, -0.515))
 EAR_ANG = -0.22
-CENTERLINE = catmull([(300, 1250), (360, 1390), (500, 1500), (560, 1610), (490, 1720),
-                      (405, 1820), (430, 1990)], 20)
+CENTERLINE = catmull([(320, 1250), (400, 1390), (560, 1500), (630, 1610), (560, 1720),
+                      (470, 1820), (500, 1990)], 20)
 
 
 def skin_mask():
@@ -308,7 +308,7 @@ def hair(vx, vy):
     for i in range(nS):
         path = np.vstack([bw[i, ::-1], fw[i, 1:]])
         # stop strands that leave the hair
-        inside = ndi.map_coordinates(region, [np.clip(path[:, 1], 0, H - 1), np.clip(path[:, 0], 0, W - 1)], order=1) > 0.3
+        inside = ndi.map_coordinates(region * (1 - SKIN), [np.clip(path[:, 1], 0, H - 1), np.clip(path[:, 0], 0, W - 1)], order=1) > 0.5
         if inside.sum() < 10:
             continue
         idx = np.nonzero(inside)[0]
@@ -321,7 +321,7 @@ def hair(vx, vy):
         th = tg[:, 0] * HXY[0] + tg[:, 1] * HXY[1]
         spec = (1 - th * th) ** 4
         arc = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))])
-        val = bright[i] * smoothstep(0, 40, arc) * smoothstep(0, 60, arc[-1] - arc) * (0.22 + 0.95 * spec)
+        val = bright[i] * (0.15 + 0.85 * smoothstep(10, 70, arc)) * smoothstep(0, 60, arc[-1] - arc) * (0.22 + 0.95 * spec)
         dp, dv = densify(path, val)
         splat(acc, dp, dv)
     acc = ndi.gaussian_filter(acc, 0.75)
@@ -336,7 +336,8 @@ def hair(vx, vy):
         (0.45 + 0.4 * smoothstep(-0.7, 1.0, fbm(170, 41, 3)))
     vol = vol * (1 - 0.55 * np.exp(-np.clip(YY - YH[None, :], 0, None) / 45.0) * smoothstep(X0 + 120, X0 + 300, XX))
     edge = smoothstep(0.0, 0.25, region)
-    lum = (0.05 + 0.10 * vol) * edge + 0.80 * s * (0.30 + 0.70 * vol) * edge
+    rim = 0.30 * np.exp(-DPROF / 14.0) * smoothstep(X0 + 5, X0 - 40, XX)   # moonlit crown
+    lum = (0.05 + 0.10 * vol) * edge + 0.80 * s * (0.30 + 0.70 * vol + rim * 2) * edge + rim * edge
     return np.clip(lum, 0, 1).astype(np.float32), region, strands
 
 
@@ -361,7 +362,7 @@ def face_relief():
     z -= 30 * np.exp(-dhs / 32.0) * smoothstep(X0, X0 + 40, XX)
     ex, ey = EYE
     z -= 24 * gblob(ex - 4, ey - 10, 54, 40, 0.3)                  # orbit
-    z += 15 * gblob(ex - 10, ey - 6, 25, 16, 0.6)                  # closed lid on the eyeball
+    z += 17 * gblob(ex - 12, ey - 6, 28, 18, 0.6)                  # closed lid on the eyeball
     brow = curve_vu([(0.300, -0.010), (0.318, -0.060), (0.335, -0.110), (0.36, -0.160)], 10)
     z += 7 * soft_stroke(brow, 14)
     nose_poly = curve_vu([(0.378, 0.046), (0.50, 0.105), (0.60, 0.182), (0.638, 0.148),
@@ -393,7 +394,7 @@ def face_relief():
     jx = func_of_y(jaw)
     neck = smoothstep(-20, 22, XX - jx[:, None])
     z -= 26 * neck
-    z += ear_relief()
+    z += 4 * gblob(*fv(0.70, -0.47), 22, 14)   # ear lobe peeking from the hair
     z += 22 * neck * np.clip(DPROF / 80.0, 0, 1) ** 0.5 * smoothstep(1.0, 1.2, (XX - X0) / FH)
     z -= 10 * gblob(*fv(0.20, -0.20), 70, 55)                       # temple
     return ndi.gaussian_filter(z, 1.4)
@@ -444,22 +445,22 @@ def face_skin():
     # lashes and lid line are drawn, not modelled
     ex, ey = EYE
     lash = curve_vu([(0.418, -0.050), (0.432, -0.080), (0.438, -0.112), (0.436, -0.140)], 10)
-    L -= 0.30 * soft_stroke(lash, 3.2)
-    L -= 0.10 * soft_stroke(lash + np.array([5.0, -3.0]), 6.0)
+    L -= 0.42 * soft_stroke(lash, 3.4)
+    L -= 0.14 * soft_stroke(lash + np.array([6.0, 0.0]), 7.0)
     lashes = np.zeros((H, W), np.float32)
     for t in np.linspace(0.04, 0.96, 15):
         i = int(t * (len(lash) - 1))
         p = lash[i]
         ang = np.deg2rad(-30 + 22 * t)
-        ln = 8 + 7 * np.sin(np.pi * t)
+        ln = 11 + 9 * np.sin(np.pi * t)
         q = p + ln * np.array([np.cos(ang), np.sin(ang)])
         mid = p + 0.55 * ln * np.array([np.cos(ang + 0.3), np.sin(ang + 0.3)])
         lashes = np.maximum(lashes, soft_stroke(np.array([p, mid, q]), 1.6))
-    L -= 0.16 * ndi.gaussian_filter(lashes, 1.2)
+    L -= 0.30 * ndi.gaussian_filter(lashes, 1.0)
     crease = curve_vu([(0.392, -0.045), (0.397, -0.085), (0.405, -0.125), (0.418, -0.150)], 10)
     L -= 0.12 * soft_stroke(crease, 2.5)
     brow = curve_vu([(0.300, -0.010), (0.318, -0.060), (0.335, -0.110), (0.36, -0.160)], 10)
-    L -= 0.08 * soft_stroke(brow, 8)
+    L -= 0.16 * soft_stroke(brow, 9)
     L -= 0.35 * gblob(*fv(0.652, 0.072), 7, 4, 0.5)                 # nostril
     L -= 0.06 * np.exp(-(dist_to_poly(curve_vu([(0.700, 0.072), (0.722, 0.090), (0.745, 0.086), (0.760, 0.068), (0.778, 0.077), (0.800, 0.080), (0.825, 0.062)], 8)) / 18.0) ** 2) \
         * smoothstep(0.69, 0.71, (XX - X0) / FH) * smoothstep(0.835, 0.815, (XX - X0) / FH)
@@ -473,8 +474,8 @@ def build_face():
     hl, region, strands = hair(vx, vy)
     skin = face_skin()
     void = 0.06 + 0.015 * fbm(200, 77, 2)
-    sh = gblob(1080, 1330, 260, 150, -0.25)
-    void = void + 0.16 * sh * smoothstep(1180, 1300, YY) * (0.6 + 0.4 * np.clip(-(YY - 1250) / 120, 0, 1))
+    sh = gblob(1080, 1330, 300, 170, -0.25)
+    void = void + 0.24 * sh * smoothstep(1180, 1300, YY) * (0.6 + 0.4 * np.clip(-(YY - 1250) / 120, 0, 1))
     body = region * hl + (1 - region) * void
     sk_soft = ndi.gaussian_filter(SKIN, 1.2)
     fig = sk_soft * skin + (1 - sk_soft) * body
@@ -544,8 +545,8 @@ def build_mountains(sk, strands):
     mL = mL * (1 - 0.45 * depth_fade) + 0.16 * depth_fade
     mL += 0.10 * np.exp(-np.clip(dR, 0, None) / 4.0) * smoothstep(X0, X0 + 40, XX)
     ex, ey = EYE
-    cirq = gblob(ex - 4, ey - 4, 48, 38, 0.25)
-    mL = mL * (1 - 0.85 * cirq)
+    cirq = gblob(ex - 4, ey - 2, 58, 44, 0.25)
+    mL = mL * (1 - 0.9 * cirq)
     # forest belt at the foot of the massif
     fb = smoothstep(YH[None, :] - 110, YH[None, :] - 10, YY)
     speck = np.clip(noise(4, 107), 0, None) * 0.05
@@ -589,6 +590,8 @@ def build_mountains(sk, strands):
         lay = val * (0.85 + 0.3 * np.exp(-dd / 40.0)) + rim + speck * 0.8
         lay = lay + 0.14 * smoothstep(50, 200, dd) * (1 - k / 9)
         lay = lay * (0.85 + 0.15 * smoothstep(-1, 1, fbm(50, 240 + k, 3)))
+        firs = np.clip(noise(5 + k * 0.6, 260 + k, (2.6, 0.5)), -1, 2) * (0.035 + 0.01 * k)
+        lay = lay + firs * smoothstep(0, 25, dd)
         m = m * (1 - msk) + msk * lay
     # river along the centreline, widening toward us
     dcl = dist_to_poly(cl)
@@ -620,8 +623,12 @@ def build_mountains(sk, strands):
 def window_mask():
     ex, ey = EYE
     wx, wy = ex - 6, ey - 2
-    rect = smoothstep(5.5, 4.0, np.abs(XX - wx)) * smoothstep(7.0, 5.5, np.abs(YY - wy))
-    glow = np.exp(-(np.hypot(XX - wx, (YY - wy) * 0.9) / 22.0) ** 1.5)
+    rect = smoothstep(8.5, 7.0, np.abs(XX - wx)) * smoothstep(10.0, 8.5, np.abs(YY - wy))
+    # mullions: one pin wide
+    mull = np.maximum(smoothstep(1.8, 0.8, np.abs(XX - wx)), smoothstep(1.8, 0.8, np.abs(YY - wy + 1)))
+    rect = rect * (1 - 0.75 * mull)
+    glow = np.exp(-(np.hypot(XX - wx, (YY - wy) * 0.9) / 26.0) ** 1.4)
+    glow += 0.6 * np.exp(-(np.abs(XX - wx) / 16.0) ** 2 - np.clip(YY - wy - 10, 0, None) / 40.0) * (YY > wy + 8)
     return rect.astype(np.float32), glow.astype(np.float32)
 
 

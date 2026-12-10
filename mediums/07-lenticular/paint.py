@@ -340,8 +340,8 @@ def volcano_layer(state, paths):
         haze_c = col('9fd8f4')
     elif state == 'erupt':
         rock_l, rock_d = col('7a3424'), col('170a0e')
-        veg_l, veg_d = col('4a4418'), col('0c0e08')
-        haze_c = col('c0401a')
+        veg_l, veg_d = col('2a2410'), col('070605')
+        haze_c = col('8a2414')
     else:
         rock_l, rock_d = col('e6a0a8'), col('5a2a4c')
         veg_l, veg_d = col('9cee52'), col('0f4c2c')
@@ -396,16 +396,16 @@ def volcano_layer(state, paths):
         cv = Canvas()
         for p in paths:
             for i in range(len(p) - 1):
-                cv.line([p[i], p[i + 1]], C8(col('1f6a2a')), 6 + i * 0.07)
+                cv.line([p[i], p[i + 1]], C8(col('1f6a2a')), 7 + i * 0.12)
         for p in paths:
             for i in range(0, len(p)):
                 x, y = p[i]
-                w = 3 + i * 0.045
-                for k in range(2):
+                w = 3.5 + i * 0.08
+                for k in range(3):
                     fx = x + rr.normal(0, w * 0.45)
                     fy = y + rr.normal(0, 2)
                     pc, cc = FLOWER_PALETTE[rr.integers(len(FLOWER_PALETTE))]
-                    flower(cv, fx, fy, rr.uniform(2.6, 4.6) + i * 0.012, rr.uniform(0, 6.3), shade_jitter(pc, rr), cc)
+                    flower(cv, fx, fy, rr.uniform(2.6, 4.4) + i * 0.014, rr.uniform(0, 6.3), shade_jitter(pc, rr), cc)
         L.paint_rgba(cv.rgba())
     return L
 
