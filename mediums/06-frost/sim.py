@@ -13,8 +13,8 @@ W, H = 1080, 1920
 HERE = os.path.dirname(os.path.abspath(__file__))
 WORK = os.path.join(HERE, 'work')
 
-TREE, STAG, GROUND, STAR, CORNER, ANTLER = range(6)
-NM, NL = 6, 4
+TREE, STAG, GROUND, STAR, CORNER, ANTLER, SKY = range(7)
+NM, NL = 7, 4
 
 
 @nb.njit(cache=True)
@@ -91,7 +91,7 @@ def simulate(G, occ, seeds, paths, pstart, plen,
                         break
                 bcur[i] = c
                 dx = paths[p0 + c, 0] - bx[i]; dy = paths[p0 + c, 1] - by[i]
-                if c >= n - 1 and dx * dx + dy * dy < (spd * 1.5) ** 2:
+                if c >= n - 1 and dx * dx + dy * dy < 100.0:
                     continue
                 des = math.atan2(dy, dx)
                 d = angdiff(a, des)
@@ -114,6 +114,8 @@ def simulate(G, occ, seeds, paths, pstart, plen,
             if (not guided) and P_ignmask[m] == 0:
                 if G[int(ny), int(nx)] < bthr[i]:
                     continue
+            if guided and m == 0 and G[int(ny), int(nx)] < 0.05 and blen[i] > 30:
+                continue
             wv = P_wid[m, L] * bscl[i]
             if (not guided) and blen[i] > 2.0:
                 hit = False
@@ -205,7 +207,7 @@ def capsule_sdf(X, Y, a, b, ra, rb):
     ax, ay = a; bx_, by_ = b
     pax, pay = X - ax, Y - ay
     bax, bay = bx_ - ax, by_ - ay
-    h = np.clip((pax * bax + pay * bay) / (bax * bax + bay * bay), 0, 1)
+    h = np.clip((pax * bax + pay * bay) / (bax * bax + bay * bay + 1e-9), 0, 1)
     d = np.hypot(pax - bax * h, pay - bay * h)
     return d - (ra + (rb - ra) * h)
 
@@ -252,43 +254,53 @@ def build():
     n2 = fbm((H, W), 18, 3, seed=2)
 
     # ---------------- stag (facing left), capsules: (a, b, ra, rb)
-    body = [((470, 1225), (770, 1215), 92, 86),
-            ((520, 1268), (720, 1262), 70, 66),
-            ((455, 1205), (400, 1010), 70, 44),   # neck
-            ((405, 985), (305, 1018), 44, 22),    # head
-            ((300, 1018), (286, 1026), 22, 17),   # muzzle
-            ((415, 965), (465, 940), 9, 5),       # ear
-            ((468, 1285), (478, 1425), 34, 15),   # front leg 1
-            ((478, 1425), (470, 1588), 14, 9),
-            ((515, 1290), (538, 1415), 30, 13),   # front leg 2 (slightly forward stepping)
-            ((538, 1415), (528, 1586), 12, 8),
-            ((752, 1235), (790, 1410), 62, 17),   # hind leg 1 (thigh -> hock)
-            ((790, 1410), (772, 1588), 15, 9),
-            ((715, 1250), (738, 1418), 52, 15),   # hind leg 2
-            ((738, 1418), (730, 1586), 13, 8),
-            ((845, 1188), (858, 1222), 11, 6),    # tail
+    body = [((470, 1262), (790, 1246), 92, 86),     # torso
+            ((478, 1268), (478, 1268), 102, 102),   # deep chest
+            ((790, 1236), (790, 1236), 90, 90),     # rump
+            ((520, 1188), (610, 1180), 40, 34),     # withers
+            ((470, 1225), (418, 1080), 76, 56),     # neck (arched)
+            ((418, 1080), (378, 990), 56, 44),
+            ((382, 962), (300, 996), 44, 27),       # head
+            ((372, 952), (372, 952), 38, 38),       # forehead
+            ((362, 994), (298, 1010), 30, 20),      # jaw
+            ((300, 996), (256, 1012), 27, 19),      # muzzle
+            ((400, 950), (456, 916), 13, 4),        # ears
+            ((390, 944), (428, 904), 11, 4),
+            ((468, 1320), (482, 1462), 34, 14),     # near front leg
+            ((482, 1462), (470, 1572), 13, 10),
+            ((470, 1572), (462, 1594), 10, 9),
+            ((512, 1322), (526, 1464), 28, 13),     # far front leg
+            ((526, 1464), (518, 1574), 12, 9),
+            ((518, 1574), (510, 1594), 9, 8),
+            ((792, 1262), (796, 1372), 70, 40),     # near hind: thigh
+            ((796, 1372), (822, 1468), 38, 15),     #   gaskin -> hock
+            ((822, 1468), (804, 1594), 14, 9),      #   cannon
+            ((748, 1282), (758, 1382), 52, 30),     # far hind
+            ((758, 1382), (780, 1474), 28, 13),
+            ((780, 1474), (768, 1594), 12, 8),
+            ((852, 1206), (864, 1240), 11, 6),      # tail
             ]
     sd = np.full((H, W), 1e4, np.float32)
     for a, b, ra, rb in body:
-        sd = smin(sd, capsule_sdf(X, Y, a, b, ra, rb), 14.0)
+        sd = smin(sd, capsule_sdf(X, Y, a, b, ra, rb), 12.0)
     stag_sdf = sd + 2.0 * n2
 
-    # antlers: list of (points, radius); the stems follow these paths
-    near_beam = [(392, 955), (402, 900), (425, 840), (445, 775), (452, 705), (444, 640), (458, 585), (480, 545)]
-    far_beam = [(420, 952), (450, 905), (492, 850), (525, 785), (545, 715), (555, 650), (585, 600), (615, 572)]
-    tines = [  # (beam, fraction-anchor point, path)
-        ('n', [(398, 918), (365, 892), (335, 880), (306, 868)]),           # brow tine near
-        ('n', [(412, 872), (380, 838), (355, 822), (332, 815)]),           # bez
-        ('n', [(448, 755), (418, 722), (396, 700), (385, 672)]),           # trez
-        ('n', [(448, 640), (420, 610), (408, 575), (404, 540)]),           # crown
-        ('n', [(452, 600), (440, 560), (440, 515)]),
-        ('n', [(462, 580), (500, 540), (520, 505)]),
-        ('f', [(440, 925), (418, 888), (405, 858)]),                       # far brow
-        ('f', [(472, 875), (452, 835), (440, 805)]),
-        ('f', [(533, 760), (520, 718), (515, 684)]),
-        ('f', [(556, 650), (545, 605), (548, 570)]),
-        ('f', [(570, 618), (600, 590), (612, 552)]),
-        ('f', [(600, 590), (645, 575), (668, 548)]),
+    # antlers ("royal" crown, the low sun sits between the beams)
+    near_beam = [(378, 948), (390, 880), (408, 812), (417, 742), (410, 672), (424, 612), (448, 562)]
+    far_beam = [(404, 944), (440, 882), (490, 822), (538, 762), (562, 692), (568, 622), (598, 572)]
+    tines = [
+        ('n', [(384, 922), (345, 896), (302, 880)]),            # brow
+        ('n', [(394, 862), (352, 838), (322, 832)]),            # bez
+        ('n', [(414, 772), (372, 744), (350, 712)]),            # trez
+        ('n', [(412, 654), (384, 616), (372, 574)]),            # crown
+        ('n', [(424, 612), (416, 562), (424, 520)]),
+        ('n', [(440, 576), (470, 538), (484, 500)]),
+        ('f', [(414, 926), (388, 892), (374, 860)]),
+        ('f', [(452, 866), (428, 834), (418, 804)]),
+        ('f', [(536, 764), (520, 722), (518, 686)]),
+        ('f', [(566, 662), (552, 616), (554, 574)]),
+        ('f', [(570, 624), (604, 590), (616, 548)]),
+        ('f', [(596, 576), (640, 560), (668, 530)]),
     ]
     ant_paths = [smooth_path(near_beam), smooth_path(far_beam)]
     ant_kind = ['beam', 'beam']
@@ -311,6 +323,7 @@ def build():
     G = np.zeros((H, W), np.float32)
     G = np.maximum(G, (stag_sdf < 0).astype(np.float32))
     G = np.maximum(G, (ant_sdf < 0).astype(np.float32))
+    G[np.hypot(X - 352, Y - 966) < 6.5] = 0.0          # the eye stays clear glass
 
     # ---------------- ground band
     gx = np.arange(W)
@@ -337,8 +350,14 @@ def build():
         m = (np.abs(X - tx) < hw) & valid
         treeG = np.maximum(treeG, m.astype(np.float32))
         sway = rng.uniform(-1, 1)
-        pts = [(tx + sway * 6 * np.sin(t * 3 + sway), ty - t * th) for t in np.linspace(0, 1, 12)]
-        tree_paths.append(smooth_path(pts))
+        ph = rng.uniform(0, 6.28)
+        pts = [(tx + sway * 9 * np.sin(t * 4.5 + ph) + 5 * np.sin(t * 11 + 2 * ph), ty - t * th) for t in np.linspace(0, 1, 16)]
+        tp = smooth_path(pts)
+        fs = figure_sdf[np.clip(tp[:, 1].astype(int), 0, H - 1), np.clip(tp[:, 0].astype(int), 0, W - 1)]
+        bad = np.nonzero(fs < 18)[0]
+        if len(bad):
+            tp = tp[:max(2, bad[0])]
+        tree_paths.append(tp)
     G = np.maximum(G, treeG * halo)
 
     # ---------------- top corners / edges (window frame frost)
@@ -375,17 +394,18 @@ def build():
         add_seed(p[0][0], p[0][1], ang, mode, pid, STAG_T0 + t0, 1e9, scale, 1e9, 0, t0)
         return path_len(p)
 
-    stag_stem([(452, 1225), (560, 1210), (680, 1205), (850, 1195)], 0)
-    stag_stem([(470, 1170), (580, 1150), (700, 1148), (820, 1165)], 8)
-    stag_stem([(470, 1280), (580, 1300), (700, 1295), (800, 1280)], 12)
-    stag_stem([(462, 1250), (420, 1120), (400, 1030), (395, 990)], 5)  # neck
-    stag_stem([(400, 990), (360, 1000), (320, 1015), (282, 1027)], 5 + 130)  # head
-    stag_stem([(470, 1270), (476, 1420), (470, 1592)], 30)
-    stag_stem([(515, 1280), (538, 1415), (528, 1590)], 40)
-    stag_stem([(752, 1215), (790, 1410), (772, 1592)], 140)
-    stag_stem([(715, 1240), (738, 1418), (730, 1590)], 125)
-    stag_stem([(835, 1185), (860, 1225)], 190)
-    stag_stem([(410, 970), (465, 938)], 150)
+    stag_stem([(452, 1250), (560, 1262), (680, 1258), (800, 1240), (858, 1215)], 0)        # mid body
+    stag_stem([(470, 1200), (540, 1180), (650, 1178), (760, 1186), (845, 1200)], 10)       # spine
+    stag_stem([(452, 1312), (560, 1340), (680, 1338), (770, 1310)], 14)                    # belly
+    stag_stem([(480, 1250), (440, 1150), (405, 1060), (382, 985)], 4)                      # neck
+    stag_stem([(386, 975), (340, 985), (296, 998), (258, 1010)], 4 + 135)                  # head
+    stag_stem([(400, 955), (452, 918)], 150)                                               # ears
+    stag_stem([(392, 948), (426, 906)], 155)
+    stag_stem([(468, 1300), (482, 1462), (470, 1572), (462, 1592)], 30)                    # legs
+    stag_stem([(512, 1305), (526, 1464), (518, 1574), (510, 1592)], 40)
+    stag_stem([(780, 1235), (796, 1372), (822, 1468), (804, 1592)], 150)
+    stag_stem([(740, 1255), (758, 1382), (780, 1474), (768, 1592)], 135)
+    stag_stem([(850, 1200), (864, 1240)], 200)
     # antlers
     ant_t0 = 175
     beam_t = {}
@@ -440,11 +460,11 @@ def build():
     rng.shuffle(cand)
     placed = []
     for (cy, cx) in cand:
-        if len(placed) > 70:
+        if len(placed) > 40:
             break
         if cy > 1500:
             continue
-        if all((cy - py) ** 2 + (cx - px) ** 2 > 90 ** 2 for py, px in placed):
+        if all((cy - py) ** 2 + (cx - px) ** 2 > 120 ** 2 for py, px in placed):
             placed.append((cy, cx))
     for (cy, cx) in placed:
         r = rng.uniform(5, 26) * (1.0 if rng.random() < 0.7 else 0.5)
@@ -452,9 +472,17 @@ def build():
         t0 = rng.uniform(0, 200)
         d = rng.uniform(0, 300)
         rid_first = len(root_delay)
+        if rng.random() < 0.35:
+            # a stray little fern feather instead of a star
+            add_seed(cx + 0.5, cy + 0.5, rng.uniform(-math.pi, math.pi), SKY, -1, t0, 1e9, rng.uniform(0.5, 0.8),
+                     rng.uniform(25, 70), 0, d)
+            continue
+        arms = 6
         for k in range(6):
+            if arms == 3 and k % 2:
+                continue
             add_seed(cx + 0.5, cy + 0.5, a0 + k * math.pi / 3, STAR, -1, t0, 1e9, r / 20.0,
-                     r * rng.uniform(0.8, 1.1), 0, d)
+                     r * rng.uniform(0.35, 1.1), 0, d)
 
     seeds = np.array(seeds, np.float64)
     order = np.argsort(seeds[:, 6], kind='stable')
@@ -474,8 +502,8 @@ def params():
     z = lambda: np.zeros((NM, NL))
     P = dict(spd=z(), wid=z(), spc=z(), cang=z(), mlo=z(), mhi=z(), droop=z(), nz=z(), fork=z(),
              pair=np.zeros((NM, NL), np.int32), curv=z())
-    maxlev = np.array([3, 3, 3, 2, 3, 2], np.int32)
-    ign = np.array([0, 0, 0, 1, 0, 0], np.int32)
+    maxlev = np.array([3, 3, 3, 2, 3, 2, 3], np.int32)
+    ign = np.array([0, 0, 0, 1, 0, 0, 1], np.int32)
     d60 = math.radians(60)
     for m in range(NM):
         P['spd'][m] = [2.0, 0.8, 0.45, 0.35]
@@ -493,21 +521,21 @@ def params():
     P['spc'][TREE] = [8.5, 3.6, 3.0, 3]
     P['mlo'][TREE] = [1e9, 400, 5, 2]
     P['mhi'][TREE] = [1e9, 400, 12, 4]
-    P['wid'][TREE] = [2.4, 1.4, 0.9, 0.6]
+    P['wid'][TREE] = [2.0, 1.4, 0.9, 0.6]
     # stag: fur-like feathers, fill to the silhouette
     P['spd'][STAG] = [2.0, 0.9, 0.5, 0.35]
     P['cang'][STAG] = [math.radians(62), d60, d60, d60]
     P['spc'][STAG] = [4.2, 3.6, 3.0, 3]
     P['mlo'][STAG] = [1e9, 400, 5, 2]
     P['mhi'][STAG] = [1e9, 400, 12, 5]
-    P['wid'][STAG] = [2.6, 1.45, 0.9, 0.6]
+    P['wid'][STAG] = [1.9, 1.45, 0.9, 0.6]
     # antlers: thick beam with short frosty barbs
     P['spd'][ANTLER] = [1.6, 0.45, 0.35, 0.3]
-    P['wid'][ANTLER] = [3.6, 1.3, 0.8, 0.6]
+    P['wid'][ANTLER] = [4.4, 1.4, 0.9, 0.6]
     P['spc'][ANTLER] = [3.2, 3.0, 3, 3]
     P['cang'][ANTLER] = [math.radians(58), d60, d60, d60]
     P['mlo'][ANTLER] = [1e9, 6, 3, 2]
-    P['mhi'][ANTLER] = [1e9, 16, 6, 3]
+    P['mhi'][ANTLER] = [1e9, 22, 7, 3]
     # ground: wild branching hoar
     P['fork'][GROUND] = [0.0, 0.05, 0, 0]
     P['spd'][GROUND] = [1.6, 0.8, 0.45, 0.35]
@@ -517,6 +545,9 @@ def params():
     P['fork'][CORNER] = [0.0, 0.06, 0, 0]
     P['curv'][CORNER] = [0.004, 0.004, 0.004, 0]
     P['mhi'][CORNER] = [1e9, 140, 16, 6]
+    P['curv'][SKY] = [0.006, 0.004, 0.004, 0]
+    P['mhi'][SKY] = [1e9, 30, 10, 4]
+    P['mlo'][SKY] = [1e9, 8, 4, 2]
     # stars
     P['spd'][STAR] = [0.6, 0.3, 0.25, 0.2]
     P['wid'][STAR] = [1.5, 0.8, 0.6, 0.5]
@@ -542,7 +573,7 @@ def run():
     D = {k: v for k, v in zip(names, out)}
     print('sim', time.time() - t, 'segs', len(D['x0']), 'branches', len(D['blen']), 'iters', D['iters'])
     D['root_delay'] = C['root_delay']
-    for k in ('figure_sdf', 'stag_sdf'):
+    for k in ('figure_sdf', 'stag_sdf', 'ground', 'G'):
         D[k] = C[k].astype(np.float16)
     np.savez_compressed(os.path.join(WORK, 'sim.npz'), **D)
     return D

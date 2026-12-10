@@ -63,25 +63,46 @@ def make_table():
         return np.load(path)
     n = TN
     yy, xx = np.mgrid[0:n, 0:n].astype(np.float32)
-    # rotate grain ~12 degrees
-    th = math.radians(12)
-    gx = xx * math.cos(th) + yy * math.sin(th)
-    gy = -xx * math.sin(th) + yy * math.cos(th)
-    warp = fbm(n, n, 400, 5, 3) * 90 + fbm(n, n, 60, 3, 5) * 10
-    rings = np.sin((gy + warp) * 0.11 + fbm(n, n, 900, 3, 7) * 20)
-    fine = fbm(n, n, 6, 2, 9, aniso=30)   # pores streak along grain (x)
-    fine = ndimage.rotate(fine, 0, reshape=False)
-    late = np.clip(rings, 0, 1) ** 2
-    base = np.array([0.36, 0.19, 0.09], np.float32)
-    dark = np.array([0.17, 0.08, 0.035], np.float32)
-    t = np.clip(0.55 * late + 0.45 * fbm(n, n, 200, 4, 11) + 0.25 * (fine - 0.5), 0, 1)
+    # straight-ish teak grain running along table x, ~4mm ring spacing, gentle waviness
+    warp = (fbm(n, n, 700, 4, 3, aniso=3) - 0.5) * 70 + (fbm(n, n, 90, 3, 5, aniso=4) - 0.5) * 8
+    gy = yy + warp
+    rings = 0.5 + 0.5 * np.sin(gy * 0.30 + (fbm(n, n, 1200, 2, 7) - 0.5) * 40)
+    rings2 = 0.5 + 0.5 * np.sin(gy * 0.83 + 1.3)
+    late = rings ** 6 * 0.8 + rings2 ** 10 * 0.25
+    pores = fbm(n, n, 1.6, 1, 9, aniso=40)
+    pores = np.clip((pores - 0.62) * 4, 0, 1)
+    tone = fbm(n, n, 260, 4, 11, aniso=5)
+    base = np.array([0.205, 0.098, 0.040], np.float32)
+    dark = np.array([0.075, 0.032, 0.013], np.float32)
+    t = np.clip(0.62 * late + 0.55 * (tone - 0.5) + 0.35, 0, 1)
     col = base[None, None] * (1 - t[..., None]) + dark[None, None] * t[..., None]
-    # pores
-    pores = (vnoise(n, n, 2.0, 13, aniso=8) > 0.86).astype(np.float32)
-    col *= (1 - 0.25 * pores)[..., None]
-    # a couple of faint water rings / wear
-    col *= (0.93 + 0.14 * fbm(n, n, 500, 3, 17))[..., None]
-    tex = np.clip(col * 255, 0, 255).astype(np.uint8)
+    col *= (1 - 0.35 * pores)[..., None]
+    # sheen variation / wear
+    col *= (0.9 + 0.2 * fbm(n, n, 500, 3, 17))[..., None]
+    col = ndimage.rotate(col, 9, axes=(0, 1), reshape=False, order=1, mode='reflect')
+    # a few grains of beach sand spilled on the table (souvenir from the trip)
+    r = np.random.default_rng(404)
+    def cm2px(u, v):
+        return int((u / TT + 0.5) * n), int((v / TT + 0.5) * n)
+    for k in range(70):
+        if k < 50:
+            u, v = r.normal(2.5, 1.6), r.normal(-8.9, 0.6)
+        else:
+            u, v = r.uniform(-9, 9), r.uniform(-12, 12)
+            if abs(u) < 5.3 and abs(v) < 7.8:
+                continue
+        px, py = cm2px(u, v)
+        rad = r.uniform(0.7, 1.5)
+        c = np.array([0.40, 0.30, 0.17]) * r.uniform(0.5, 1.1)
+        y0, y1, x0, x1 = py - 4, py + 5, px - 4, px + 5
+        yy_, xx_ = np.mgrid[y0:y1, x0:x1]
+        d = np.hypot(yy_ - py, xx_ - px)
+        sh = np.hypot(yy_ - py + 1.5, xx_ - px)          # shadow toward the camera (-v)
+        col[y0:y1, x0:x1] *= (1 - 0.5 * np.clip(rad + 0.8 - sh, 0, 1))[..., None]
+        m = np.clip(rad - d, 0, 1)[..., None]
+        hl = np.clip(1.0 - np.hypot(yy_ - py - rad * 0.4, xx_ - px) / rad, 0, 1)[..., None]
+        col[y0:y1, x0:x1] = col[y0:y1, x0:x1] * (1 - m) + m * (c * (0.7 + 0.6 * hl))
+    tex = np.clip(col * 255 * 2.5, 0, 255).astype(np.uint8)   # stored x2.5 for precision
     np.save(path, tex)
     return tex
 
@@ -161,16 +182,16 @@ def env(rx, ry, rz, sharp):
         az = math.atan2(rx, ry) * 57.2958
         el = math.asin(max(-1.0, min(1.0, rz))) * 57.2958
         w = sharp
-        m = smooth(-30.0 - w, -30.0 + w, az) * smooth(18.0 + w, 18.0 - w, az) * \
-            smooth(22.0 - w, 22.0 + w, el) * smooth(68.0 + w, 68.0 - w, el)
+        m = smooth(-16.0 - w, -16.0 + w, az) * smooth(10.0 + w, 10.0 - w, az) * \
+            smooth(49.0 - w, 49.0 + w, el) * smooth(65.0 + w, 65.0 - w, el)
         # mullions (cross bars) and frame
         bar = 1.0 - (1.0 - smooth(0.8 + w, 0.8 * 0.2, abs(az + 6.0))) * 0.0
-        bar = 1.0 - smooth(1.6 + w * 0.5, 0.6, abs(az + 6.0)) * 0.95
-        bar *= 1.0 - smooth(1.6 + w * 0.5, 0.6, abs(el - 46.0)) * 0.95
+        bar = 1.0 - smooth(1.2 + w * 0.5, 0.5, abs(az + 3.0)) * 0.95
+        bar *= 1.0 - smooth(1.2 + w * 0.5, 0.5, abs(el - 57.5)) * 0.95
         # sky gradient in window, slightly blue-white, brighter at top
-        sky = 3.6 + 2.4 * smooth(22.0, 68.0, el)
+        sky = 45.0 + 20.0 * smooth(49.0, 65.0, el)
         # distant tree silhouette at bottom of the window
-        tree = smooth(30.0, 26.0, el + 3.0 * math.sin(az * 0.3) + 2.0 * math.sin(az * 1.1))
+        tree = smooth(52.0, 50.0, el + 2.0 * math.sin(az * 0.5) + 1.5 * math.sin(az * 1.7))
         k = m * bar
         r += k * sky * (1.0 - 0.85 * tree) * 0.95
         g += k * sky * (1.0 - 0.80 * tree) * 0.98
@@ -200,7 +221,7 @@ def sample_view(views, k, px, py, ch):
     fy = py - y0
     a = views[k, y0, x0, ch] * (1 - fx) + views[k, y0, x0 + 1, ch] * fx
     b = views[k, y0 + 1, x0, ch] * (1 - fx) + views[k, y0 + 1, x0 + 1, ch] * fx
-    return (a * (1 - fy) + b * fy) / 255.0
+    return (a * (1 - fy) + b * fy) / 65535.0
 
 
 @nb.njit(cache=True, fastmath=True)
@@ -219,7 +240,7 @@ def sample_tex(tex, u, v):
     for c in range(3):
         a = tex[y0, x0, c] * (1 - fx) + tex[y0, x0 + 1, c] * fx
         b = tex[y0 + 1, x0, c] * (1 - fx) + tex[y0 + 1, x0 + 1, c] * fx
-        out[c] = (a * (1 - fy) + b * fy) / 255.0
+        out[c] = (a * (1 - fy) + b * fy) / (255.0 * 2.5)
     return out
 
 
@@ -259,6 +280,7 @@ def shade_card(views, grime, x, y, cam, curl, twist, out):
     ar = math.asin(sr) * 57.2958 * 1.49   # back to "air" degrees, linearised
     s_base = (NV - 1) * 0.5 + ar / (ZONE_DEG / 5.0)
     s_base += 0.018 * (y) + 0.006 * (x)            # slight lens/print skew
+    s_base += 0.10 * math.sin(x * 3.7 + 0.8) + 0.05 * math.sin(x * 9.1 + y * 0.6)   # interlace pitch banding
     s_base += 0.55 * (xl - 0.5)                    # spherical aberration across the lenticule
     # print coords: centre of lenticule (the strip is magnified across the lens)
     px = ((li + 0.5) * PITCH / CW) * 1000.0 + (xl - 0.5) * (1000.0 / NLENS) / NV * 4.0
@@ -267,7 +289,7 @@ def shade_card(views, grime, x, y, cam, curl, twist, out):
     # per-ink misregistration in view-space (R,G,B)
     choff0 = 0.16
     choff2 = -0.13
-    ghost = 0.075
+    ghost = 0.06
     for c in range(3):
         sc = s_base + (choff0 if c == 0 else (choff2 if c == 2 else 0.0))
         k0 = math.floor(sc - 0.5)
@@ -293,7 +315,7 @@ def shade_card(views, grime, x, y, cam, curl, twist, out):
     gr = grime[gi, gj]
     for c in range(3):
         # ink is seen through slightly milky plastic
-        out[c] = out[c] * ridgef * illum * 0.92 + 0.018 + 0.03 * gr
+        out[c] = out[c] * ridgef * illum * (0.95 - 0.03 * c) + 0.005 + 0.02 * gr
 
     # cylindrical lenticule normal
     sphi = (xl - 0.5) * 2.0 * 0.62
@@ -354,10 +376,11 @@ def render(views, grime, table, cam, fwd, rgt, upv, focal, curl, twist, sh_off_x
                     if sd < 0.0:
                         shade_card(views, grime, x, y, cam, curl, twist, col)
                         # bright thin plastic edge bevel
-                        e = smooth(-0.035, 0.0, sd)
+                        wear = hash1(math.floor((x + y * 3.1) * 9.0))
+                        e = smooth(-0.03 - 0.05 * wear * wear, 0.0, sd)
                         if e > 0.0:
                             for c in range(3):
-                                col[c] = col[c] * (1 - e) + e * (0.75 + 0.1 * c * 0.0)
+                                col[c] = col[c] * (1 - e) + e * (0.62 + 0.04 * (2 - c))
                         dd = t
                     else:
                         # edge wall? check mid-thickness plane
@@ -391,8 +414,8 @@ def render(views, grime, table, cam, fwd, rgt, upv, focal, curl, twist, sh_off_x
                             vx = cam[0] - x; vy = cam[1] - y; vz = cam[2]
                             lv = math.sqrt(vx * vx + vy * vy + vz * vz)
                             vx /= lv; vy /= lv; vz /= lv
-                            er, eg, eb = env(-vx, -vy, vz, 14.0)
-                            fr = (0.03 + 0.97 * (1 - vz) ** 5) * 0.55 * shadow
+                            er, eg, eb = env(-vx, -vy, vz, 22.0)
+                            fr = (0.02 + 0.97 * (1 - vz) ** 5) * 0.05 * shadow
                             col[0] = tx_[0] * light * 1.05 + fr * er
                             col[1] = tx_[1] * light + fr * eg
                             col[2] = tx_[2] * light * 0.95 + fr * eb

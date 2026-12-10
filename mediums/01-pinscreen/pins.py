@@ -19,17 +19,17 @@ PIN_R = 0.22 * PS  # pin radius (SS px)
 PHI = np.deg2rad(24.0)            # shadow azimuth below horizontal (light from upper left)
 DX, DY = np.cos(PHI), np.sin(PHI)
 TAN_EL = 0.21                     # tan(light elevation) ~ 12 deg
-BETA = 0.055                      # penumbra growth per px of distance (lamp size)
+BETA = 0.085                      # penumbra growth per px of distance (lamp size)
 LMAX = 4.6 * PS                   # longest shadow used
 
 
 def pin_grid():
-    nrows = int(np.ceil(H * SS / ROWH)) + 3
-    ncols = int(np.ceil(W * SS / PS)) + 3
+    nrows = int(np.ceil(H * SS / ROWH)) + 9
+    ncols = int(np.ceil(W * SS / PS)) + 9
     j = np.arange(nrows)[:, None]
     i = np.arange(ncols)[None, :]
-    py = (j - 1.0) * ROWH + np.zeros_like(i, dtype=np.float64)
-    px = (i - 1.0 + 0.5 * (j % 2)) * PS
+    py = (j - 7.0) * ROWH + np.zeros_like(i, dtype=np.float64)
+    px = (i - 7.0 + 0.5 * (j % 2)) * PS
     return px.astype(np.float32), py.astype(np.float32)
 
 

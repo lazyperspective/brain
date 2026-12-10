@@ -12,7 +12,7 @@ rng0 = np.random.default_rng(11)
 
 # thread albedos (linear)
 WHITE = np.array([0.86, 0.84, 0.79])
-BLUE = np.array([0.075, 0.19, 0.36])
+BLUE = np.array([0.034, 0.080, 0.180])
 OCHRE = np.array([0.60, 0.30, 0.065])
 BRASS = np.array([0.62, 0.42, 0.17])
 STEEL = np.array([0.42, 0.42, 0.43])
@@ -39,9 +39,10 @@ def bez(P, t):
 # Heron rig
 # ----------------------------------------------------------------------------------------------
 NECK_STAND = np.array([[62, 30], [128, 100], [40, 170], [96, 238]], float)
-NECK_FLY = np.array([[70, 22], [132, 52], [58, 78], [122, 78]], float)
-N_BODY, N_NECK, N_HEAD, N_WING = 36, 15, 14, 26
-SPAN, ARM = 300.0, 0.42
+NECK_FLY = np.array([[72, 24], [146, 70], [48, 108], [126, 134]], float)
+N_BODY, N_NECK, N_HEAD, N_WING = 36, 15, 14, 28
+N_PRIM = 8
+SPAN, ARM = 390.0, 0.40
 
 
 def rotz(p, a):
@@ -55,9 +56,9 @@ def rotz(p, a):
 
 def wing_points(shoulder, alpha, lag, zs, us, vs):
     """3D wing surface points; u along span (0..1), v backward along chord (px)."""
-    d1 = np.array([-0.10, np.sin(alpha), zs * np.cos(alpha)])
+    d1 = np.array([0.20, np.sin(alpha), zs * np.cos(alpha)])
     a2 = alpha + lag
-    d2 = np.array([-0.32, np.sin(a2), zs * np.cos(a2)])
+    d2 = np.array([-0.80, np.sin(a2), zs * np.cos(a2)])
     d1 /= np.linalg.norm(d1)
     d2 /= np.linalg.norm(d2)
     us = np.asarray(us, float)
@@ -68,7 +69,7 @@ def wing_points(shoulder, alpha, lag, zs, us, vs):
 
 
 def chord_len(u):
-    return 112 * (1 - u ** 1.7) * (1 + 0.15 * np.sin(np.pi * np.clip(u / 0.5, 0, 1))) + 18
+    return 140 * (1 - u ** 1.9) * (1 + 0.18 * np.sin(np.pi * np.clip(u / 0.5, 0, 1))) + 22
 
 
 def heron_local(pose):
@@ -77,8 +78,8 @@ def heron_local(pose):
     parts = {}
     # body: egg with tail
     th = np.linspace(0, 2 * np.pi, N_BODY, endpoint=False)
-    bx = 112 * np.cos(th) - 26 * np.clip(-np.cos(th), 0, 1) ** 4
-    by = 44 * np.sin(th) * (1 + 0.18 * np.cos(th)) - 6 * np.clip(-np.cos(th), 0, 1) ** 3
+    bx = 108 * np.cos(th) - 34 * np.clip(-np.cos(th), 0, 1) ** 4
+    by = 36 * np.sin(th) * (1 + 0.22 * np.cos(th)) - 8 * np.clip(-np.cos(th), 0, 1) ** 3
     body = np.stack([bx, by, np.zeros_like(bx)], -1)
     # neck
     P = lerp(NECK_STAND, NECK_FLY, nb)
@@ -107,7 +108,7 @@ def heron_local(pose):
     plume = np.array([head_c + back * 70 + bn * 6 - bn * 0, head_c + back * 92 - bn * 2 + bn * 10])
     parts["plume"] = np.hstack([plume, np.zeros((2, 1))])
     # beak (ochre): base top/bottom + edges to tip
-    bl = 82
+    bl = 104
     base = head_c + bd * 19
     tip = base + bd * bl
     k = np.linspace(0, 1, 7)
@@ -133,17 +134,18 @@ def heron_local(pose):
     parts["legN"], parts["legF"] = legs["N"], legs["F"]
     # wings
     u = np.linspace(0.0, 1.0, N_WING)
-    vle = -10 * np.sin(np.pi * np.clip(u / 0.86, 0, 1))
-    scal = 7 * np.abs(np.sin(u * np.pi * 9))
-    vte = chord_len(u) + scal * (u < 0.7)
+    vle = -28 * np.sin(np.pi * np.clip(u / 0.80, 0, 1)) ** 0.7
+    scal = 11 * np.abs(np.sin(u * np.pi * 8.5)) ** 0.6
+    vte = chord_len(u) + scal * (u < 0.70)
     for side, zs in (("N", 1.0), ("F", -1.0)):
         sh = np.array([28, 30, 12 * zs])
         parts["wL" + side] = wing_points(sh, alpha, lag, zs, u, vle)
         parts["wT" + side] = wing_points(sh, alpha, lag, zs, u, vte)
-        # primaries: 6 feather tips fanning from the hand
-        fu = np.array([0.74, 0.80, 0.86, 0.91, 0.96, 1.0])
-        tips = wing_points(sh, alpha, lag * 1.25, zs, np.minimum(fu + 0.22, 1.24), np.array([60, 48, 36, 22, 10, -2.0]))
-        parts["wP" + side] = tips
+        # primaries: long splayed finger feathers from the hand
+        k = np.arange(N_PRIM)
+        fu = 0.68 + 0.045 * k + 0.16 + 0.022 * k
+        fv = 150 - 26 * k + 2.0 * k * k
+        parts["wP" + side] = wing_points(sh, alpha, lag * 1.2, zs, fu, fv)
     parts["body"] = body
     return parts
 
@@ -175,15 +177,17 @@ def heron_topology():
             add(Tw[i], Tw[i + 1], 0, g)
         add(Lw[0], Tw[0], 0, g)
         for i in range(N_WING):
-            for s in (6, -4):
-                j = i + s
-                if 0 <= j < N_WING:
-                    add(Lw[i], Tw[j], 0, g, key=max(i, j))
-        for k in range(len(Pw)):
-            for i in (N_WING - 9 + k, N_WING - 6 + k // 2, N_WING - 1):
-                i = min(i, N_WING - 1)
-                add(Tw[i], Pw[k], 0, g)
-            add(Lw[min(N_WING - 4 + k // 2, N_WING - 1)], Pw[k], 0, g)
+            j = i + 6
+            if j < N_WING:
+                add(Lw[i], Tw[j], 0, g, key=j)
+        for j in range(2, N_WING - 6):
+            add(Lw[1 if j % 2 == 0 else 4], Tw[j], 0, g, key=j)
+        for k in range(N_PRIM):
+            ik = int(round((0.68 + 0.045 * k) * (N_WING - 1)))
+            ik = min(ik, N_WING - 2)
+            add(Tw[ik], Pw[k], 0, g)
+            add(Tw[ik + 1], Pw[k], 0, g)
+            add(Lw[min(ik + 1, N_WING - 1)], Pw[k], 0, g)
         if side == "F":
             leg = idx["legF"]
             for a, b in ((0, 1), (1, 2), (2, 3), (2, 4), (2, 5)):
@@ -191,7 +195,7 @@ def heron_topology():
             B = idx["body"]
             for i in range(N_BODY):
                 add(B[i], B[(i + 1) % N_BODY], 0, "body")
-                for s in (11, 16):
+                for s in (11, 17):
                     add(B[i], B[(i + s) % N_BODY], 0, "body")
             leg = idx["legN"]
             for a, b in ((0, 1), (1, 2), (2, 3), (2, 4), (2, 5)):
@@ -236,7 +240,7 @@ def heron_topology():
 # ----------------------------------------------------------------------------------------------
 LIFT = 16.0          # frame where the downstroke tears it off the board
 ARRIVE = 112.0       # frame where it reaches its glide spot beside the moon
-PATH = np.array([[548, 1352], [520, 1040], [250, 930], [318, 690]], float)
+PATH = np.array([[548, 1300], [640, 1040], [210, 1010], [402, 735]], float)
 MOON_C = np.array([742.0, 392.0])
 POND_C = np.array([556.0, 1648.0])
 
@@ -251,16 +255,16 @@ def flap(f):
     """Wing angle (rad) and hand lag."""
     period = 27.0
     if f < LIFT - 4:
-        a = np.radians(64 + 6 * sstep(0, LIFT - 4, f))
+        a = np.radians(66 + 10 * sstep(0, LIFT - 4, f))
         lag = np.radians(-8)
     else:
         ph = 2 * np.pi * (f - (LIFT - 4)) / period
-        a_fl = np.radians(18 + 54 * np.cos(ph))
+        a_fl = np.radians(16 + 64 * np.cos(ph))
         lag_fl = np.radians(-30) * np.sin(ph) - np.radians(6)
         glide = sstep(ARRIVE - 18, ARRIVE + 10, f)
-        a_gl = np.radians(16 + 7 * np.sin(2 * np.pi * (f - ARRIVE) / 60.0))
+        a_gl = np.radians(77 + 4 * np.sin(2 * np.pi * (f - ARRIVE) / 60.0))
         a = lerp(a_fl, a_gl, glide)
-        lag = lerp(lag_fl, np.radians(-14), glide)
+        lag = lerp(lag_fl, np.radians(-18), glide)
     return a, lag
 
 
@@ -278,16 +282,18 @@ def pose_at(f):
     pose = dict(pos=pos, alpha=a, lag=lag,
                 nb=sstep(LIFT - 2, LIFT + 34, f), lb=sstep(LIFT + 2, LIFT + 48, f),
                 pitch=np.radians(lerp(27, 6, sstep(LIFT - 2, LIFT + 30, f))),
-                scale=1.0 + 0.10 * elev, elev=elev)
+                scale=1.12 + 0.12 * elev, elev=elev,
+                yaw=np.radians(-7))
     return pose
 
 
-YAW, TILT = np.radians(-16), np.radians(17)
+YAW, TILT = np.radians(-7), np.radians(30)
 
 
 def project(pose, parts):
     out = {}
-    cy, sy = np.cos(YAW), np.sin(YAW)
+    yaw = pose.get("yaw", YAW)
+    cy, sy = np.cos(yaw), np.sin(yaw)
     ct, st = np.cos(TILT), np.sin(TILT)
     for k, P in parts.items():
         P = rotz(P, pose["pitch"])
@@ -318,17 +324,17 @@ def wingtip(pts, side):
 # ----------------------------------------------------------------------------------------------
 def build_pond():
     rings = []
-    for j in range(9):
-        rx = 62 + 60 * j + 3 * j * j
+    for j in range(7):
+        rx = 66 + 62 * j + 2.6 * j * j
         ry = rx * (0.24 + 0.004 * j)
         circ = 2 * np.pi * np.sqrt((rx * rx + ry * ry) / 2)
         N = int(max(16, circ / 15))
         th = np.linspace(0, 2 * np.pi, N, endpoint=False) + rng0.uniform(0, 1)
         jit = rng0.normal(0, 0.9, (N, 2))
         pts = POND_C + np.stack([rx * np.cos(th), ry * np.sin(th)], -1) + jit
-        k = max(2, int(round(N * np.arccos(0.86) / np.pi)))
+        k = max(2, int(round(N * np.arccos(0.962) / np.pi)))
         chords = [(i, (i + k) % N) for i in range(N)]
-        k2 = max(1, int(round(N * np.arccos(0.95) / np.pi)))
+        k2 = max(1, int(round(N * np.arccos(0.985) / np.pi)))
         chords += [(i, (i + k2) % N) for i in range(N)]
         # winding order: start at the front (bottom), go round both ways
         ang = (th - np.pi / 2) % (2 * np.pi)
@@ -340,9 +346,63 @@ def build_pond():
 POND = build_pond()
 # horizontal water lines (long threads between far nails)
 WATER = []
-for i, (yy, xa, xb) in enumerate([(1468, 70, 1010), (1500, 30, 690), (1530, 380, 1060), (1770, 20, 520),
-                                  (1810, 600, 1070), (1850, 140, 940), (1440, 200, 900)]):
+for i, (yy, xa, xb) in enumerate([]):
     WATER.append((np.array([xa, yy + rng0.normal(0, 3)]), np.array([xb, yy + rng0.normal(0, 3)])))
+
+
+def build_reeds():
+    """Ochre reeds and cattails standing at the back edge of the pond (static)."""
+    r = np.random.default_rng(5)
+    th, nl = [], []
+    specs = [(905, 1585, 1185, 0.05, True), (948, 1590, 1290, -0.03, True), (985, 1596, 1365, 0.10, False),
+             (868, 1592, 1335, -0.12, False), (1030, 1600, 1230, 0.02, True), (1010, 1602, 1430, 0.22, False),
+             (96, 1600, 1320, -0.06, True), (140, 1596, 1420, 0.08, False), (60, 1606, 1440, -0.2, False)]
+    for x0, y0, ytop, lean, cat in specs:
+        base = np.array([x0, y0], float)
+        top = np.array([x0 + lean * (y0 - ytop), ytop], float)
+        th.append((base, top, 1.25))
+        th.append((base + [3.5, 0], top + [0.5, 0], 1.0))
+        nl += [base, base + [3.5, 0], top]
+        if cat:
+            d = (top - base) / np.linalg.norm(top - base)
+            nrm = np.array([-d[1], d[0]])
+            c = top - d * 70
+            ang = np.linspace(0, 2 * np.pi, 14, endpoint=False)
+            P = c + np.outer(44 * np.cos(ang), d) + np.outer(8.5 * np.sin(ang), nrm)
+            for i in range(14):
+                for kk in (3, 5, 6):
+                    th.append((P[i], P[(i + kk) % 14], 1.3, "cat"))
+            nl += list(P)
+        else:
+            # a long blade: two edges converging on a tip, stitched across
+            tip = top + np.array([lean * 300 + r.normal(0, 30), -60])
+            e1 = np.linspace(base + [-6, 0], tip, 9)
+            e2 = np.linspace(base + [8, 0], tip, 9)
+            for i in range(8):
+                th.append((e1[i], e2[min(i + 2, 8)], 1.0))
+                th.append((e2[i], e1[min(i + 2, 8)], 1.0))
+            nl += list(e1[:-1]) + list(e2)
+    return th, nl
+
+
+REEDS, REED_NAILS = build_reeds()
+
+
+def build_reflection():
+    r = np.random.default_rng(9)
+    out = []
+    for i in range(16):
+        y = 1552 + i * 14 + r.normal(0, 2)
+        cx = 742 + r.normal(0, 9) + i * 1.2
+        hw = (56 - 3.0 * i) * (0.6 + 0.6 * r.random())
+        cuts = [(-1.0, -0.25), (0.1, 1.0)] if r.random() < 0.5 else [(-1.0, 1.0)]
+        for a0, a1 in cuts:
+            out.append((np.array([cx + a0 * hw, y]), np.array([cx + a1 * hw, y + r.normal(0, 1.0)]),
+                        112 + i * 1.9 + r.random()))
+    return out
+
+
+REFLECT = build_reflection()
 
 MOON_SEQ = np.load(__file__.rsplit("/", 1)[0] + "/work/moon_seq.npy") if True else None
 _ang = np.linspace(0, 2 * np.pi, moonmod.N_NAILS, endpoint=False) - np.pi / 2
@@ -353,30 +413,45 @@ MOON_TIMES = MOON_T0 + (MOON_T1 - MOON_T0) * (np.arange(_nm + 1) / _nm) ** 0.42
 
 
 def build_trail():
-    fs = np.linspace(LIFT + 4, ARRIVE - 4, 400)
-    c = np.array([bez(PATH, progress(f)) for f in fs]) + np.array([-6, 26])
+    """A lattice ribbon laid behind the wings: two threads zig-zag between two rows of nails that
+    follow the (flap-averaged) path of the wingtips, caught in order as the heron passes."""
+    fs = np.arange(LIFT + 2.0, ARRIVE + 0.5, 0.5)
+    mid = []
+    for f in fs:
+        pts, _ = heron_nails(f)
+        mid.append(0.5 * (wingtip(pts, "N") + wingtip(pts, "F")) * 0.45 + pts[HERON_IDX["body"]].mean(0) * 0.55)
+    mid = np.array(mid)
+    from scipy.ndimage import gaussian_filter1d
+    c = np.stack([gaussian_filter1d(mid[:, 0], 27, mode="nearest"), gaussian_filter1d(mid[:, 1], 27, mode="nearest")], -1)
     seg = np.linalg.norm(np.diff(c, axis=0), axis=1)
     s = np.concatenate([[0], np.cumsum(seg)])
-    n = int(s[-1] / 25)
+    n = int(s[-1] / 14)
     ss = np.linspace(0, s[-1], n)
     pts = np.stack([np.interp(ss, s, c[:, 0]), np.interp(ss, s, c[:, 1])], -1)
-    fcatch = np.interp(ss, s, fs) + 3.0
+    fcatch = np.interp(ss, s, fs) + 1.0
     d = np.gradient(pts, axis=0)
     d /= np.linalg.norm(d, axis=1, keepdims=True)
     nrm = np.stack([-d[:, 1], d[:, 0]], -1)
-    hw = 22 * (0.6 + 0.4 * np.sin(np.linspace(0, np.pi, n)))
-    rowA = pts + nrm * hw[:, None]
-    rowB = pts - nrm * hw[:, None]
-    seqA = [rowA[i] if i % 2 == 0 else rowB[i] for i in range(n)]
-    seqB = [rowB[i] if i % 2 == 0 else rowA[i] for i in range(n)]
-    return np.array(seqA), np.array(seqB), fcatch, np.concatenate([rowA, rowB])
+    x = np.linspace(0, 1, n)
+    hw = 8 + 30 * x ** 0.8 + 7 * np.sin(x * 11)
+    r = np.random.default_rng(4)
+    rowA = pts + nrm * hw[:, None] + r.normal(0, 1.0, (n, 2))
+    rowB = pts - nrm * hw[:, None] + r.normal(0, 1.0, (n, 2))
+    K = 3
+    seqA, seqB, tc = [], [], []
+    for i in range(n - K):
+        seqA += [rowA[i], rowB[i + K]]
+        seqB += [rowB[i], rowA[i + K]]
+        tc += [fcatch[i + K - 1], fcatch[i + K]]
+    tc = np.maximum.accumulate(np.array(tc))
+    return np.array(seqA), np.array(seqB), tc, np.concatenate([rowA, rowB])
 
 
 TRAIL_A, TRAIL_B, TRAIL_T, TRAIL_NAILS = build_trail()
 NT = len(TRAIL_T)
 UNW_T0, UNW_T1 = 94.0, 128.0
 UNW_TIMES = UNW_T0 + (UNW_T1 - UNW_T0) * np.arange(NT) / NT   # release time of nail j
-WING_UNW_T0, WING_UNW_T1 = LIFT + 6, ARRIVE - 6
+WING_UNW_T0, WING_UNW_T1 = LIFT + 30, ARRIVE + 6
 
 
 # ----------------------------------------------------------------------------------------------
@@ -433,14 +508,29 @@ def frame_scene(f):
                 continue
             p, q = pts[a], pts[b]
             q2 = p + (q - p) * prog
-            board.add(p, q2, 1.45 if fam == 0 else 1.25, BLUE * (1.0 if fam == 0 else 0.8),
+            board.add(p, q2, 1.2 if fam == 0 else 1.0, BLUE * (1.0 if fam == 0 else 0.75),
                       sag=taut_sag(p, q) + (1 - prog) * 3, h=(4.0 + 2 * fam, 4.0 + 2 * fam))
         for i in range(N):
-            bnail(("p", j, i), pts[i], 2.3, STEEL * 1.05, BLUE)
+            bnail(("p", j, i), pts[i], 1.9, STEEL * 0.8, BLUE)
     for p, q in WATER:
         board.add(p, q, 1.3, BLUE * 1.15, sag=taut_sag(p, q), h=(7.0, 7.0))
         bnail(("w", p[0]), p, 2.3, STEEL * 1.05, BLUE)
         bnail(("w", q[0]), q, 2.3, STEEL * 1.05, BLUE)
+
+    # ---- moon glitter stitched into the pond as the moon winds ----
+    for p, q, t in REFLECT:
+        pr = np.clip((f - t) / 3.0, 0, 1)
+        bnail(("rf", p[0]), p, 1.9, STEEL * 0.8, WHITE)
+        bnail(("rf", q[0]), q, 1.9, STEEL * 0.8, WHITE)
+        if pr > 0:
+            board.add(p, p + (q - p) * pr, 1.05, WHITE * 0.75, sag=(1 - pr) * 2, h=(4.0, 4.0))
+
+    # ---- reeds ----
+    for t in REEDS:
+        cc = OCHRE * (0.42 if len(t) > 3 else 0.85)
+        board.add(t[0], t[1], t[2], cc, sag=0.0, h=(5.0, 5.0))
+    for i, p in enumerate(REED_NAILS):
+        bnail(("r", i), p, 2.0, STEEL * 0.8, OCHRE)
 
     # ---- moon ----
     for i in range(len(MOON_NAILS)):
@@ -455,7 +545,7 @@ def frame_scene(f):
         prog = np.clip((f - t) / dur, 0, 1)
         p, q = MOON_NAILS[MOON_SEQ[i]], MOON_NAILS[MOON_SEQ[i + 1]]
         q2 = p + (q - p) * (prog if prog < 1 else 1)
-        board.add(p, q2, 0.78, WHITE * 1.02, sag=taut_sag(p, q) + (1 - prog) * 2.5, h=(6.0, 6.0))
+        board.add(p, q2, 0.62, WHITE * 1.02, sag=taut_sag(p, q) + (1 - prog) * 2.5, h=(6.0, 6.0))
         if prog < 1:
             moon_active.append(q2)
     moon_anchor = None
@@ -477,7 +567,7 @@ def frame_scene(f):
     unw = {}
     for g, lst in nwing_fill.items():
         lst.sort(key=lambda x: -x[0])
-        n_un = int(len(lst) * 0.55)
+        n_un = int(len(lst) * 0.45)
         for r, (key, ci) in enumerate(lst[:n_un]):
             tr = WING_UNW_T0 + (WING_UNW_T1 - WING_UNW_T0) * r / n_un
             unw[ci] = tr
@@ -497,6 +587,9 @@ def frame_scene(f):
                 p = p + (q - p) * pr
                 sag = 3 * np.sin(np.pi * pr)
         w = 1.5 if col == 0 else 1.35
+        if grp == "body":
+            w = 1.2
+            c = c * 0.86
         if grp == "plume":
             w = 1.1
         heron.add(p, q, w, c, sag=sag)
@@ -531,8 +624,9 @@ def frame_scene(f):
                 board.add(p, q, 1.35, WHITE * 0.97, sag=4 * np.sin(np.pi * pr), h=(4.0, 4.0))
             else:
                 board.add(p, q, 1.35, WHITE * 0.97, sag=taut_sag(p, q), h=(4.0, 4.0))
-        for j in range(NT):
-            bnail(("t" + name, j), seq[j], 2.2, BRASS, WHITE)
+        if name == "A":
+            for j, p in enumerate(TRAIL_NAILS):
+                bnail(("t", j), p, 2.1, BRASS, WHITE)
         tip = tips[name]
         if last >= 0 and f < UNW_TIMES[min(last, NT - 1)] + 4:
             anchor = seq[last]

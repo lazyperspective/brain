@@ -133,45 +133,61 @@ def C8(c, a=1.0):
 
 
 # ---------------------------------------------------------------- scene geometry
-SUMMIT_X, SUMMIT_Y = 585.0, 300.0
+SUMMIT_X, SUMMIT_Y = 560.0, 255.0
 HORIZON = 820.0
-CRATER_W = 70.0
+CRATER_W = 64.0
+VR = 520.0        # base half-width of the cone at the horizon
+VEXP = 0.70
+
+
+def _wiggle(x, seed, amp, per):
+    r = np.random.default_rng(seed)
+    ph = r.uniform(0, 6.28, 4)
+    return amp * (np.sin(x / per + ph[0]) * 0.5 + np.sin(x / (per * 0.43) + ph[1]) * 0.3 + np.sin(x / (per * 0.17) + ph[2]) * 0.2)
 
 
 def volcano_top(x):
     dx = np.abs(x - SUMMIT_X)
-    # concave cone profile with a crater notch and shoulders
-    y = SUMMIT_Y + 0.0022 * np.maximum(dx - CRATER_W * 0.5, 0) ** 1.62 * 1.0
-    y = y + 0.33 * np.maximum(dx - CRATER_W * 0.5, 0)
-    notch = np.exp(-((x - SUMMIT_X) / (CRATER_W * 0.32)) ** 2) * 12
-    y = y + notch
-    # left shoulder / secondary cone
-    sh = np.exp(-((x - 250) / 70) ** 2) * -28
-    return y + sh
+    d = np.maximum(dx - CRATER_W * 0.5, 0)
+    y = SUMMIT_Y + (HORIZON - SUMMIT_Y) * (d / VR) ** VEXP
+    crater = np.clip(1 - (dx / (CRATER_W * 0.5)) ** 2, 0, 1)
+    y = y + 9 * crater
+    # parasitic cone on the left flank and a broken shoulder on the right
+    y = y - 34 * np.exp(-((x - (SUMMIT_X - 250)) / 42) ** 2)
+    y = y - 14 * np.exp(-((x - (SUMMIT_X + 190)) / 70) ** 2)
+    y = y + _wiggle(x, 5, 3.0, 14) * np.clip(d / 60, 0, 1)
+    return y
+
+
+def cone_coords():
+    """azimuth-like coordinate across the cone (-1 left limb .. 1 right limb)"""
+    t = np.clip((YY - SUMMIT_Y) / (HORIZON - SUMMIT_Y), 1e-4, 2)
+    hw = VR * t ** (1 / VEXP) + CRATER_W * 0.5
+    q = np.clip((XX - SUMMIT_X) / hw, -1, 1)
+    return q, t
 
 
 def lava_paths(seed, n):
-    """downhill wandering paths from the crater rim"""
+    """rivers running down the cone roughly along its fall lines"""
     r = np.random.default_rng(seed)
+    qs = [-0.62, -0.25, 0.08, 0.38, 0.72, -0.45, 0.55][:n]
+    ends = [HORIZON + 6, HORIZON - 120, HORIZON + 6, HORIZON - 60, HORIZON + 6, HORIZON - 230, HORIZON - 180][:n]
     paths = []
-    for i in range(n):
-        side = -1 if i % 2 == 0 else 1
-        x = SUMMIT_X + side * r.uniform(5, 30)
-        y = SUMMIT_Y + 14
-        dirx = side * r.uniform(0.25, 1.05)
-        pts = [(x, y)]
-        L = r.uniform(380, 560)
-        for s in range(160):
-            yt = float(volcano_top(np.array([x]))[0])
-            if y < yt + 6:
-                y = yt + 6
-            dirx += r.normal(0, 0.10)
-            dirx = np.clip(dirx, -1.4, 1.4)
-            x += dirx * 3.2
-            y += 3.2
+    for q0, ye in zip(qs, ends):
+        q = q0 * 0.12
+        dq = 0.0
+        y = SUMMIT_Y + 10
+        pts = []
+        while y < ye:
+            t = max((y - SUMMIT_Y) / (HORIZON - SUMMIT_Y), 1e-4)
+            hw = VR * t ** (1 / VEXP) + CRATER_W * 0.5
+            # ease from the crater out to the fall line, plus meander
+            target = q0 * min(1.0, 0.25 + t * 2.0)
+            dq = 0.97 * dq + r.normal(0, 0.0009)
+            q += (target - q) * 0.03 + dq
+            x = SUMMIT_X + q * hw
             pts.append((x, y))
-            if y > HORIZON + 8 or len(pts) * 3.2 > L:
-                break
+            y += 3.0
         paths.append(pts)
     return paths
 
@@ -231,23 +247,35 @@ def sky_layer(state):
         disc = sstep(48, 44, d)
         L.rgb = L.rgb * (1 - disc[..., None]) + disc[..., None] * (col('fffff4') if state == 'calm' else col('fff2c8'))
 
-    # clouds
+    # cumulus clouds: blob clusters with fractal edges, flat-ish bottoms
     if state == 'calm':
-        cl_col, cl_sh = col('ffffff'), col('8fb0d8')
+        cl_col, cl_sh = col('ffffff'), col('7f9ccc')
     elif state == 'erupt':
-        cl_col, cl_sh = col('ff9a50'), col('3a1428')
+        cl_col, cl_sh = col('ff9a50'), col('2a0f22')
     else:
-        cl_col, cl_sh = col('fff4f8'), col('c07ab8')
-    n1 = fbm(H, WP, 120, 6, 31, aniso=2.6)
-    n2 = fbm(H, WP, 40, 4, 37)
-    band = np.exp(-((YY - 660) / 90) ** 2) * 0.9 + np.exp(-((YY - 150) / 70) ** 2) * 0.55 * sstep(400, 900, XX)
-    dens = n1 * band + 0.1 * n2
-    cm = sstep(0.36, 0.50, dens)
-    shade = sstep(0.35, 0.75, dens + 0.15 * (n2 - 0.5)) * 0.8 + 0.2
-    # flatten: darker bottoms
-    yshade = np.clip(1.0 - (ndimage.uniform_filter(cm, 25) - cm) * 0, 0, 1)
-    ccol = lerp(cl_sh[None, None, :], cl_col[None, None, :], (shade * yshade)[..., None])
-    L.rgb = L.rgb * (1 - cm[..., None]) + ccol * cm[..., None]
+        cl_col, cl_sh = col('fff6fa'), col('b874b8')
+    rr = np.random.default_rng(301)
+    clouds = [(110, 770, 230, 70), (420, 785, 150, 45), (900, 760, 260, 80), (820, 430, 170, 50), (60, 420, 120, 36), (980, 120, 200, 45)]
+    detail = fbm(H, WP, 16, 4, 303)
+    for (cx, cy, cw, ch) in clouds:
+        field = np.zeros((H, WP), np.float32)
+        lit = np.zeros((H, WP), np.float32)
+        for k in range(22):
+            u = rr.uniform(-1, 1)
+            bx = cx + u * cw
+            r = ch * (0.35 + 0.65 * (1 - abs(u)) ** 0.7) * rr.uniform(0.6, 1.1)
+            by = cy - r * rr.uniform(0.2, 0.9)
+            d = np.hypot((XX - bx), (YY - by) * 1.1) / r
+            b_ = np.clip(1 - d, 0, 1)
+            sh = np.clip(0.5 - (YY - by) / r * 0.55 - (XX - bx) / r * 0.25, 0, 1)
+            nm = b_ > field
+            lit = np.where(nm, sh, lit)
+            field = np.maximum(field, b_)
+        field = field + (detail - 0.5) * 0.35 * sstep(0.0, 0.12, field)
+        m = sstep(0.06, 0.16, field) * sstep(cy + 6, cy - 4, YY)
+        shade = np.clip(lit * 0.8 + (detail - 0.5) * 0.4 + 0.2 * sstep(cy, cy - ch * 2, YY), 0, 1)
+        c = lerp(cl_sh, cl_col, shade[..., None])
+        L.rgb = L.rgb * (1 - m[..., None]) + c * m[..., None]
     return L
 
 
@@ -288,79 +316,96 @@ def sea_layer(state):
 def volcano_layer(state, paths):
     L = Layer(-0.9)
     yt = volcano_top(XX)
-    inside = sstep(-1.0, 1.0, YY - yt) * sstep(HORIZON + 6, HORIZON - 2, YY)
-    # radial gullies
-    ang = np.arctan2(XX - SUMMIT_X, YY - SUMMIT_Y + 30)
-    rad = np.hypot(XX - SUMMIT_X, YY - SUMMIT_Y + 30)
-    gul = fbm(H, WP, 60, 4, 71)  # warp
-    ridges = np.sin(ang * 46 + gul * 6 + np.sqrt(rad) * 0.25)
-    ridges2 = np.sin(ang * 110 + gul * 9)
-    rshade = 0.5 + 0.5 * (0.7 * ridges + 0.3 * ridges2)
-    side = np.clip(0.5 - (XX - SUMMIT_X) / 700, 0, 1)  # lit from left
-    # zones: rock near top, jungle lower
-    veg_line = SUMMIT_Y + 170 + fbm(H, WP, 50, 4, 77) * 140 - 40
-    veg = sstep(veg_line - 25, veg_line + 25, YY)
-    n = fbm(H, WP, 12, 4, 79)
+    inside = sstep(-0.8, 0.8, YY - yt) * sstep(HORIZON + 3, HORIZON - 1, YY)
+    q, t = cone_coords()
+    th = np.arcsin(q)                         # azimuth on the cone
+    warp = fbm(H, WP, 70, 4, 71) - 0.5
+    # light from upper left / front
+    lam = np.clip(0.55 * np.cos(th + 0.75) + 0.45, 0, 1)
+    # radial erosion gullies: ridged noise in azimuth, fading downslope
+    g1 = 1 - np.abs(np.sin(th * 21 + warp * 5 + 0.4 * np.sqrt(t * 40)))
+    g2 = 1 - np.abs(np.sin(th * 53 + warp * 9))
+    gul = (g1 ** 3 * 0.7 + g2 ** 4 * 0.3)
+    gshade = (gul - 0.3) * (0.9 - 0.5 * t) * (0.5 + 0.5 * lam)
+    # vegetation boundary climbs up the gullies in fingers
+    vline = SUMMIT_Y + 175 + (fbm(H, WP, 60, 4, 77) - 0.5) * 120 - 70 * (1 - g1) ** 2
+    veg = sstep(vline - 12, vline + 18, YY)
+    # jungle canopy: clumpy noise, embossed
+    can = fbm(H, WP, 7, 3, 79)
+    can2 = fbm(H, WP, 3, 2, 81)
+    emb = np.clip((can - np.roll(np.roll(can, 2, 0), 2, 1)) * 6 + (can2 - np.roll(can2, 1, 1)) * 3, -1, 1)
     if state == 'calm':
-        rock_l, rock_d = col('b07a5a'), col('4a2a26')
-        veg_l, veg_d = col('6fc23a'), col('0e4a22')
+        rock_l, rock_d = col('c4906c'), col('4a2e2a')
+        veg_l, veg_d = col('8ed24a'), col('0b3f1e')
+        haze_c = col('9fd8f4')
     elif state == 'erupt':
-        rock_l, rock_d = col('6a2a22'), col('1a0a10')
-        veg_l, veg_d = col('3a3a18'), col('0e100a')
+        rock_l, rock_d = col('7a3424'), col('170a0e')
+        veg_l, veg_d = col('4a4418'), col('0c0e08')
+        haze_c = col('c0401a')
     else:
-        rock_l, rock_d = col('d08a90'), col('5a2a4a')
-        veg_l, veg_d = col('8ae04a'), col('11552a')
-    lit = np.clip(0.25 + 0.55 * side + 0.35 * (rshade - 0.5) * (0.6 + side), 0, 1)
-    lit = lit * (0.85 + 0.3 * n)
-    rock = lerp(rock_d, rock_l, lit[..., None])
-    vegc = lerp(veg_d, veg_l, (lit * (0.75 + 0.5 * fbm(H, WP, 5, 3, 83)))[..., None])
+        rock_l, rock_d = col('e6a0a8'), col('5a2a4c')
+        veg_l, veg_d = col('9cee52'), col('0f4c2c')
+        haze_c = col('ffc8d8')
+    lit_r = np.clip(lam * 0.85 + gshade * 0.9 + (fbm(H, WP, 4, 2, 83) - 0.5) * 0.25, 0, 1)
+    rock = lerp(rock_d, rock_l, lit_r[..., None])
+    # streaky scree / ash bands on the rock
+    band = fbm(H, WP, 3, 2, 85, aniso=0.15)
+    rock = rock * (0.9 + 0.2 * band)[..., None]
+    patches = fbm(H, WP, 45, 3, 87) - 0.5
+    gv = (g1 ** 2 - 0.35) * (0.8 - 0.4 * t)
+    lit_v = np.clip(lam * 0.95 - 0.12 + emb * 0.22 + gv * 0.55 + patches * 0.35, 0, 1)
+    vegc = lerp(veg_d, veg_l, lit_v[..., None] ** 1.35)
+    # yellow-green sunlit crowns vs blue-green shade
+    vegc = vegc + (lit_v[..., None] > 0.7) * (lit_v[..., None] - 0.7) * np.array([0.25, 0.15, -0.1], np.float32)
     c = lerp(rock, vegc, veg[..., None])
-    # atmospheric haze toward base / horizon
-    haze = sstep(HORIZON - 260, HORIZON, YY) * 0.0
-    # crater rim highlight
+    # atmospheric perspective: distant island sits in sea haze, strongest at its base
+    hz = 0.06 + 0.26 * sstep(HORIZON - 220, HORIZON, YY)
+    c = lerp(c, haze_c[None, None, :], hz[..., None])
     if state == 'erupt':
-        glow = np.exp(-np.hypot(XX - SUMMIT_X, (YY - SUMMIT_Y) * 1.6) / 60)
-        c = c + glow[..., None] * col('ff6a10') * 0.9
+        glow = np.exp(-np.hypot(XX - SUMMIT_X, (YY - SUMMIT_Y) * 1.4) / 70)
+        c = c + glow[..., None] * col('ff6a10') * 1.0
     L.paint(inside, c)
 
-    # left smaller island hill and coastline jungle band
-    hill = HORIZON - 60 * np.exp(-((XX - 60) / 140) ** 2) - 18 * fbm(H, WP, 30, 3, 91)
-    hm = sstep(-1, 1, YY - hill) * sstep(HORIZON + 4, HORIZON - 2, YY)
-    hc = veg_d * 1.2 if state != 'erupt' else col('140e0c')
-    L.paint(hm * (1 - inside), hc * (0.8 + 0.4 * fbm(H, WP, 6, 3, 93))[..., None])
+    # low coastal hills and a surf line along the island's shore
+    hill = HORIZON - 40 * np.exp(-((XX - 40) / 160) ** 2) - 26 * np.exp(-((XX - 990) / 120) ** 2) \
+        - 10 * fbm(H, WP, 12, 3, 91) - 6
+    hm = sstep(-0.8, 0.8, YY - hill) * sstep(HORIZON + 3, HORIZON - 1, YY)
+    hcan = lerp(veg_d, veg_l * 0.8, np.clip(0.4 + emb * 0.4, 0, 1)[..., None])
+    hcan = lerp(hcan, haze_c[None, None, :], 0.3)
+    L.paint(hm, hcan)
+    surf = np.exp(-((YY - HORIZON + 2) / 1.4) ** 2) * sstep(0.45, 0.6, fbm(H, WP, 6, 2, 95, aniso=5)) * (inside + hm > 0.1)
+    L.paint(surf * 0.8, col('ffffff') if state != 'erupt' else col('ff9050'))
 
     # lava / flower rivers
     if state == 'erupt':
         cv = Canvas()
         glow = Canvas()
         for p in paths:
-            w0 = 5
             for i in range(len(p) - 1):
-                w = w0 + i * 0.05
-                glow.line([p[i], p[i + 1]], C8(col('ff5010'), 0.5), w * 4)
-                cv.line([p[i], p[i + 1]], C8(col('ff8a1a')), w)
-            for i in range(0, len(p) - 1, 1):
-                cv.line([p[i], p[i + 1]], C8(col('fff08a')), max(1.2, 1.8 - i * 0.004))
+                w = 3.0 + i * 0.035
+                glow.line([p[i], p[i + 1]], C8(col('ff4a10'), 0.6), w * 5)
+                cv.line([p[i], p[i + 1]], C8(col('d8340a')), w * 1.4)
+                cv.line([p[i], p[i + 1]], C8(col('ff9a1a')), w)
+                cv.line([p[i], p[i + 1]], C8(col('fff2a0')), max(1.0, w * 0.35))
         g = glow.rgba()
-        g[..., 3] = ndimage.gaussian_filter(g[..., 3], 6) * 1.2
-        L.paint_rgba(np.clip(g, 0, 1))
+        g[..., 3] = np.clip(ndimage.gaussian_filter(g[..., 3], 7) * 1.4, 0, 1)
+        L.paint_rgba(g)
         L.paint_rgba(cv.rgba())
     elif state == 'flowers':
         rr = np.random.default_rng(5)
         cv = Canvas()
-        # leafy green underlay along the river
         for p in paths:
             for i in range(len(p) - 1):
-                cv.line([p[i], p[i + 1]], C8(col('1a6a2a')), 8 + i * 0.12)
+                cv.line([p[i], p[i + 1]], C8(col('1f6a2a')), 6 + i * 0.07)
         for p in paths:
-            for i in range(0, len(p), 1):
+            for i in range(0, len(p)):
                 x, y = p[i]
-                w = 4 + i * 0.07
+                w = 3 + i * 0.045
                 for k in range(2):
-                    fx = x + rr.normal(0, w * 0.5)
+                    fx = x + rr.normal(0, w * 0.45)
                     fy = y + rr.normal(0, 2)
                     pc, cc = FLOWER_PALETTE[rr.integers(len(FLOWER_PALETTE))]
-                    flower(cv, fx, fy, rr.uniform(3.0, 5.5) + i * 0.015, rr.uniform(0, 6.3), shade_jitter(pc, rr), cc)
+                    flower(cv, fx, fy, rr.uniform(2.6, 4.6) + i * 0.012, rr.uniform(0, 6.3), shade_jitter(pc, rr), cc)
         L.paint_rgba(cv.rgba())
     return L
 
@@ -618,44 +663,73 @@ def palms_layer(state, which):
     return L
 
 
+def leaf(cv, x, y, a, Ln, w, cl, cd, rr, curl=0.0):
+    dx, dy = math.cos(a), math.sin(a)
+    nx, ny = -dy, dx
+    N = 18
+    mid = []
+    for i in range(N + 1):
+        t = i / N
+        bend = curl * t * t * Ln
+        mid.append((x + dx * Ln * t + nx * bend, y + dy * Ln * t + ny * bend))
+    def edge(sgn):
+        pts = []
+        for i in range(N + 1):
+            t = i / N
+            ww = w * math.sin(math.pi * t ** 0.8) * (1 - 0.15 * t)
+            pts.append((mid[i][0] + sgn * nx * ww, mid[i][1] + sgn * ny * ww))
+        return pts
+    e1, e2 = edge(1), edge(-1)
+    cv.poly(mid + e1[::-1], C8(cl))
+    cv.poly(mid + e2[::-1], C8(cd))
+    hl = np.clip(cl * 1.35 + 0.05, 0, 1)
+    cv.line(mid, C8(hl), 1.4)
+    for i in range(2, N - 1, 2):
+        for e, cc in ((e1, cd * 0.85), (e2, cl * 0.8)):
+            mx, my = mid[i]
+            ex, ey = e[min(i + 2, N)]
+            cv.line([(mx, my), (mx + (ex - mx) * 0.85, my + (ey - my) * 0.85)], C8(np.clip(cc, 0, 1)), 0.8)
+
+
 def foreground_layer(state):
     """bottom foliage band with big hibiscus, pops out"""
     L = Layer(3.0)
     rr = np.random.default_rng(81)
     cv = Canvas()
     if state == 'erupt':
-        lc, ld = col('2a3010'), col('0a0c06')
+        lc, ld = col('3a3a14'), col('0a0c06')
+    elif state == 'flowers':
+        lc, ld = col('5ad85a'), col('0a5a28')
     else:
-        lc, ld = col('3ab84a'), col('0a4a20')
-    # big leaves (monstera-ish / broad tropical)
-    for k in range(26):
-        x = rr.uniform(-60, 1060)
-        y = rr.uniform(1300, 1520)
-        a = rr.uniform(-2.6, -0.5)
-        Ln = rr.uniform(90, 170)
-        w = Ln * 0.33
-        dx, dy = math.cos(a), math.sin(a)
-        nx, ny = -dy, dx
-        pts = []
-        for t in np.linspace(0, 1, 16):
-            pts.append((x + dx * Ln * t + nx * w * math.sin(math.pi * t), y + dy * Ln * t + ny * w * math.sin(math.pi * t)))
-        for t in np.linspace(1, 0, 16):
-            pts.append((x + dx * Ln * t - nx * w * math.sin(math.pi * t), y + dy * Ln * t - ny * w * math.sin(math.pi * t)))
-        cc = lerp(ld, lc, rr.uniform(0.3, 1.0))
-        cv.poly(pts, C8(cc))
-        cv.line([(x, y), (x + dx * Ln, y + dy * Ln)], C8(np.clip(cc * 1.5, 0, 1)), 1.5)
+        lc, ld = col('46c04a'), col('0a4a20')
+    # back row darker, front row lighter
+    for row in range(3):
+        for k in range(14):
+            side = rr.random()
+            x = rr.uniform(-80, 260) if side < 0.45 else (rr.uniform(740, 1080) if side < 0.9 else rr.uniform(260, 740))
+            y = rr.uniform(1330, 1540) - row * 25
+            if 300 < x < 700:
+                y = rr.uniform(1460, 1560)
+            a = rr.uniform(-2.7, -0.45)
+            Ln = rr.uniform(100, 190) * (1 - 0.15 * row)
+            k_ = 0.45 + 0.25 * row + rr.uniform(-0.1, 0.1)
+            leaf(cv, x, y, a, Ln, Ln * rr.uniform(0.22, 0.32), lerp(ld, lc, k_), lerp(ld, lc, k_ * 0.55), rr, curl=rr.uniform(-0.25, 0.25))
     L.paint_rgba(cv.rgba())
     # big hibiscus heads
     cv = Canvas()
-    spots = [(70, 1300, 46), (930, 1330, 40), (180, 1390, 30), (820, 1420, 34), (40, 1440, 28)]
+    spots = [(70, 1290, 46), (935, 1320, 42), (190, 1395, 30), (820, 1415, 32), (35, 1445, 28), (985, 1450, 24)]
     for (x, y, r) in spots:
         if state == 'erupt':
-            pc, cc = col('7a1a10'), col('2a0808')
+            pc, cc = col('8a1e12'), col('2a0808')
         else:
-            pc, cc = (col('ff2a5a'), col('fff04a')) if r > 35 else (col('ffb21a'), col('b0100a'))
-        flower(cv, x, y, r, rr.uniform(0, 6.3), pc, cc, petal_len=1.05)
-        # stamen
-        cv.line([(x, y), (x + r * 0.6, y - r * 0.55)], C8(col('ffe050')), 2.5)
+            pc, cc = (col('ff2a5a'), col('7a0018')) if r > 35 else (col('ffb21a'), col('b0100a'))
+        # darker under-petals then lighter top petals
+        flower(cv, x + 2, y + 2, r * 1.02, 0.3, pc * 0.6, cc, petal_len=1.05)
+        flower(cv, x, y, r, 0.0 + r, pc, cc, petal_len=1.0)
+        flower(cv, x, y, r * 0.55, 0.6 + r, np.clip(pc * 1.15 + 0.08, 0, 1), cc, petal_len=0.9)
+        cv.line([(x, y), (x + r * 0.65, y - r * 0.6)], C8(col('ffe050')), 2.5)
+        for j in range(5):
+            cv.ellipse(x + r * 0.65 + rr.normal(0, 3), y - r * 0.6 + rr.normal(0, 3), 1.8, 1.8, C8(col('ffd000')))
     L.paint_rgba(cv.rgba())
     return L
 
@@ -694,17 +768,26 @@ def text_layer(state):
 
 
 def petal_rain_layer(state):
-    """flowers state only: loose blossoms drifting in front of everything (max pop-out)"""
+    """loose blossoms (flowers) / embers (erupt) drifting in front of everything: max pop-out"""
     L = Layer(5.0)
-    if state != 'flowers':
-        return L
     rr = np.random.default_rng(97)
+    if state == 'calm':
+        return L
     cv = Canvas()
-    for k in range(55):
-        x = rr.uniform(0, 1000)
-        y = rr.uniform(120, 1250)
-        pc, cc = FLOWER_PALETTE[rr.integers(len(FLOWER_PALETTE))]
-        flower(cv, x, y, rr.uniform(7, 15), rr.uniform(0, 6.3), pc, cc)
+    if state == 'flowers':
+        for k in range(60):
+            x = rr.uniform(0, 1000)
+            y = rr.uniform(80, 1250)
+            pc, cc = FLOWER_PALETTE[rr.integers(len(FLOWER_PALETTE))]
+            r = rr.uniform(7, 15)
+            flower(cv, x + 1.5, y + 1.5, r, 0.2, pc * 0.55, cc)
+            flower(cv, x, y, r, rr.uniform(0, 6.3), pc, cc)
+    else:
+        for k in range(70):
+            x = rr.uniform(150, 1000)
+            y = rr.uniform(80, 900)
+            l = rr.uniform(4, 12)
+            cv.line([(x, y), (x - l * 0.4, y + l)], C8(col('ffb030'), 0.95), rr.uniform(1.5, 3.0))
     L.paint_rgba(cv.rgba())
     return L
 
@@ -755,16 +838,18 @@ def print_look(img, seed):
 
 if __name__ == '__main__':
     paths = lava_paths(3, 7)
-    views = np.zeros((NV, H, W, 3), np.uint8)
+    views = np.zeros((NV, H, W, 3), np.uint16)
     for zi, state in enumerate(['calm', 'erupt', 'flowers']):
         layers = build_state(state, paths)
         for j in range(ZONE):
             k = zi * ZONE + j
             v = composite(layers, k)
             v = print_look(v, 1000 + zi)
-            views[k] = (v * 255 + 0.5).astype(np.uint8)
+            views[k] = (v ** 2.2 * 65535 + 0.5).astype(np.uint16)   # stored linear
+            if j == 2:
+                Image.fromarray((v * 255 + 0.5).astype(np.uint8)).save(os.path.join(HERE, 'work', f'view_{state}.png'))
             print(' view', k, flush=True)
-        Image.fromarray(views[zi * ZONE + 2]).save(os.path.join(HERE, 'work', f'view_{state}.png'))
+
         del layers
     np.save(os.path.join(HERE, 'work', 'views.npy'), views)
     print('done')

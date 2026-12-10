@@ -27,7 +27,7 @@ def moon_target(size, seed=3):
         m += np.exp(-((X - mx) ** 2 + (Y - my) ** 2) / (2 * mr ** 2))
     nz = ndi.gaussian_filter(rng.standard_normal((size, size)), 9) * 12
     m = np.clip(m * 1.1 + nz * 0.5 - 0.15, 0, 1)
-    b -= 0.58 * m
+    b -= 0.72 * m
     # a bright rayed crater low in the disc
     tx, ty = 0.08, 0.62
     d = np.sqrt((X - tx) ** 2 + (Y - ty) ** 2)
@@ -93,7 +93,7 @@ def _greedy(res, nx, ny, n_lines, min_skip, amt):
     return seq
 
 
-def build(n_lines=760):
+def build(n_lines=560):
     size = int(2 * R_NAIL + 8)
     c = size / 2
     tgt = moon_target(size)
@@ -104,7 +104,7 @@ def build(n_lines=760):
     ny = c + R_NAIL * np.sin(ang)
     nx = np.clip(nx, 0, size - 1.001)
     ny = np.clip(ny, 0, size - 1.001)
-    seq = _greedy(res, nx, ny, n_lines, 14, 0.34)
+    seq = _greedy(res, nx, ny, n_lines, 14, 0.45)
     return seq, ang
 
 

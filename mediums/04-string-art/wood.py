@@ -14,7 +14,7 @@ def noise(rng, gh, gw, H=H, W=W, order=3):
     return ndi.map_coordinates(g, [Y, X], order=order, mode="nearest").astype(np.float32)
 
 
-def make_wood(seed=7):
+def make_wood(seed=21):
     rng = np.random.default_rng(seed)
     y, x = np.mgrid[0:H, 0:W].astype(np.float32)
     albedo = np.zeros((H, W, 3), np.float32)
@@ -32,11 +32,11 @@ def make_wood(seed=7):
         warp = noise(rng, 5, 2, H, pw) * 14 + noise(rng, 40, 6, H, pw) * 1.5
         cath = [True, False, True][p]
         cx = x0 + pw * (rng.uniform(0.4, 0.6) if cath else rng.choice([-1.2, 2.2]))
-        d0 = rng.uniform(30, 90) if cath else rng.uniform(200, 400)
+        d0 = rng.uniform(60, 140) if cath else rng.uniform(200, 400)
         slope = rng.uniform(0.10, 0.16) * rng.choice([-1, 1])
         D = np.abs(d0 + slope * (ys - rng.uniform(0, H)) + noise(rng, 3, 2, H, pw) * 25)
         rho = np.sqrt((xs + warp - cx) ** 2 + D ** 2)
-        freq = rng.uniform(0.085, 0.11)
+        freq = rng.uniform(0.11, 0.15)
         g = rho * freq + noise(rng, 14, 4, H, pw) * 0.25
         f = g - np.floor(g)
         ring = f ** 2.6                                   # earlywood light -> latewood dark, sharp reset
@@ -51,9 +51,9 @@ def make_wood(seed=7):
         pores = np.clip(pores, 0, 1)
         # medullary flecks / colour drift
         drift = noise(rng, 5, 3, H, pw)
-        dark = 0.55 * ring + 0.16 * streak + 0.10 * drift + 0.55 * pores
-        early = np.array([0.105, 0.056, 0.031], np.float32) * plank_tint[p]
-        late = np.array([0.030, 0.015, 0.008], np.float32) * plank_tint[p]
+        dark = 0.36 * ring + 0.20 * streak + 0.10 * drift + 0.55 * pores
+        early = np.array([0.075, 0.038, 0.020], np.float32) * plank_tint[p]
+        late = np.array([0.022, 0.010, 0.005], np.float32) * plank_tint[p]
         t = np.clip(0.25 + dark, 0, 1)[..., None]
         col = early * (1 - t) + late * t
         # stain soaks into latewood slightly redder

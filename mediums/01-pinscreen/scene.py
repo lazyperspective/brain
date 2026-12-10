@@ -116,9 +116,9 @@ PROFILE = curve_vu(PROFILE_VU, 16)
 YP = func_of_x(PROFILE)                      # silhouette y(x)
 FIG = smoothstep(-1.2, 1.2, YY - YP[None, :])  # 1 below silhouette
 
-HAIRLINE_VU = [(0.0, 0.035), (0.04, -0.08), (0.12, -0.20), (0.26, -0.30), (0.40, -0.38),
-               (0.55, -0.455), (0.72, -0.52), (0.90, -0.52), (1.05, -0.48), (1.25, -0.43),
-               (1.6, -0.405)]
+HAIRLINE_VU = [(0.0, 0.035), (0.03, -0.07), (0.10, -0.20), (0.22, -0.28), (0.34, -0.32),
+               (0.40, -0.38), (0.435, -0.50), (0.47, -0.60), (0.54, -0.665), (0.66, -0.69),
+               (0.80, -0.67), (0.95, -0.63), (1.10, -0.59), (1.30, -0.56), (1.6, -0.53)]
 HAIRLINE = curve_vu(HAIRLINE_VU, 16)
 YH = func_of_x(HAIRLINE)
 YH[: int(X0)] = YP[: int(X0)]
@@ -126,12 +126,14 @@ SKULL_C = np.array(fv(0.30, -0.45))
 SKULL_R = np.array([0.64 * FH, 0.53 * FH])
 
 EYE = np.array(fv(0.432, -0.105))            # closed eye, lash line centre
+EAR_C = np.array(fv(0.555, -0.515))
+EAR_ANG = -0.22
 CENTERLINE = catmull([(300, 1250), (360, 1390), (500, 1500), (560, 1610), (490, 1720),
                       (405, 1820), (430, 1990)], 20)
 
 
 def skin_mask():
-    m = FIG * smoothstep(-1.5, 1.5, YH[None, :] - YY) * smoothstep(X0 - 2, X0 + 4, XX)
+    m = FIG * smoothstep(-5.0, 5.0, YH[None, :] - YY + 2.5 * noise(8, 5)) * smoothstep(X0 - 2, X0 + 4, XX)
     return m.astype(np.float32)
 
 
@@ -172,39 +174,60 @@ def sky():
 
 
 # ----------------------------------------------------------------------------
+def norm2(vx, vy):
+    n = np.hypot(vx, vy) + 1e-6
+    return (vx / n).astype(np.float32), (vy / n).astype(np.float32)
+
+
+def centerline_dist():
+    cl = CENTERLINE
+    f = 4
+    sx, sy = XX[::f, ::f], YY[::f, ::f]
+    d2 = (sx[..., None] - cl[None, None, :, 0]) ** 2 + (sy[..., None] - cl[None, None, :, 1]) ** 2
+    return sx, sy, d2
+
+
 def hair_field():
-    """Flow direction for hair strands: round the skull, then down the cascade."""
-    cx, cy = SKULL_C
-    rx, ry = XX - cx, YY - cy
-    tx, ty = ry * (SKULL_R[0] / SKULL_R[1]), -rx * (SKULL_R[1] / SKULL_R[0])
-    n = np.hypot(tx, ty) + 1e-6
-    tx, ty = tx / n, ty / n
-    # cascade: tangent of nearest centreline point plus fanning
+    """Strand direction: away from the hairline, sagging with gravity (she lies
+    face up, so hair falls toward the bottom of the frame), then down the cascade."""
+    hl_ext = np.vstack([HAIRLINE, [[W + 200, HAIRLINE[-1, 1]]]])
+    dh = dist_to_poly(hl_ext)
+    dh = ndi.gaussian_filter(dh, 4)
+    gy, gx = np.gradient(dh)
+    gx, gy = norm2(gx, gy)
+    g = 0.25 + 0.6 * smoothstep(20, 380, dh)
+    hx, hy = norm2(gx * (1 - g), gy * (1 - g) + g)
+    # cascade: smooth blend of centreline tangents, fanning out as it widens
     cl = CENTERLINE
     tang = np.gradient(cl, axis=0)
     tang /= np.linalg.norm(tang, axis=1, keepdims=True)
-    f = 4
-    sx = XX[::f, ::f]
-    sy = YY[::f, ::f]
-    d2 = (sx[..., None] - cl[None, None, :, 0]) ** 2 + (sy[..., None] - cl[None, None, :, 1]) ** 2
+    sx, sy, d2 = centerline_dist()
+    wk = np.exp(-d2 / (2 * 110.0 ** 2))
+    cx_ = (wk * tang[None, None, :, 0]).sum(-1) / (wk.sum(-1) + 1e-9)
+    cy_ = (wk * tang[None, None, :, 1]).sum(-1) / (wk.sum(-1) + 1e-9)
     k = np.argmin(d2, -1)
-    ctx = tang[k, 0]
-    cty = tang[k, 1]
-    off = (sx - cl[k, 0]) * cty - (sy - cl[k, 1]) * ctx   # signed lateral offset
-    spread = 0.0011 * off
-    ctx2 = ctx - spread * cty
-    cty2 = cty + spread * ctx
-    ctx2 = ndi.zoom(ctx2, f, order=1)[:H, :W]
-    cty2 = ndi.zoom(cty2, f, order=1)[:H, :W]
-    offz = ndi.zoom(off, f, order=1)[:H, :W]
-    # skull distance (ellipse radius)
-    er = np.hypot(rx / SKULL_R[0], ry / SKULL_R[1])
-    w = smoothstep(1.25, 0.95, er) * smoothstep(SKULL_C[1] + SKULL_R[1] * 1.05, SKULL_C[1] + 60, YY)
-    w = np.maximum(w, smoothstep(cy + 150, cy - 100, YY))
-    vx = w * tx + (1 - w) * ctx2
-    vy = w * ty + (1 - w) * cty2
-    n = np.hypot(vx, vy) + 1e-6
-    return (vx / n).astype(np.float32), (vy / n).astype(np.float32), offz.astype(np.float32)
+    off = (sx - cl[k, 0]) * cy_ - (sy - cl[k, 1]) * cx_
+    off = ndi.gaussian_filter(off, 6)
+    spread = 0.0009 * off
+    ccx = cx_ - spread * cy_
+    ccy = cy_ + spread * cx_
+    ccx = ndi.zoom(ccx, 4, order=1)[:H, :W]
+    ccy = ndi.zoom(ccy, 4, order=1)[:H, :W]
+    ccx, ccy = norm2(ccx, ccy)
+    bottom = SKULL_C[1] + SKULL_R[1]
+    w = smoothstep(bottom - 170, bottom + 40, YY)
+    vx = (1 - w) * hx + w * ccx
+    vy = (1 - w) * hy + w * ccy
+    vx = ndi.gaussian_filter(vx, 10)
+    vy = ndi.gaussian_filter(vy, 10)
+    vx, vy = norm2(vx, vy)
+    # soft waves through the long hair: rotate the flow back and forth
+    ph = 2 * np.pi * (YY + 0.25 * XX) / (260.0 + 40 * noise(300, 62)) + 0.7 * noise(300, 61) + 2.2 * noise(70, 63, (3.0, 0.6))
+    amp = 0.30 * smoothstep(SKULL_C[1], bottom + 120, YY) + 0.06
+    da = amp * np.sin(ph)
+    c, s_ = np.cos(da), np.sin(da)
+    vx, vy = norm2(vx * c - vy * s_, vx * s_ + vy * c)
+    return vx, vy
 
 
 def trace(vx, vy, seeds, steps, h=2.0):
@@ -238,238 +261,359 @@ def splat(acc, pts, vals):
         np.add.at(acc, (y0 + dy, x0 + dx), v * wgt)
 
 
+def densify(path, val, step=0.7):
+    seg = np.linalg.norm(np.diff(path, axis=0), axis=1)
+    s = np.concatenate([[0], np.cumsum(seg)])
+    t = np.arange(0, s[-1], step)
+    p = np.stack([np.interp(t, s, path[:, 0]), np.interp(t, s, path[:, 1])], 1)
+    return p, np.interp(t, s, val)
+
+
 def hair_region():
     cx, cy = SKULL_C
-    er = np.hypot((XX - cx) / (SKULL_R[0] + 30), (YY - cy) / (SKULL_R[1] + 30))
-    head = smoothstep(1.03, 0.97, er + 0.03 * fbm(60, 21, 2))
-    cl = CENTERLINE
-    f = 4
-    sx, sy = XX[::f, ::f], YY[::f, ::f]
-    d = np.sqrt(np.min((sx[..., None] - cl[None, None, :, 0]) ** 2 +
-                       (sy[..., None] - cl[None, None, :, 1]) ** 2, -1))
-    d = ndi.zoom(d, f, order=1)[:H, :W]
-    hw = 120 + 230 * smoothstep(1250, 1950, YY)
-    casc = smoothstep(1.0, 0.75, d / hw + 0.10 * fbm(90, 23, 3)) * smoothstep(1150, 1300, YY)
+    er = np.hypot((XX - cx) / (SKULL_R[0] + 25), (YY - cy) / (SKULL_R[1] + 25))
+    head = smoothstep(1.03, 0.96, er + 0.035 * fbm(50, 21, 3))
+    sx, sy, d2 = centerline_dist()
+    d = ndi.zoom(np.sqrt(d2.min(-1)), 4, order=1)[:H, :W]
+    hw = 150 + 260 * smoothstep(1250, 1950, YY)
+    casc = smoothstep(1.0, 0.72, d / hw + 0.12 * fbm(110, 23, 3)) * smoothstep(1100, 1300, YY)
     m = np.maximum(head, casc) * FIG
-    m = np.maximum(m, FIG * smoothstep(X0 + 10, X0 - 10, XX))  # all hair left of hairline
+    m = np.maximum(m, FIG * smoothstep(X0 + 10, X0 - 10, XX))
     return np.clip(m, 0, 1).astype(np.float32), d
+
+
+HXY = np.array([0.40, -0.92]) / np.hypot(0.40, 0.92)
 
 
 def hair(vx, vy):
     r = np.random.default_rng(31)
     region, dcl = hair_region()
-    # seeds: around the hairline (strands start at the face) and through the mass
     seeds = []
-    hl = HAIRLINE[(HAIRLINE[:, 0] < 900)]
-    for k in range(700):
-        p = hl[r.integers(len(hl))] + r.normal(0, 6, 2) + np.array([-6.0, 10.0])
+    hl = HAIRLINE[(HAIRLINE[:, 0] < 1000)]
+    for k in range(900):
+        p = hl[r.integers(len(hl))] + r.normal(0, 4, 2)
         seeds.append(p)
-    ys, xs = np.nonzero(region[::6, ::6] > 0.5)
-    pick = r.choice(len(xs), 2600, replace=False)
+    ys, xs = np.nonzero(region[::5, ::5] > 0.5)
+    pick = r.choice(len(xs), 3200, replace=False)
     for i in pick:
-        seeds.append([xs[i] * 6 + r.uniform(0, 6), ys[i] * 6 + r.uniform(0, 6)])
+        seeds.append([xs[i] * 5 + r.uniform(0, 5), ys[i] * 5 + r.uniform(0, 5)])
     seeds = np.array(seeds)
-    fw = trace(vx, vy, seeds, 260, 2.2)
-    bw = trace(-vx, -vy, seeds, 120, 2.2)
+    fw = trace(vx, vy, seeds, 330, 2.2)
+    bw = trace(-vx, -vy, seeds, 90, 2.2)
     acc = np.zeros((H, W), np.float64)
-    accw = np.zeros((H, W), np.float64)
     nS = len(seeds)
-    bright = r.uniform(0, 1, nS) ** 2.2
-    bright[r.random(nS) < 0.06] = 1.0
+    bright = r.uniform(0, 1, nS) ** 2.0
+    bright[r.random(nS) < 0.07] = 1.0
     strands = []
     for i in range(nS):
         path = np.vstack([bw[i, ::-1], fw[i, 1:]])
-        strands.append(path)
-        # taper ends, vary along length
+        # stop strands that leave the hair
+        inside = ndi.map_coordinates(region, [np.clip(path[:, 1], 0, H - 1), np.clip(path[:, 0], 0, W - 1)], order=1) > 0.3
+        if inside.sum() < 10:
+            continue
+        idx = np.nonzero(inside)[0]
+        path = path[idx[0]:idx[-1] + 1]
+        strands.append((path, bright[i]))
         n = len(path)
         t = np.linspace(0, 1, n)
-        val = bright[i] * np.sin(np.pi * t) ** 0.4 * (0.75 + 0.25 * np.sin(t * r.uniform(5, 14) + r.uniform(0, 6)))
-        # subsample to ~1px spacing
-        dense = np.vstack([np.interp(np.linspace(0, n - 1, n * 2), np.arange(n), path[:, k]) for k in (0, 1)]).T
-        dv = np.interp(np.linspace(0, n - 1, n * 2), np.arange(n), val)
-        splat(acc, dense, dv)
-        splat(accw, dense, np.ones_like(dv))
-    acc = ndi.gaussian_filter(acc, 0.7)
-    s = np.clip(acc / 1.6, 0, 1) ** 0.8
-    # sheen bands across the hair
-    sheen = 0.55 + 0.45 * smoothstep(-0.6, 1.0, fbm(140, 41, 3))
-    rr = np.hypot((XX - SKULL_C[0]) / SKULL_R[0], (YY - SKULL_C[1]) / SKULL_R[1])
-    sheen *= 0.7 + 0.5 * np.exp(-((rr - 0.78) / 0.18) ** 2) * smoothstep(1300, 900, YY)
-    lum = 0.06 + 0.62 * s * sheen
-    # body of the hair darker toward the edges of the cascade
-    return np.clip(lum, 0, 1).astype(np.float32), region, strands, bright
+        tg = np.gradient(path, axis=0)
+        tg /= np.linalg.norm(tg, axis=1, keepdims=True) + 1e-9
+        th = tg[:, 0] * HXY[0] + tg[:, 1] * HXY[1]
+        spec = (1 - th * th) ** 4
+        arc = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))])
+        val = bright[i] * smoothstep(0, 40, arc) * smoothstep(0, 60, arc[-1] - arc) * (0.22 + 0.95 * spec)
+        dp, dv = densify(path, val)
+        splat(acc, dp, dv)
+    acc = ndi.gaussian_filter(acc, 0.75)
+    s = np.clip(acc / 1.1, 0, 1) ** 0.75
+    # volume light: the crown catches the moon, underside in shadow
+    ex = (XX - SKULL_C[0]) / SKULL_R[0]
+    ey = (YY - SKULL_C[1]) / SKULL_R[1]
+    en = np.hypot(ex, ey) + 1e-6
+    vol = np.clip(0.55 - 0.65 * ey / en * smoothstep(0.3, 1.0, en) + 0.2 * ex / en, 0, 1)
+    vol = vol * (1 - smoothstep(SKULL_C[1] + SKULL_R[1] * 0.6, SKULL_C[1] + SKULL_R[1] * 1.3, YY)) \
+        + smoothstep(SKULL_C[1] + SKULL_R[1] * 0.6, SKULL_C[1] + SKULL_R[1] * 1.3, YY) * \
+        (0.45 + 0.4 * smoothstep(-0.7, 1.0, fbm(170, 41, 3)))
+    vol = vol * (1 - 0.55 * np.exp(-np.clip(YY - YH[None, :], 0, None) / 45.0) * smoothstep(X0 + 120, X0 + 300, XX))
+    edge = smoothstep(0.0, 0.25, region)
+    lum = (0.05 + 0.10 * vol) * edge + 0.80 * s * (0.30 + 0.70 * vol) * edge
+    return np.clip(lum, 0, 1).astype(np.float32), region, strands
 
 
 # ----------------------------------------------------------------------------
-def face_skin():
-    L = 0.90 - 0.30 * smoothstep(0, 300, DPROF) - 0.05 * smoothstep(0, 40, DPROF)
-    # turning away toward the hairline / jaw
-    L -= 0.20 * np.exp(-DHAIR / 26.0)
-    # temple hollow
-    L -= 0.10 * gblob(*fv(0.20, -0.20), 70, 55)
-    # eye socket
-    ex, ey = EYE
-    L -= 0.26 * gblob(ex - 8, ey - 10, 52, 40, 0.3)
-    # brow (soft dark band along the brow ridge, behind the profile)
-    brow = curve_vu([(0.300, -0.010), (0.318, -0.060), (0.335, -0.110), (0.36, -0.160)], 10)
-    L -= 0.17 * soft_stroke(brow, 9)
-    # closed upper lid: bulge, crease, lash line
-    lid = gblob(ex - 10, ey - 7, 26, 17, 0.6)
-    L += 0.20 * lid
-    crease = curve_vu([(0.392, -0.045), (0.397, -0.085), (0.405, -0.125), (0.418, -0.150)], 10)
-    L -= 0.20 * soft_stroke(crease, 3.0)
-    lash = curve_vu([(0.418, -0.050), (0.432, -0.080), (0.438, -0.112), (0.436, -0.140)], 10)
-    L -= 0.55 * soft_stroke(lash, 2.6)
-    lashes = np.zeros((H, W), np.float32)
-    for k, t in enumerate(np.linspace(0.05, 0.95, 13)):
-        i = int(t * (len(lash) - 1))
-        p = lash[i]
-        ang = np.deg2rad(-28 + 16 * t)
-        ln = 9 + 6 * np.sin(np.pi * t)
-        q = p + ln * np.array([np.cos(ang), np.sin(ang)])
-        mid = p + 0.6 * ln * np.array([np.cos(ang + 0.25), np.sin(ang + 0.25)])
-        lashes = np.maximum(lashes, soft_stroke(np.array([p, mid, q]), 1.3))
-    L -= 0.45 * lashes
-    # lower lid / under-eye
-    L -= 0.08 * gblob(ex + 22, ey + 4, 16, 26, 0.2)
-    # cheekbone highlight
-    L += 0.09 * gblob(*fv(0.55, -0.22), 90, 60, 0.4)
-    # nose: ala bulge + crease + nostril
-    ax, ay = fv(0.628, 0.035)
-    L += 0.06 * gblob(ax, ay, 20, 16)
-    ala = curve_vu([(0.585, 0.065), (0.600, 0.015), (0.632, -0.005), (0.660, 0.020), (0.668, 0.050)], 10)
-    L -= 0.32 * soft_stroke(ala, 3.5)
-    L -= 0.50 * gblob(*fv(0.650, 0.072), 9, 5, 0.5)
-    # shadow under the nose tip (the light comes from the sky above her)
-    L -= 0.13 * gblob(*fv(0.648, 0.105), 14, 22)
-    # nasolabial fold
-    nl = curve_vu([(0.665, 0.005), (0.700, -0.030), (0.740, -0.050), (0.775, -0.055)], 10)
-    L -= 0.10 * soft_stroke(nl, 10)
-    L += 0.05 * soft_stroke(nl + np.array([6, -6]), 8)
-    # lips
-    lips_top = curve_vu([(0.700, 0.072), (0.722, 0.090), (0.745, 0.086), (0.760, 0.068), (0.778, 0.077), (0.800, 0.080), (0.825, 0.062)], 8)
-    lipmask = np.exp(-(dist_to_poly(lips_top) / 26.0) ** 2) * smoothstep(0.69, 0.71, (XX - X0) / FH) * smoothstep(0.835, 0.815, (XX - X0) / FH)
-    L -= 0.12 * lipmask
-    lipline = curve_vu([(0.760, 0.068), (0.762, 0.035), (0.763, 0.0), (0.768, -0.025)], 10)
-    L -= 0.42 * soft_stroke(lipline, 2.6)
-    L -= 0.30 * gblob(*fv(0.770, -0.032), 7, 7)
-    L += 0.08 * gblob(*fv(0.792, 0.040), 14, 18)   # lower lip catches light
-    L += 0.06 * gblob(*fv(0.728, 0.055), 12, 14)
-    # mentolabial sulcus and chin
-    L -= 0.10 * gblob(*fv(0.862, 0.010), 16, 30)
-    L += 0.06 * gblob(*fv(0.935, 0.010), 30, 34)
-    # jaw line and neck in shadow
-    jaw = curve_vu([(1.005, -0.010), (0.975, -0.150), (0.925, -0.300), (0.86, -0.42), (0.80, -0.50)], 10)
-    djaw = dist_to_poly(jaw)
-    # neck: right of jaw line (v>1.0) and below
-    jx = func_of_y(jaw)
-    neck = smoothstep(-6, 12, XX - jx[:, None])
-    L -= 0.24 * neck * smoothstep(0, 120, DPROF) + 0.08 * neck
-    L -= 0.16 * np.exp(-(djaw / 9.0) ** 2) * smoothstep(0, 60, DPROF)
-    # throat highlight along the profile, sternocleidomastoid hint
-    L += 0.05 * soft_stroke(curve_vu([(1.12, -0.16), (1.25, -0.25), (1.45, -0.32)], 6), 14)
-    # soft subsurface glow at the very edge of the silhouette
-    L += 0.04 * np.exp(-DPROF / 6.0)
-    L = ndi.gaussian_filter(L, 1.0)
-    return np.clip(L, 0, 1).astype(np.float32)
-
-
 def func_of_y(curve):
     ys = np.arange(H, dtype=np.float64)
     o = np.argsort(curve[:, 1])
-    return np.interp(ys, curve[o, 1], curve[o, 0], left=1e5, right=1e5).astype(np.float32)
+    return np.interp(ys, curve[o, 1], curve[o, 0], left=1e5, right=curve[o[-1], 0]).astype(np.float32)
+
+
+def face_relief():
+    """Bas-relief depth (px, toward camera) of the side of her face."""
+    xs = np.arange(W, dtype=np.float32)
+    vx = (xs - X0) / FH
+    redge = np.interp(vx, [0.0, 0.3, 0.42, 0.55, 0.62, 0.68, 0.82, 0.95, 1.05, 1.3],
+                      [70, 70, 45, 26, 20, 30, 30, 45, 50, 75])
+    redge = ndi.gaussian_filter1d(redge, 30, mode='nearest').astype(np.float32)[None, :]
+    t = np.clip(DPROF / redge, 0, 1)
+    z = redge * np.sqrt(1 - (1 - t) ** 2) * 1.1
+    # head turns away toward the hairline
+    dhs = np.clip(YH[None, :] - YY, -80, None)
+    z -= 30 * np.exp(-dhs / 32.0) * smoothstep(X0, X0 + 40, XX)
+    ex, ey = EYE
+    z -= 24 * gblob(ex - 4, ey - 10, 54, 40, 0.3)                  # orbit
+    z += 15 * gblob(ex - 10, ey - 6, 25, 16, 0.6)                  # closed lid on the eyeball
+    brow = curve_vu([(0.300, -0.010), (0.318, -0.060), (0.335, -0.110), (0.36, -0.160)], 10)
+    z += 7 * soft_stroke(brow, 14)
+    nose_poly = curve_vu([(0.378, 0.046), (0.50, 0.105), (0.60, 0.182), (0.638, 0.148),
+                          (0.672, 0.070), (0.655, -0.005), (0.60, -0.030), (0.50, -0.035),
+                          (0.42, -0.015)], 6)
+    im = Image.new('L', (W, H), 0)
+    ImageDraw.Draw(im).polygon([tuple(p) for p in nose_poly], fill=255)
+    nm = ndi.gaussian_filter(np.array(im, np.float32) / 255.0, 7)
+    z += 18 * nm
+    ax, ay = fv(0.628, 0.030)
+    z += 9 * gblob(ax, ay, 20, 15, -0.3)
+    ala = curve_vu([(0.585, 0.060), (0.598, 0.012), (0.630, -0.008), (0.660, 0.018), (0.668, 0.048)], 10)
+    z -= 4 * soft_stroke(ala, 4.5)
+    z -= 12 * gblob(*fv(0.652, 0.070), 8, 5, 0.5)
+    z += 16 * gblob(*fv(0.53, -0.24), 105, 70, 0.4)                # cheekbone
+    nl = curve_vu([(0.665, 0.0), (0.700, -0.032), (0.740, -0.052), (0.780, -0.058)], 10)
+    z -= 6 * soft_stroke(nl, 9)
+    lips = curve_vu([(0.700, 0.072), (0.722, 0.090), (0.745, 0.086), (0.760, 0.068),
+                     (0.778, 0.077), (0.800, 0.080), (0.825, 0.062)], 8)
+    z += 8 * np.exp(-(dist_to_poly(lips) / 22.0) ** 2) * smoothstep(0.69, 0.71, (XX - X0) / FH) \
+        * smoothstep(0.835, 0.815, (XX - X0) / FH)
+    lipline = curve_vu([(0.760, 0.068), (0.762, 0.035), (0.764, 0.0), (0.770, -0.028)], 10)
+    z -= 7 * soft_stroke(lipline, 2.4)
+    z -= 6 * gblob(*fv(0.772, -0.034), 7, 8)
+    z -= 6 * gblob(*fv(0.862, 0.012), 14, 26)
+    z += 10 * gblob(*fv(0.935, 0.000), 34, 36)
+    jaw = curve_vu([(1.005, -0.010), (0.975, -0.150), (0.925, -0.300), (0.885, -0.43),
+                    (0.80, -0.50), (0.70, -0.535), (0.60, -0.56)], 10)
+    jx = func_of_y(jaw)
+    neck = smoothstep(-20, 22, XX - jx[:, None])
+    z -= 26 * neck
+    z += ear_relief()
+    z += 22 * neck * np.clip(DPROF / 80.0, 0, 1) ** 0.5 * smoothstep(1.0, 1.2, (XX - X0) / FH)
+    z -= 10 * gblob(*fv(0.20, -0.20), 70, 55)                       # temple
+    return ndi.gaussian_filter(z, 1.4)
+
+
+def ear_relief():
+    c, s_ = np.cos(EAR_ANG), np.sin(EAR_ANG)
+    dx, dy = XX - EAR_C[0], YY - EAR_C[1]
+    a = dx * c + dy * s_          # along the ear (top of ear at a<0, lobe a>0)
+    b = -dx * s_ + dy * c         # b<0 faces the face (front)
+    th = np.arctan2(b / 1.0, a)
+    rx = 70.0
+    ry = 40.0 * (1 - 0.22 * np.cos(th))
+    rr = np.hypot(a / rx, b / ry)
+    shape = smoothstep(1.02, 0.90, rr)
+    z = 8 * ndi.gaussian_filter(shape, 3.0)
+    # helix rim: ridge just inside the outline, open toward the front
+    rim = np.exp(-((rr - 0.86) / 0.07) ** 2) * smoothstep(-0.5, 0.3, b / 46.0 + 0.6 * np.cos(th) * 0 + 0.55)
+    z += 3.5 * ndi.gaussian_filter(rim, 2.0)
+    z -= 6 * np.exp(-((rr - 0.70) / 0.06) ** 2) * smoothstep(-0.2, 0.4, b / 46.0 + 0.5)  # scapha groove
+    # concha hollow and canal, tragus in front of it
+    def loc(pa, pb, ra, rb):
+        return np.exp(-(((a - pa) / ra) ** 2 + ((b - pb) / rb) ** 2))
+    z -= 10 * loc(2, -6, 28, 17)
+    z -= 6 * loc(6, -16, 10, 8)
+    z += 7 * loc(10, -36, 11, 9)
+    # antihelix arc
+    z += 6 * np.exp(-((np.hypot((a + 4) / 52.0, (b + 6) / 30.0) - 1.0) / 0.12) ** 2) * smoothstep(-10, 15, b + 0.3 * a)
+    z += 6 * loc(58, 4, 22, 18)    # lobe
+    return z
+
+
+def face_skin():
+    z = face_relief()
+    gy, gx = np.gradient(z)
+    nx, ny, nz = -gx, -gy, np.ones_like(z)
+    n = np.sqrt(nx * nx + ny * ny + nz * nz)
+    nx, ny, nz = nx / n, ny / n, nz / n
+    l = np.array([0.35, -0.80, 0.40])
+    l /= np.linalg.norm(l)
+    d = nx * l[0] + ny * l[1] + nz * l[2]
+    wrap = 0.35
+    shade = np.clip((d + wrap) / (1 + wrap), 0, 1) ** 1.35
+    # cavities collect less light
+    cav = np.clip(ndi.gaussian_filter(z, 8) - z, 0, None)
+    shade *= np.exp(-cav / 9.0)
+    L = 0.05 + 0.92 * shade ** 1.1
+    # lashes and lid line are drawn, not modelled
+    ex, ey = EYE
+    lash = curve_vu([(0.418, -0.050), (0.432, -0.080), (0.438, -0.112), (0.436, -0.140)], 10)
+    L -= 0.30 * soft_stroke(lash, 3.2)
+    L -= 0.10 * soft_stroke(lash + np.array([5.0, -3.0]), 6.0)
+    lashes = np.zeros((H, W), np.float32)
+    for t in np.linspace(0.04, 0.96, 15):
+        i = int(t * (len(lash) - 1))
+        p = lash[i]
+        ang = np.deg2rad(-30 + 22 * t)
+        ln = 8 + 7 * np.sin(np.pi * t)
+        q = p + ln * np.array([np.cos(ang), np.sin(ang)])
+        mid = p + 0.55 * ln * np.array([np.cos(ang + 0.3), np.sin(ang + 0.3)])
+        lashes = np.maximum(lashes, soft_stroke(np.array([p, mid, q]), 1.6))
+    L -= 0.16 * ndi.gaussian_filter(lashes, 1.2)
+    crease = curve_vu([(0.392, -0.045), (0.397, -0.085), (0.405, -0.125), (0.418, -0.150)], 10)
+    L -= 0.12 * soft_stroke(crease, 2.5)
+    brow = curve_vu([(0.300, -0.010), (0.318, -0.060), (0.335, -0.110), (0.36, -0.160)], 10)
+    L -= 0.08 * soft_stroke(brow, 8)
+    L -= 0.35 * gblob(*fv(0.652, 0.072), 7, 4, 0.5)                 # nostril
+    L -= 0.06 * np.exp(-(dist_to_poly(curve_vu([(0.700, 0.072), (0.722, 0.090), (0.745, 0.086), (0.760, 0.068), (0.778, 0.077), (0.800, 0.080), (0.825, 0.062)], 8)) / 18.0) ** 2) \
+        * smoothstep(0.69, 0.71, (XX - X0) / FH) * smoothstep(0.835, 0.815, (XX - X0) / FH)
+    L += 0.05 * np.exp(-DPROF / 4.0)
+    return np.clip(ndi.gaussian_filter(L, 1.2), 0, 1).astype(np.float32)
 
 
 def build_face():
     sk = sky()
-    vx, vy, off = hair_field()
-    hl, region, strands, bright = hair(vx, vy)
+    vx, vy = hair_field()
+    hl, region, strands = hair(vx, vy)
     skin = face_skin()
-    void = 0.07 + 0.02 * fbm(200, 77, 2)
+    void = 0.06 + 0.015 * fbm(200, 77, 2)
+    sh = gblob(1080, 1330, 260, 150, -0.25)
+    void = void + 0.16 * sh * smoothstep(1180, 1300, YY) * (0.6 + 0.4 * np.clip(-(YY - 1250) / 120, 0, 1))
     body = region * hl + (1 - region) * void
-    fig = SKIN * skin + (1 - SKIN) * body
+    sk_soft = ndi.gaussian_filter(SKIN, 1.2)
+    fig = sk_soft * skin + (1 - sk_soft) * body
     out = FIG * fig + (1 - FIG) * sk
-    return np.clip(out, 0, 1).astype(np.float32), dict(sky=sk, strands=strands, bright=bright,
-                                                        region=region)
+    return np.clip(out, 0, 1).astype(np.float32), dict(sky=sk, strands=strands, region=region)
 
 
 # ----------------------------------------------------------------------------
-def build_mountains(sk, strands, bright):
+def sample(field, yc, xc):
+    return ndi.map_coordinates(field, [yc, xc], order=1, mode='mirror')
+
+
+def build_mountains(sk, strands):
     r = np.random.default_rng(55)
     xs = np.arange(W, dtype=np.float32)
-    # jagged ridge following the profile
-    j1 = ndi.gaussian_filter1d(r.normal(0, 1, W), 3)
-    j2 = ndi.gaussian_filter1d(r.normal(0, 1, W), 12)
+    j1 = ndi.gaussian_filter1d(r.normal(0, 1, W), 2.5)
+    j2 = ndi.gaussian_filter1d(r.normal(0, 1, W), 10)
     j1 /= j1.std()
     j2 /= j2.std()
-    rough = 1.0 - 0.75 * np.exp(-((xs - fv(0.60, 0)[0]) / 30.0) ** 2)
-    R = YP + rough * (3.5 * j1 + 7 * j2) - 4
+    rough = 1.0 - 0.7 * np.exp(-((xs - fv(0.60, 0)[0]) / 26.0) ** 2)
+    rough *= smoothstep(X0 - 30, X0 + 30, xs)
+    R = YP + rough * (2.5 * np.abs(j1) * -1 + 6 * j2) - 3
+    # conifers on the crown hill (left): serrated crest
+    trees_x = np.zeros(W, np.float32)
+    x = 0.0
+    while x < X0 + 10:
+        wdt = r.uniform(5, 9)
+        ht = r.uniform(6, 14)
+        sel = (xs > x - wdt) & (xs < x + wdt)
+        trees_x[sel] = np.maximum(trees_x[sel], ht * (1 - np.abs(xs[sel] - x) / wdt))
+        x += r.uniform(3, 8)
+    R = R - trees_x * smoothstep(X0 + 10, X0 - 30, xs)
     R = R.astype(np.float32)
     dR = YY - R[None, :]
-    FIGm = smoothstep(-1.0, 1.0, dR)
-    # sky with horizon glow behind the range
-    s = sk + 0.10 * np.exp(-np.clip(-dR, 0, None) / 160.0) * smoothstep(-900, -200, dR)
-    # pseudo-terrain: elevation falls away from ridge; ridged noise elongated downslope
-    v = dR * 0.42
-    n1 = noise(70, 101, (2.4, 0.9))
-    n2 = noise(30, 102, (2.2, 0.8))
-    n3 = noise(12, 103, (2.0, 0.8))
-    rid = (1 - np.abs(n1)) * 1.0 + (1 - np.abs(n2)) * 0.5 + (1 - np.abs(n3)) * 0.25
-    Z = -dR * 0.9 + 26 * rid
-    gx = np.gradient(Z, axis=1)
-    gy = np.gradient(Z, axis=0)
-    lit = np.clip(0.55 - 0.55 * gx - 0.15 * (gy + 0.9), 0, 1)
-    # snow on the high gentle ground, rock on the steep
-    snow = smoothstep(-0.2, 0.6, rid / 1.75 - dR / 420 + 0.25 * noise(40, 104))
-    mL = (0.22 + 0.70 * lit) * (0.35 + 0.65 * snow)
-    mL *= 1.0 - 0.45 * smoothstep(60, 330, dR)
-    mL += 0.07 * np.exp(-np.clip(dR, 0, None) / 5.0)  # rim of moonlight on the crest
-    # dark cirque where her eye was
+    FIGm = smoothstep(-0.8, 0.8, dR)
+    s = sk + 0.11 * np.exp(-np.clip(-dR, 0, None) / 170.0) * (1 - FIGm)
+    # pseudo-terrain: domain-warped ridged noise in (x, depth-below-crest) coords
+    base = [noise(s_, 200 + i, (1.0, 1.0)) for i, s_ in enumerate((110, 52, 24, 11))]
+    wx = 30 * noise(90, 210)
+    wy = 30 * noise(90, 211)
+    yc = np.clip(dR, 0, None) * 0.55 + 300 + wy
+    xc = XX * 1.0 + wx
+    Z = -dR * 0.75
+    amp = 34.0
+    for i, b in enumerate(base):
+        n = sample(b, yc * (0.7 ** 0), xc)
+        Z = Z + amp * (1 - np.abs(n)) ** 2
+        amp *= 0.5
+    Z = ndi.gaussian_filter(Z, 1.0)
+    gy, gx = np.gradient(Z)
+    lit_n = np.clip(0.50 - 0.85 * gx - 0.25 * (gy + 0.75), 0, 1) ** 0.9
+    # big facets: a face below a ridge descending to the right looks toward the moon
+    dd = np.clip(dR, 0, None)
+    sig = [5, 12, 28, 60, 110]
+    slopes = np.stack([np.gradient(ndi.gaussian_filter1d(R.astype(np.float64), s_, mode='nearest')) for s_ in sig])
+    fi = np.interp(dd, [0, 30, 90, 190, 330], [0, 1, 2, 3, 4])
+    i0 = np.clip(np.floor(fi).astype(int), 0, 3)
+    fr = fi - i0
+    cols = np.arange(W)[None, :].repeat(H, 0)
+    S = slopes[i0, cols] * (1 - fr) + slopes[i0 + 1, cols] * fr
+    S = S + 0.25 * noise(35, 225, (2.0, 0.7))
+    lit_big = np.clip(0.45 + 1.6 * S, 0, 1)
+    lit = 0.62 * lit_big + 0.38 * lit_n
+    snow = smoothstep(0.05, 0.55, (Z + dR * 0.75) / 55.0 - dR / 380.0 + 0.15 * noise(30, 220))
+    mL = (0.18 + 0.82 * lit) * (0.42 + 0.58 * snow)
+    depth_fade = smoothstep(60, 340, dR)
+    mL = mL * (1 - 0.45 * depth_fade) + 0.16 * depth_fade
+    mL += 0.10 * np.exp(-np.clip(dR, 0, None) / 4.0) * smoothstep(X0, X0 + 40, XX)
     ex, ey = EYE
-    cirq = gblob(ex - 4, ey - 2, 46, 36, 0.25)
-    mL = mL * (1 - 0.82 * cirq)
-    # forest belt below the snow massif
-    fb = smoothstep(YH[None, :] - 90, YH[None, :] + 10, YY)
-    trees = np.clip(noise(5, 107) * 0.5 + 0.1, 0, 1) * 0.10
-    mL = mL * (1 - fb) + fb * (0.07 + trees * 0.8)
-    # crown hill (left): dark wooded dome with a lit rim
-    crown = smoothstep(X0 + 20, X0 - 20, XX) * FIGm
-    mL = mL * (1 - crown) + crown * (0.08 + 0.06 * np.exp(-np.clip(dR, 0, None) / 10.0) + trees * 0.6)
-    # valley mist
-    mist_y = 1180 + 25 * np.sin(XX / 170.0)
-    mist = np.exp(-((YY - mist_y) / 55.0) ** 2) * (0.5 + 0.5 * smoothstep(-0.8, 1.0, fbm(160, 111, 3)))
-    # foothills: dark, with moonlit spurs
-    fh = smoothstep(1130, 1220, YY)
-    spur = np.zeros((H, W), np.float32)
-    for k, (x0, y0, x1, y1) in enumerate([(0, 1300, 380, 1420), (1080, 1270, 640, 1450),
-                                         (0, 1560, 300, 1640), (1080, 1600, 700, 1700),
-                                         (0, 1800, 230, 1860), (1080, 1820, 800, 1880)]):
-        t = np.linspace(0, 1, 40)
-        pts = np.stack([x0 + (x1 - x0) * t, y0 + (y1 - y0) * t ** 0.7 - 30 * np.sin(np.pi * t)], 1)
-        spur = np.maximum(spur, soft_stroke(pts, 4.0) * (0.6 + 0.4 * (k % 2)))
-    hills = 0.05 + 0.04 * fbm(80, 121, 3) * 0.5 + trees * 0.7 + 0.22 * spur
-    # streams = the brightest hair strands; main river along the centreline
-    st = np.zeros((H, W), np.float64)
-    idx = np.argsort(-bright)[:40]
-    for i in idx:
-        p = strands[i]
-        p = p[(p[:, 1] > 1200)]
-        if len(p) < 20:
-            continue
-        splat(st, p, np.full(len(p), 0.8))
-    st = np.clip(ndi.gaussian_filter(st, 0.9) * 1.2, 0, 1)
+    cirq = gblob(ex - 4, ey - 4, 48, 38, 0.25)
+    mL = mL * (1 - 0.85 * cirq)
+    # forest belt at the foot of the massif
+    fb = smoothstep(YH[None, :] - 110, YH[None, :] - 10, YY)
+    speck = np.clip(noise(4, 107), 0, None) * 0.05
+    mL = mL * (1 - fb) + fb * (0.11 + speck)
+    crown = smoothstep(X0 + 20, X0 - 25, XX) * FIGm
+    mL = mL * (1 - crown) + crown * (0.10 + 0.20 * np.exp(-np.clip(dR, 0, None) / 8.0) + 0.06 * smoothstep(-1, 1.5, fbm(60, 230, 3)) + speck)
+    m = mL
+    # valley: receding layers of wooded spurs with mist between them
+    m = m + 0.50 * np.exp(-((YY - (1165 + 20 * np.sin(XX / 150.0))) / 60.0) ** 2) * \
+        (0.6 + 0.4 * smoothstep(-0.8, 1.0, fbm(160, 111, 3)))
     cl = CENTERLINE
+    rx_at = lambda yv: np.interp(yv, cl[:, 1], cl[:, 0])
+    layers = [  # side, y at outer edge, y at river end, value, gap to river
+        ('L', 1205, 1250, 0.42, 30), ('R', 1215, 1265, 0.39, 30),
+        ('R', 1290, 1360, 0.33, 40), ('L', 1330, 1420, 0.28, 45),
+        ('R', 1430, 1540, 0.23, 60), ('L', 1520, 1650, 0.19, 70),
+        ('R', 1640, 1770, 0.15, 90), ('L', 1760, 1880, 0.12, 110),
+    ]
+    for k, (side, ya, yb, val, gap) in enumerate(layers):
+        xr = rx_at(yb)
+        if side == 'L':
+            xe = xr - gap
+            t = np.clip(xs / xe, 0, 3)
+        else:
+            xe = xr + gap
+            t = np.clip((W - xs) / (W - xe), 0, 3)
+        crest = ya + (yb - ya) * t ** 1.4 + 260 * np.exp((t - 1) / 0.07)
+        crest = crest + 12 * ndi.gaussian_filter1d(r.normal(0, 1, W), 25) * 3
+        tr = np.zeros(W, np.float32)
+        xx = 0.0
+        while xx < W:
+            wdt = r.uniform(3.5, 6) * (1 + 0.5 * k / 8)
+            ht = r.uniform(4, 10) * (1 + 0.8 * k / 8)
+            sel = (xs > xx - wdt) & (xs < xx + wdt)
+            tr[sel] = np.maximum(tr[sel], ht * (1 - np.abs(xs[sel] - xx) / wdt))
+            xx += r.uniform(2.5, 7) * (1 + 0.5 * k / 8)
+        crest = crest - tr
+        msk = smoothstep(-0.8, 0.8, YY - crest[None, :])
+        dd = np.clip(YY - crest[None, :], 0, None)
+        rim = 0.22 * np.exp(-dd / 3.5) * (0.6 + 0.4 * (side == 'R'))
+        lay = val * (0.85 + 0.3 * np.exp(-dd / 40.0)) + rim + speck * 0.8
+        lay = lay + 0.14 * smoothstep(50, 200, dd) * (1 - k / 9)
+        lay = lay * (0.85 + 0.15 * smoothstep(-1, 1, fbm(50, 240 + k, 3)))
+        m = m * (1 - msk) + msk * lay
+    # river along the centreline, widening toward us
     dcl = dist_to_poly(cl)
-    rw = 3 + 85 * smoothstep(1180, 1960, YY) ** 1.6
-    river = smoothstep(1.0, 0.6, dcl / rw) * smoothstep(1160, 1230, YY)
-    ripple = 0.75 + 0.25 * np.sin(YY * 0.9 + 6 * noise(30, 131)) * smoothstep(1300, 1700, YY)
-    rv = 0.86 * river * ripple
-    valley = np.maximum(hills, np.maximum(rv, st * 0.7 * smoothstep(1200, 1400, YY)))
-    m = mL * (1 - fh) + valley * fh
-    m = m + 0.42 * mist * (1 - 0.5 * fh * 0) * smoothstep(900, 1100, YY)
+    rw = 2.5 + 80 * smoothstep(1180, 1960, YY) ** 1.7
+    river = smoothstep(1.0, 0.65, dcl / rw) * smoothstep(1175, 1215, YY)
+    rip = 0.86 + 0.14 * noise(10, 131, (0.25, 3.0))
+    glit = 0.12 * np.clip(noise(4, 132, (0.4, 2.0)), 0, None)
+    rv = (0.72 + 0.2 * smoothstep(1250, 1900, YY)) * rip + glit
+    bank = smoothstep(1.4, 1.0, dcl / rw) * (1 - river)
+    m = m * (1 - river) + river * rv
+    m = m * (1 - 0.5 * bank)
+    # tributaries: the brightest hair strands become streams
+    st = np.zeros((H, W), np.float64)
+    strong = sorted(strands, key=lambda q: -q[1])[:60]
+    for path, b in strong:
+        p = path[path[:, 1] > 1230]
+        if len(p) < 30:
+            continue
+        dp, dv = densify(p, np.full(len(p), 0.5))
+        splat(st, dp, dv)
+    st = np.clip(ndi.gaussian_filter(st, 0.8), 0, 1)
+    m = np.maximum(m, st * 0.45)
     m = np.clip(m, 0, 1)
     out = FIGm * m + (1 - FIGm) * s
-    out = ndi.gaussian_filter(out, 0.8)
+    out = ndi.gaussian_filter(out, 0.7)
     return np.clip(out, 0, 1).astype(np.float32), R
 
 
@@ -486,7 +630,7 @@ if __name__ == '__main__':
     t = time.time()
     face, meta = build_face()
     print('face', time.time() - t)
-    mount, R = build_mountains(meta['sky'], meta['strands'], meta['bright'])
+    mount, R = build_mountains(meta['sky'], meta['strands'])
     print('mount', time.time() - t)
     rect, glow = window_mask()
     np.savez_compressed('work/scene.npz', face=face, mount=mount, rect=rect, glow=glow,

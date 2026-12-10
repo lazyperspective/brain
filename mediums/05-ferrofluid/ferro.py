@@ -20,6 +20,8 @@ DX = 2 * L / (N - 1)
 B = 8               # max-mip block
 
 rng = np.random.default_rng(7)
+PLATE_R = 4.6
+PLATE_F0 = 0.45
 
 # ---------------------------------------------------------------- helpers
 def sstep(a, b, x):
@@ -42,6 +44,7 @@ P = 7                         # petals
 TH0 = 0.31                    # petal phase
 PET_S0, PET_S1 = 0.40, 1.16   # petal radial extent
 SPACING = 0.068
+SATS = []
 
 def petal_axis(k):
     return TH0 + 2 * math.pi * k / P
@@ -73,22 +76,25 @@ def build_spikes():
                 v = j * SPACING + off
                 if abs(v) > w * 0.92:
                     continue
-                vv = v + rng.normal(0, 0.004)
-                uu = u + rng.normal(0, 0.004)
+                vv = v + rng.normal(0, 0.0018)
+                uu = u + rng.normal(0, 0.0018)
                 x, y, ang = petal_point(k, uu, vv)
                 f = (uu - PET_S0) / (PET_S1 - PET_S0)
                 prof = math.sin(math.pi * min(max(f, 0.02), 0.98) ** 0.75) ** 0.6
                 acr = 1 - 0.55 * (abs(v) / max(w, 1e-3)) ** 2
-                Hs = 0.118 * prof * acr * (1 + rng.normal(0, 0.08))
+                Hs = 0.118 * prof * acr * (1 + rng.normal(0, 0.035))
                 Rs = SPACING * (0.62 + 0.18 * prof)
                 # lean outward along petal and slightly away from petal axis
-                lean = 0.16 + 0.10 * f
-                lx = math.cos(ang) * lean - math.sin(ang) * (v / max(w, 1e-3)) * 0.12
-                ly = math.sin(ang) * lean + math.cos(ang) * (v / max(w, 1e-3)) * 0.12
+                lean = 0.14 + 0.05 * f
+                lx = math.cos(ang) * lean - math.sin(ang) * (v / max(w, 1e-3)) * 0.06
+                ly = math.sin(ang) * lean + math.cos(ang) * (v / max(w, 1e-3)) * 0.06
                 ton = 0.55 + 0.10 * k / P + 0.95 * f + 0.06 * abs(v) / 0.2 + rng.normal(0, 0.02)
                 S.append([x, y, Rs, max(Hs, 0.025), lx, ly, ton, 0, f])
             u += SPACING * 0.866
             row += 1
+    # satellite droplets on the plate, each raises one spike
+    for (r, a, R0) in SATS:
+        S.append([r * math.cos(a), r * math.sin(a), R0 * 0.85, 0.02 + 0.55 * R0, 0.25 * math.cos(a), 0.25 * math.sin(a), 0.62 + 0.4 * (r - 1.1), 2, 1.0])
     # stamen ring around the city
     nring = 26
     for i in range(nring):
@@ -134,7 +140,7 @@ def make_noise(n, scales, seed):
         g = r.normal(size=(s, s))
         out += amp * zoom(g, n / s, order=3)[:n, :n]
     return out
-FILM = (420 + 140 * make_noise(256, [(6, 1.0), (14, 0.5)], 3)).astype(np.float64)
+FILM = (335 + 45 * make_noise(256, [(6, 1.0), (14, 0.5)], 3)).astype(np.float64)
 
 # ---------------------------------------------------------------- timeline
 T_BLOOM0 = 0.40
@@ -209,21 +215,21 @@ def add_towers(Hf, T, hs, spread, Lg, dx):
                 ang = math.atan2(v / b, u / a)
                 qn = qn * (1.0 + 0.022 * math.cos(ang * 24.0))
                 best = 0.0
+                am = 0.5 * (a + b)
+                flute = 0.0006 * math.cos(ang * 16.0)
                 for k in range(ntier):
                     sk = 1.0 - 0.17 * k
                     if ntier == 1:
                         zk = Ht
                     else:
                         zk = Ht * (0.58 + 0.42 * (k / (ntier - 1)) ** 0.8)
-                    # rounded liquid shoulder: smooth edge in q-space
-                    w = 0.085 / sp
-                    edge = (sk - qn) / w
-                    if edge > -1.0:
-                        if edge >= 1.0:
-                            val = zk
-                        else:
-                            tt = 0.5 * (edge + 1.0)
-                            val = zk * math.sqrt(max(tt * (2 - tt), 0.0))  # quarter-circle-ish shoulder
+                    # near-vertical liquid wall (constant slope) with a soft rounded shoulder
+                    dist = (sk - qn) * am + flute
+                    ramp = zk / (7.0 * dx) * dist + 0.5 * zk
+                    if ramp > 0:
+                        kr = 0.022
+                        hh = max(kr - abs(ramp - zk), 0.0) / kr
+                        val = min(ramp, zk) - hh * hh * kr * 0.25
                         if val > best:
                             best = val
                 # meniscus skirt at the foot
@@ -394,7 +400,7 @@ def env(dx_, dy_, dz_, EP):
     R += amb * 0.95; G += amb; Bc += amb * 1.1
     # luminous backdrop glow behind the subject (graded sweep)
     g = math.exp(-0.5 * (az / 30.0) ** 2) * math.exp(-0.5 * ((el - 15.0) / 8.5) ** 2)
-    g += 0.25 * math.exp(-0.5 * (az / 60.0) ** 2) * math.exp(-0.5 * ((el - 8.0) / 14.0) ** 2)
+    g += 0.12 * math.exp(-0.5 * (az / 60.0) ** 2) * math.exp(-0.5 * ((el - 8.0) / 14.0) ** 2)
     I = EP[0] * g
     R += I * 0.86; G += I * 0.93; Bc += I * 1.05
     # key softbox overhead, slightly behind camera
@@ -416,6 +422,23 @@ def env(dx_, dy_, dz_, EP):
     if s2 > 0:
         I = EP[4] * s2
         R += I * 0.75; G += I * 0.88; Bc += I * 1.0
+    # tall vertical softbox behind camera, left (gives building faces their sheen)
+    v1 = rectlight(azb, el, -26.0, -9.0, 4.0, 52.0, 1.2)
+    if v1 > 0:
+        I = EP[8] * v1
+        R += I; G += I; Bc += I
+    v2 = rectlight(azb, el, 12.0, 24.0, 10.0, 44.0, 1.2)
+    if v2 > 0:
+        I = EP[8] * 0.45 * v2
+        R += I * 0.95; G += I; Bc += I * 1.06
+    # soft backlight panel low behind the subject (seen in the plate behind the city)
+    bk = rectlight(az, el, -30.0, 30.0, 11.0, 21.5, 0.9)
+    if bk > 0:
+        # softbox face with two thin seams
+        if abs(az + 8.7) < 0.35 or abs(az - 8.7) < 0.35:
+            bk *= 0.25
+        I = EP[9] * bk
+        R += I * 0.9; G += I * 0.95; Bc += I
     # low front fill card behind camera
     f = rectlight(azb, el, -50.0, 50.0, 6.0, 20.0, 4.0)
     if f > 0:
@@ -463,13 +486,25 @@ def shade_ray(Hf, M, GX, GY, FILMg, Hmax, Lg, dx, Bk, ox, oy, oz, rx, ry, rz, EP
             if depth == 0:
                 focus = t
             pz = 0.0
+            rpl = math.sqrt(px * px + py * py)
+            if rpl > PLATE_R:
+                # beyond the plate: dark velvet table, faintly lit
+                tv = 0.0045 * math.exp(-(rpl - PLATE_R) / 3.0)
+                R += thr * tv; G += tg * tv; Bc += tb * tv * 1.08
+                break
             nx = 0.0; ny = 0.0; nz = 1.0
-            cosi = -rz
-            Fm = 0.62 + 0.38 * (1 - cosi) ** 5
+            if rpl > PLATE_R - 0.05:
+                be = (rpl - (PLATE_R - 0.05)) / 0.05 * 1.2
+                nx = px / rpl * math.sin(be); ny = py / rpl * math.sin(be); nz = math.cos(be)
+            cosi = -(rx * nx + ry * ny + rz * nz)
+            Fm = PLATE_F0 + (1 - PLATE_F0) * (1 - max(cosi, 0.0)) ** 5
             # faint haze
             R += thr * 0.0015; G += tg * 0.0016; Bc += tb * 0.0018
             thr *= Fm * 0.97; tg *= Fm * 0.985; tb *= Fm * 1.0
-            rz = -rz
+            d2 = 2 * (rx * nx + ry * ny + rz * nz)
+            rx -= d2 * nx; ry -= d2 * ny; rz -= d2 * nz
+            if rz < 1e-4:
+                rz = 1e-4
             ox = px; oy = py; oz = 1e-5
         else:
             gx = bil(GX, px, py, Lg, dx); gy = bil(GY, px, py, Lg, dx)
@@ -505,13 +540,13 @@ def shade_ray(Hf, M, GX, GY, FILMg, Hmax, Lg, dx, Bk, ox, oy, oz, rx, ry, rz, EP
                 cosi = 0.02
             F0 = 0.062
             Fr = F0 + (1 - F0) * (1 - cosi) ** 5
-            ir, ig, ib = film_tint(FILMg, px, py, cosi, 0.13)
+            ir, ig, ib = film_tint(FILMg, px, py, cosi, 0.10)
             # tiny body colour (very dark brown-black)
             R += thr * 0.0010; G += tg * 0.0009; Bc += tb * 0.0008
             thr *= Fr * ir; tg *= Fr * ig; tb *= Fr * ib
             d2 = 2 * (rx * nx + ry * ny + rz * nz)
             rx -= d2 * nx; ry -= d2 * ny; rz -= d2 * nz
-            ox = px + nx * 2e-4; oy = py + ny * 2e-4; oz = pz + nz * 2e-4
+            ox = px + nx * 2.5e-3; oy = py + ny * 2.5e-3; oz = pz + nz * 2.5e-3 + 1e-4
         if thr + tg + tb < 0.002:
             break
         if depth == maxdepth - 1:
@@ -568,8 +603,8 @@ def refine(img, foc, mask, Hf, M, GX, GY, FILMg, Hmax, Lg, dx, Bk, cam, EP, extr
                 continue
             ar = img[j, i, 0]; ag = img[j, i, 1]; ab = img[j, i, 2]; af = foc[j, i]
             for s in range(extra):
-                jx = ((s % 3) + np.random.random()) / 3.0
-                jy = ((s // 3 % 3) + np.random.random()) / 3.0
+                jx = (((s + 1) % 2) + np.random.random()) / 2.0
+                jy = (((s + 1) // 2 % 2) + np.random.random()) / 2.0
                 sx = (2 * (i + jx) / W - 1) * tanv * aspect
                 sy = (1 - 2 * (j + jy) / Hh) * tanv
                 dxr = fx + sx * rxv + sy * ux
@@ -594,24 +629,27 @@ def grids():
         AA = np.arctan2(YY, XX)
     return XX, YY, RR, AA
 
+RIDGE_STATIC = None
 def petal_ridge_field(bloom):
-    """smooth raised ridge under each petal's spikes (vectorised)"""
+    """smooth raised ridge under each petal's spikes (static shape x radial reach)"""
+    global RIDGE_STATIC
     X, Y, Rr, A = grids()
-    out = np.zeros_like(Rr)
     if bloom <= 0:
-        return out
-    for k in range(P):
-        # local coords of the spiral petal: approximate by unwinding angle
-        ang_axis = petal_axis(k) + TWIST * np.clip(Rr - PET_S0, 0, None) ** 1.3
-        dang = np.angle(np.exp(1j * (A - ang_axis)))
-        v = dang * Rr
-        f = (Rr - PET_S0) / (PET_S1 - PET_S0)
-        w = 0.215 * np.sin(np.pi * np.clip(f, 0, 1) ** 0.85) ** 0.8 + 1e-4
-        reach = PET_S0 + (PET_S1 - PET_S0) * bloom
-        m = np.clip(1 - (v / (w * 1.12)) ** 2, 0, None) ** 0.6
-        m *= sstep(PET_S0 - 0.12, PET_S0 + 0.02, Rr) * (1 - sstep(reach - 0.06, reach + 0.04, Rr))
-        out = np.maximum(out, m * (0.030 + 0.020 * np.sin(np.pi * np.clip(f, 0, 1))))
-    return out * bloom
+        return 0.0
+    if RIDGE_STATIC is None:
+        out = np.zeros_like(Rr)
+        for k in range(P):
+            ang_axis = petal_axis(k) + TWIST * np.clip(Rr - PET_S0, 0, None) ** 1.3
+            dang = np.mod(A - ang_axis + np.pi, 2 * np.pi) - np.pi
+            v = dang * Rr
+            f = (Rr - PET_S0) / (PET_S1 - PET_S0)
+            w = 0.215 * np.sin(np.pi * np.clip(f, 0, 1) ** 0.85) ** 0.8 + 1e-4
+            m = np.clip(1 - (v / (w * 1.12)) ** 2, 0, None) ** 0.6
+            m *= sstep(PET_S0 - 0.12, PET_S0 + 0.02, Rr)
+            out = np.maximum(out, m * (0.030 + 0.020 * np.sin(np.pi * np.clip(f, 0, 1))))
+        RIDGE_STATIC = out
+    reach = PET_S0 + (PET_S1 - PET_S0) * bloom
+    return RIDGE_STATIC * (1 - sstep(reach - 0.06, reach + 0.04, Rr)) * bloom
 
 def ripples(t):
     """capillary ring waves after the field is switched off"""
@@ -681,6 +719,10 @@ def build_height(t):
     Rp = 1.0 - 0.13 * bloom * (1 - scal) + 0.010 * np.sin(3 * A + 1.0)
     d = Rp - Rr
     pool = hp * np.tanh(np.clip(d, 0, None) / 0.050) ** 0.85
+    for (r, a, R0) in SATS:
+        dd = np.hypot(X - r * math.cos(a), Y - r * math.sin(a))
+        cap = np.sqrt(np.clip(1 - (dd / R0) ** 2, 0, None)) * R0 * 0.55
+        pool = np.maximum(pool, cap)
     Hf = pool + petal_ridge_field(bloom)
     # central mound under the city
     city = sst(1.85, 2.4, t) * (1 - sst(T_COLL, T_COLL + 0.5, t))
@@ -717,8 +759,8 @@ def build_height(t):
             crown.append((x, y, R, Hh, lean[0], lean[1]))
         top_s = (1.0 - TIER_STEP * (ntier - 1)) * sp
         at, bt = a * top_s, b * top_s
-        if Hm > 0.6:
-            put(0, 0, 0.55 * min(at, bt), (0.08 + 0.16 * Hm) * g)
+        if Hm > 0.8:
+            put(0, 0, 0.5 * min(at, bt), (0.04 + 0.08 * Hm) * g)
             for (su, sv) in ((1, 1), (-1, 1), (1, -1), (-1, -1)):
                 put(su * at * 0.62, sv * bt * 0.62, 0.30 * min(at, bt), 0.035 * g, (0.10 * su, 0.10 * sv))
         else:
@@ -744,7 +786,7 @@ def build_height(t):
     return Hf
 
 # ---------------------------------------------------------------- camera
-def make_cam(W, Hh, elev=23.0, dist=8.4, target=(0.0, 0.10, 0.50), vfov=29.0):
+def make_cam(W, Hh, elev=28.0, dist=8.4, target=(0.0, 0.10, 0.42), vfov=28.0):
     e = math.radians(elev)
     tx, ty, tz = target
     c = np.array([tx, ty - dist * math.cos(e), tz + dist * math.sin(e)])
@@ -754,9 +796,12 @@ def make_cam(W, Hh, elev=23.0, dist=8.4, target=(0.0, 0.10, 0.50), vfov=29.0):
     tanv = math.tan(math.radians(vfov / 2))
     return np.array([*c, *f, *r, *u, tanv], dtype=np.float64), np.linalg.norm(np.array(target) - c)
 
-EP_DEFAULT = np.array([0.9, 22.0, 10.0, 34.0, 30.0, 0.22], dtype=np.float64)
+EP_DEFAULT = np.array([0.30, 36.0, 12.0, 38.0, 32.0, 0.20], dtype=np.float64)
+EP_V1 = 7.0
+EP_BK = 1.1
 WINDOW_I = 0.9
 
+NSMOOTH = 1.6
 FOCUS_PT = np.array([0.0, -0.30, 0.22])
 APERTURE = 55.0
 
@@ -766,11 +811,13 @@ def window_state(t):
 
 def render_frame(t, W=1080, Hh=1920, spp=1, extra=8, seed=1, maxdepth=4, EP=None):
     if EP is None:
-        EP = np.concatenate([EP_DEFAULT, [WINDOW_I, window_state(t)]])
+        EP = np.concatenate([EP_DEFAULT, [WINDOW_I, window_state(t), EP_V1, EP_BK]])
     Hf = build_height(t)
     M = maxmip(Hf, B)
     Hmax = float(Hf.max()) + 1e-3
     GY, GX = np.gradient(Hf, DX)
+    from scipy.ndimage import gaussian_filter
+    GX = gaussian_filter(GX, NSMOOTH); GY = gaussian_filter(GY, NSMOOTH)
     cam, _ = make_cam(W, Hh)
     fd = float(np.linalg.norm(FOCUS_PT - cam[:3]))
     img, foc = render(Hf, M, GX, GY, FILM, Hmax, L, DX, B, W, Hh, cam, EP, spp, seed, maxdepth)
@@ -825,6 +872,7 @@ def up(img, s, shape):
 
 def dof(img, foc, fd, W, aperture_px=95.0):
     """layered depth of field. coc (pixels) = A * |1/fd - 1/d| * fd"""
+    img = img.astype(np.float32)
     d = np.maximum(foc, 1e-3)
     coc = aperture_px * (1.0 / fd - 1.0 / d) * fd   # + far, - near
     coc = np.clip(coc, -60, 75)
@@ -867,17 +915,10 @@ def finish(hdr, seed=0, exposure=1.0):
     for s_, a_ in ((1.2, 0.06), (5, 0.04), (16, 0.03)):
         bl += a_ * np.stack([gaussian_filter(hi[..., c], s_) for c in range(3)], -1)
     x = x + up(bl, 4, (h, w))
-    # lateral chromatic aberration (tiny radial scale of R and B)
-    for c, k in ((0, 1.0008), (2, 0.9992)):
-        ch = Image.fromarray(np.ascontiguousarray(x[..., c]), mode="F")
-        nw, nh = int(round(w * k)), int(round(h * k))
-        ch = np.asarray(ch.resize((nw, nh), Image.BILINEAR))
-        if k > 1:
-            ox, oy = (nw - w) // 2, (nh - h) // 2
-            x[..., c] = ch[oy:oy + h, ox:ox + w]
-        else:
-            ox, oy = (w - nw) // 2, (h - nh) // 2
-            tmp = x[..., c].copy(); tmp[oy:oy + nh, ox:ox + nw] = ch; x[..., c] = tmp
+    # lateral chromatic aberration (tiny radial scale of R and B about the centre)
+    from scipy.ndimage import affine_transform
+    for c, k in ((0, 1.0006), (2, 0.9994)):
+        x[..., c] = affine_transform(x[..., c], [1 / k, 1 / k], offset=[(h - 1) / 2 * (1 - 1 / k), (w - 1) / 2 * (1 - 1 / k)], order=1, mode="nearest")
     # vignette
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
     r2 = ((xx - w / 2) / w) ** 2 + ((yy - h / 2) / h) ** 2 * 0.8
@@ -894,7 +935,8 @@ def finish(hdr, seed=0, exposure=1.0):
     srgb = np.where(y <= 0.0031308, 12.92 * y, 1.055 * np.power(y, 1 / 2.4) - 0.055)
     return (np.clip(srgb, 0, 1) * 255 + 0.5).astype(np.uint8)
 
-def full_frame(fi, W=1080, Hh=1920, extra=8, aperture=None):
+REFINE = 3
+def full_frame(fi, W=1080, Hh=1920, extra=REFINE, aperture=None):
     aperture = APERTURE if aperture is None else aperture
     t = fi / FPS
     img, foc, fd, Hf = render_frame(t, W, Hh, extra=extra)
@@ -908,7 +950,7 @@ if __name__ == "__main__":
         fi = int(sys.argv[2]); scale = float(sys.argv[3]); out = sys.argv[4]
         W, Hh = int(1080 * scale), int(1920 * scale)
         t0 = time.time()
-        rgb, img, foc = full_frame(fi, W, Hh, extra=8 if scale >= 1 else 4)
+        rgb, img, foc = full_frame(fi, W, Hh, extra=REFINE)
         Image.fromarray(rgb).save(out)
         np.save(out.replace(".png", "_foc.npy"), foc)
         print("time", time.time() - t0)

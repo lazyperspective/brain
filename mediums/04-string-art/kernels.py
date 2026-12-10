@@ -117,9 +117,12 @@ def draw_threads(img, seg, width, col, alpha, sag, light, spec_k, amb):
         sp = np.sqrt(max(0.0, 1 - th * th))
         spec = sp ** 40 * 0.9 + sp ** 6 * 0.25
         sh = amb + 0.85 * diff
-        cr = col[i, 0] * sh * light[0] + spec_k * spec * light[0]
-        cg = col[i, 1] * sh * light[1] + spec_k * spec * light[1]
-        cb = col[i, 2] * sh * light[2] + spec_k * spec * light[2]
+        mx = max(col[i, 0], max(col[i, 1], col[i, 2])) + 1e-4
+        lum = min(1.0, mx / 0.8)
+        sk = spec_k * (0.25 + 0.75 * lum)
+        cr = col[i, 0] * sh * light[0] + sk * spec * light[0] * (0.4 + 0.6 * col[i, 0] / mx)
+        cg = col[i, 1] * sh * light[1] + sk * spec * light[1] * (0.4 + 0.6 * col[i, 1] / mx)
+        cb = col[i, 2] * sh * light[2] + sk * spec * light[2] * (0.4 + 0.6 * col[i, 2] / mx)
         # per-thread shimmer
         h = np.sin(i * 12.9898 + 0.7) * 43758.5453
         r01 = h - np.floor(h)

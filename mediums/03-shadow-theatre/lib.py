@@ -106,13 +106,13 @@ def rot(pts, c, deg):
 
 # --------------------------------------------------------------------------- leather part
 
-HIDE = np.array([0.84, 0.66, 0.44], np.float32)
+HIDE = np.array([0.56, 0.37, 0.21], np.float32)
 DYES = {
-    'red':     np.array([0.96, 0.20, 0.09], np.float32),
-    'saffron': np.array([1.00, 0.74, 0.22], np.float32),
-    'jade':    np.array([0.30, 0.70, 0.40], np.float32),
-    'indigo':  np.array([0.16, 0.30, 0.66], np.float32),
-    'ink':     np.array([0.050, 0.035, 0.026], np.float32),
+    'red':     np.array([0.94, 0.12, 0.05], np.float32),
+    'saffron': np.array([1.00, 0.76, 0.18], np.float32),
+    'jade':    np.array([0.13, 0.85, 0.30], np.float32),
+    'indigo':  np.array([0.08, 0.32, 0.95], np.float32),
+    'ink':     np.array([0.030, 0.018, 0.012], np.float32),
 }
 DYE_NAMES = list(DYES)
 
@@ -217,7 +217,7 @@ class Part:
         return ndi.distance_transform_edt(self.np(layer)).astype(np.float32) / self.ss
 
     # -- finalize to a transmission map
-    def finalize(self, thick_amp=0.22, grain=0.05):
+    def finalize(self, thick_amp=0.10, grain=0.06):
         size = (self.w, self.h)
 
         def get(n):
@@ -231,7 +231,9 @@ class Part:
         sd = self.seed * 101 + 7
         n_low = fbm((self.h, self.w), sd, 2.6)
         n_mid = fbm((self.h, self.w), sd + 1, 1.6)
-        n_fib = fbm((self.h, self.w), sd + 2, 0.6)
+        rr = np.random.default_rng(sd + 2).standard_normal((self.h, self.w)).astype(np.float32)
+        n_fib = ndi.gaussian_filter(rr, (0.6, 3.5)) + ndi.gaussian_filter(rr, (3.0, 0.7))
+        n_fib = 0.6 * n_fib / (n_fib.std() + 1e-9) + 0.4 * fbm((self.h, self.w), sd + 3, 1.0)
         # dyes: uneven absorption
         Tc = np.zeros((self.h, self.w, 3), np.float32)
         wsum = np.zeros((self.h, self.w), np.float32)
@@ -245,7 +247,8 @@ class Part:
         wsum = np.clip(wsum, 0, 1)
         Tc += (1 - wsum)[..., None] * 1.0
         Tc *= HIDE[None, None, :]
-        thick = 1.0 + thick_amp * n_low + 0.08 * n_mid
+        veins = np.clip(1 - np.abs(fbm((self.h, self.w), sd + 4, 1.8)) * 3.0, 0, 1) ** 3
+        thick = 1.0 + thick_amp * n_low + 0.07 * n_mid + 0.12 * veins
         Tc = Tc ** np.clip(thick, 0.5, 2.0)[..., None]
         Tc *= (1.0 + grain * n_fib)[..., None]
         ink = np.clip(get('ink'), 0, 1)

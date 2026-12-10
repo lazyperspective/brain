@@ -8,13 +8,20 @@ PX, PY = pins.pin_grid()
 NR, NC = PX.shape
 _rng = np.random.default_rng(7)
 # per-pin manufacturing scatter: glint strength (heavy tailed) and length error
-GLINT = (np.exp(_rng.normal(0.0, 0.9, PX.shape)) * 0.55).astype(np.float32)
-GLINT[_rng.random(PX.shape) < 0.04] *= 3.0
+# most pin ends are dull; a few are polished or bent just right and flare
+GLINT = (np.exp(_rng.normal(0.0, 1.0, PX.shape)) * 0.06).astype(np.float32)
+_sel = _rng.random(PX.shape)
+GLINT[_sel < 0.03] *= 6.0
+GLINT[_sel < 0.004] *= 4.0
+# pins sit in drilled holes: tiny positional scatter
+PX = PX + _rng.normal(0, 0.05 * PS, PX.shape).astype(np.float32)
+PY = PY + _rng.normal(0, 0.05 * PS, PX.shape).astype(np.float32)
 LJIT = _rng.normal(0.0, 1.0, PX.shape).astype(np.float32)
 
 AMB = 0.035
-TIPK = 0.07
-TIPAMB = 0.008
+SIG0 = 0.55
+TIPK = 0.03
+TIPAMB = 0.004
 GLINT_GAIN = 2.2
 
 
@@ -50,15 +57,15 @@ def to_pins(field):
 
 def pins_to_1x(f):
     yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
-    rr = (yy + 0.5) * SS / pins.ROWH + 1.0
-    cc = (xx + 0.5) * SS / PS + 1.0 - 0.25
+    rr = (yy + 0.5) * SS / pins.ROWH + 7.0
+    cc = (xx + 0.5) * SS / PS + 7.0 - 0.25
     return ndi.map_coordinates(f, [rr, cc], order=1, mode='nearest').astype(np.float32)
 
 
 def shade(L, glint_t=None):
     """L: shadow lengths per pin (SS px). Returns linear radiance at 1x."""
     V = np.ones((H * SS, W * SS), np.float32)
-    pins.raster_shadows(PX, PY, L, V, PIN_R, DX, DY, BETA, 0.35)
+    pins.raster_shadows(PX, PY, L, V, PIN_R, DX, DY, BETA, SIG0)
     # ambient light from the room, occluded where the pins stand out
     Lb = ndi.gaussian_filter(L, 1.5)
     ao = np.exp(-Lb / (1.4 * PS)).astype(np.float32)
@@ -67,7 +74,10 @@ def shade(L, glint_t=None):
     img += AMB * np.repeat(np.repeat(ao1, SS, 0), SS, 1)
     lit = pins.tip_light(PX, PY, L, PIN_R, DX, DY, PS)
     ext = np.clip(L / (0.8 * PS), 0, 1)
-    g = GLINT * GLINT_GAIN * (0.25 + 0.75 * ext)
+    # tips standing proud of their upwind neighbours catch the lamp fully
+    up = np.maximum(np.roll(L, 1, axis=1), np.roll(np.roll(L, 1, axis=0), 1, axis=1))
+    expo = np.clip((L - up) / (0.5 * PS) + 0.25, 0, 1)
+    g = GLINT * GLINT_GAIN * (0.25 + 0.75 * ext) * (0.35 + 0.65 * expo)
     if glint_t is not None:
         g = g * glint_t
     pins.raster_tips(PX, PY, L, lit, g.astype(np.float32), img, PIN_R, DX, DY, TIPK, TIPAMB)
@@ -86,7 +96,7 @@ def calibrate(n=24):
     for l in Ls:
         L = np.full(sub_px.shape, l, np.float32)
         V = np.ones((hh * SS, ww * SS), np.float32)
-        pins.raster_shadows(sub_px, sub_py, L, V, PIN_R, DX, DY, BETA, 0.35)
+        pins.raster_shadows(sub_px, sub_py, L, V, PIN_R, DX, DY, BETA, SIG0)
         ao = np.exp(-l / (1.4 * PS))
         V += AMB * ao
         lit = pins.tip_light(sub_px, sub_py, L, PIN_R, DX, DY, PS)
@@ -114,7 +124,7 @@ def lightness_to_L(light):
     return np.interp(tgt, v[::-1], Ls[::-1]).astype(np.float32)
 
 
-def film(lin, frame=0, grain=0.022):
+def film(lin, frame=0, grain=0.013):
     """Camera + print: lamp falloff, halation, film curve, warm tint, grain."""
     x = lin * LAMP
     # halation / bloom around glints and the brightest board
@@ -125,7 +135,8 @@ def film(lin, frame=0, grain=0.022):
     y = 1.0 - np.exp(-x * expo * 1.25)       # soft shoulder
     y = y / (1.0 - np.exp(-1.25 * 1.1))
     d = np.clip(y, 0, 1.2) ** (1 / 2.2)
-    d = 0.012 + d * 0.975
+    d = d * (0.55 + 0.45 * np.clip(d, 0, 1))     # print toe: deep velvety blacks
+    d = 0.008 + d * 0.99
     # vignette
     yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
     rx = (xx - W / 2) / (W / 2)

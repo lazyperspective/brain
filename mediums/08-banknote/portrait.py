@@ -76,40 +76,40 @@ def to_local(x, y, z, cyaw, syaw, cp, sp, cr, sr):
 def sdf_local(x, y, z, detail):
     ax = abs(x)  # bilateral symmetry for paired features
     d = sd_ell(x, y, z, 0.0, 0.30, -0.18, 0.72, 0.86, 0.86)
-    d = smin(d, sd_ell(x, y, z, 0.0, -0.18, 0.10, 0.60, 0.72, 0.66), 0.25)
-    d = smin(d, sd_ell(x, y, z, 0.0, -0.60, 0.12, 0.53, 0.33, 0.52), 0.22)
-    # chin
-    d = smin(d, sd_ell(x, y, z, 0.0, -0.84, 0.46, 0.17, 0.13, 0.13), 0.16)
-    # cheekbones
-    d = smin(d, sd_ell(ax, y, z, 0.39, -0.08, 0.38, 0.19, 0.14, 0.20), 0.12)
+    d = smin(d, sd_ell(x, y, z, 0.0, -0.16, 0.10, 0.60, 0.70, 0.66), 0.25)
+    d = smin(d, sd_ell(x, y, z, 0.0, -0.55, 0.12, 0.49, 0.31, 0.50), 0.22)
+    # chin (small, soft)
+    d = smin(d, sd_ell(x, y, z, 0.0, -0.77, 0.44, 0.15, 0.12, 0.12), 0.16)
+    # cheekbones / full cheeks
+    d = smin(d, sd_ell(ax, y, z, 0.37, -0.11, 0.40, 0.21, 0.17, 0.21), 0.13)
+    d = smin(d, sd_ell(ax, y, z, 0.30, -0.33, 0.44, 0.17, 0.16, 0.17), 0.12)
     # sagging jowls
-    d = smin(d, sd_ell(ax, y, z, 0.34, -0.62, 0.30, 0.18, 0.16, 0.18), 0.16)
-    # brow ridge
-    d = smin(d, sd_ell(ax, y, z, 0.26, 0.21, 0.56, 0.22, 0.07, 0.11), 0.10)
+    d = smin(d, sd_ell(ax, y, z, 0.31, -0.57, 0.30, 0.17, 0.14, 0.17), 0.16)
+    # brow ridge (soft)
+    d = smin(d, sd_ell(ax, y, z, 0.26, 0.20, 0.55, 0.21, 0.06, 0.09), 0.10)
     # forehead roundness
     d = smin(d, sd_ell(x, y, z, 0.0, 0.42, 0.40, 0.45, 0.30, 0.30), 0.15)
     # temples hollow
     d = smax(d, -sd_ell(ax, y, z, 0.62, 0.18, 0.28, 0.10, 0.16, 0.14), 0.10)
     # muzzle
-    d = smin(d, sd_ell(x, y, z, 0.0, -0.50, 0.50, 0.30, 0.20, 0.28), 0.12)
+    d = smin(d, sd_ell(x, y, z, 0.0, -0.46, 0.50, 0.29, 0.19, 0.28), 0.12)
     # eye sockets
     d = smax(d, -sd_ell(ax, y, z, 0.27, 0.04, 0.64, 0.18, 0.115, 0.17), 0.07)
     # under-eye bags
-    d = smin(d, sd_ell(ax, y, z, 0.28, -0.075, 0.555, 0.12, 0.038, 0.06), 0.05)
+    d = smin(d, sd_ell(ax, y, z, 0.28, -0.075, 0.555, 0.12, 0.036, 0.06), 0.05)
     # hooded upper lid fold
-    d = smin(d, sd_ell(ax, y, z, 0.275, 0.105, 0.575, 0.15, 0.045, 0.07), 0.05)
-    # nose: bridge + tip + alae
-    d = smin(d, sd_capsule(x, y, z, 0.0, 0.13, 0.62, 0.0, -0.24, 0.86, 0.05, 0.07), 0.07)
-    d = smin(d, sd_ell(x, y, z, 0.0, -0.265, 0.86, 0.08, 0.075, 0.08), 0.05)
-    d = smin(d, sd_ell(ax, y, z, 0.085, -0.295, 0.75, 0.065, 0.055, 0.07), 0.04)
-    d = smax(d, -sd_ell(ax, y, z, 0.048, -0.345, 0.80, 0.028, 0.016, 0.03), 0.02)
-    # lips (thin, old)
-    d = smin(d, sd_ell(x, y, z, 0.0, -0.495, 0.70, 0.19, 0.040, 0.08), 0.04)
-    d = smin(d, sd_ell(x, y, z, 0.0, -0.575, 0.68, 0.16, 0.042, 0.08), 0.04)
-    d = smax(d, -sd_ell(x, y, z, 0.0, -0.533, 0.76, 0.20, 0.007, 0.12), 0.012)
+    d = smin(d, sd_ell(ax, y, z, 0.275, 0.108, 0.572, 0.15, 0.042, 0.07), 0.05)
+    # nose: slimmer bridge + tip + alae
+    d = smin(d, sd_capsule(x, y, z, 0.0, 0.13, 0.62, 0.0, -0.22, 0.83, 0.042, 0.06), 0.07)
+    d = smin(d, sd_ell(x, y, z, 0.0, -0.245, 0.835, 0.068, 0.064, 0.07), 0.05)
+    d = smin(d, sd_ell(ax, y, z, 0.072, -0.275, 0.74, 0.056, 0.048, 0.062), 0.04)
+    d = smax(d, -sd_ell(ax, y, z, 0.042, -0.32, 0.78, 0.025, 0.014, 0.028), 0.02)
+    # lips
+    d = smin(d, sd_ell(x, y, z, 0.0, -0.455, 0.69, 0.175, 0.042, 0.08), 0.04)
+    d = smin(d, sd_ell(x, y, z, 0.0, -0.535, 0.67, 0.150, 0.048, 0.085), 0.04)
+    d = smax(d, -sd_ell(x, y, z, 0.0, -0.495, 0.75, 0.185, 0.007, 0.12), 0.012)
     # neck
-    d = smin(d, sd_capsule(x, y, z, 0.0, -0.50, -0.10, 0.02, -2.2, -0.05, 0.43, 0.52), 0.22)
-    d = smin(d, sd_capsule(ax, y, z, 0.14, -0.95, 0.16, 0.12, -1.6, 0.22, 0.045, 0.06), 0.14)
+    d = smin(d, sd_capsule(x, y, z, 0.0, -0.45, -0.08, 0.02, -2.2, -0.05, 0.37, 0.46), 0.22)
 
     if detail:
         disp = 0.0
@@ -124,14 +124,14 @@ def sdf_local(x, y, z, detail):
         a = math.atan2(cy, cx)
         disp += 0.003 * math.exp(-(r / 0.07) ** 2) * ss(0.02, 0.05, r) * math.sin(a * 9.0 + r * 25.0) * fz
         # nasolabial folds
-        t = (y + 0.30) / (-0.30)
+        t = (y + 0.28) / (-0.24)
         gx = 0.155 + 0.11 * t - 0.03 * t * t
         dd = (ax - gx)
         tm = ss(-0.25, 0.1, t) * (1.0 - ss(0.95, 1.25, t)) * ss(0.35, 0.55, z)
         disp -= 0.018 * math.exp(-(dd / 0.026) ** 2) * tm
         disp += 0.010 * math.exp(-((dd + 0.05) / 0.04) ** 2) * tm
         # marionette lines
-        t2 = (y + 0.57) / (-0.25)
+        t2 = (y + 0.52) / (-0.22)
         dd = ax - (0.18 + 0.03 * t2)
         disp -= 0.008 * math.exp(-(dd / 0.02) ** 2) * ss(0.0, 0.2, t2) * (1.0 - ss(0.7, 1.0, t2)) * fz
         # neck rings
@@ -149,8 +149,8 @@ def eye_parts(x, y, z):
     # lids: shell around eyeball outside the opening
     dl = math.sqrt((ax - ex) ** 2 + (y - ey) ** 2 + (z - ez) ** 2) - 0.148
     u = (ax - ex) / 0.12
-    yu = ey + 0.040 - 0.045 * u * u + 0.012 * u
-    yl = ey - 0.040 + 0.020 * u * u
+    yu = ey + 0.030 - 0.045 * u * u + 0.010 * u
+    yl = ey - 0.042 + 0.022 * u * u
     dopen = max(y - yu, yl - y)
     lids = max(dl, -dopen * 0.6)
     return deb, lids

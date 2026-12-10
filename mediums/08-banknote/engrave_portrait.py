@@ -56,7 +56,7 @@ def build():
 
     # ---- hair / skin split (local coords)
     ax = np.abs(lx)
-    hl = 0.57 - 1.35 * np.maximum(ax - 0.30, 0) ** 1.3
+    hl = 0.50 - 1.2 * np.maximum(ax - 0.28, 0) ** 1.3 + 0.03 * np.sin(lx * 30)
     hair_front = smooth(-0.015, 0.03, ly - hl)
     hair_back = smooth(-0.02, 0.06, 0.02 - lz) * smooth(-0.45, -0.25, ly)
     hair_side = smooth(0.50, 0.58, ax) * smooth(-0.30, -0.15, ly) * smooth(-0.1, 0.25, 0.42 - lz + 0.3 * ly)
@@ -66,11 +66,11 @@ def build():
 
     # ---- tone
     lit = np.clip(dif * 0.85 + 0.15, 0, 1) * (0.35 + 0.65 * sh)
-    val = lit * (0.45 + 0.55 * np.clip(ao, 0, 1))
+    val = lit * (0.68 + 0.32 * np.clip(ao, 0, 1))
     T = np.clip((1 - val - 0.10) / 0.82, 0, 1)
     T = T ** 1.05
     # lips a touch darker, brows
-    lipm = np.exp(-((lx / 0.17) ** 2 + ((ly + 0.535) / 0.06) ** 2)) * (lz > 0.55)
+    lipm = np.exp(-((lx / 0.16) ** 2 + ((ly + 0.495) / 0.055) ** 2)) * (lz > 0.55)
     T = np.clip(T + 0.18 * lipm, 0, 1)
     bx = ax - 0.27
     bcurve = 0.19 + 0.05 * (1 - (bx / 0.18) ** 2)
@@ -80,34 +80,43 @@ def build():
     lids = (mat == 2).astype(F32)
     T = np.where(mat == 1, np.clip(0.12 + 0.55 * (1 - np.clip(sh, 0, 1)) + 0.4 * (1 - ao), 0, 1), T)
     # fade at bottom (vignette) and at neck
-    sy_fade = smooth(1330, 1180, Y)
+    sy_fade = smooth(1330, 1250, Y)
     T *= sy_fade
 
-    # ---- line families (slicing planes through local head coords)
-    k = 78.0
-    f1 = k * (0.97 * ly + 0.20 * lz + 0.12 * lx) + 0.03 * np.sin(lx * 40)
-    f2 = k * (0.78 * lx - 0.50 * ly + 0.25 * lz)
-    f3 = k * (0.70 * lx + 0.66 * ly - 0.1 * lz)
+    # ---- line families: slicing planes through the head, blended with screen
+    # height so the field never has a stationary point (no bullseye rings)
+    yup = (P.HY - Y) / P.SCALE
+    xs = (X - P.HX) / P.SCALE
+    k = 54.0
+    rn = gnoise(hit.shape, 6 * SS, 11) * 0.06
+    f1 = k * (0.55 * ly + 0.45 * yup + 0.10 * lz + 0.06 * lx) + rn
+    f2 = k * 0.95 * (0.45 * lx + 0.40 * xs - 0.48 * ly - 0.30 * yup + 0.1 * lz)
+    f3 = k * 0.9 * (0.40 * lx + 0.35 * xs + 0.40 * ly + 0.35 * yup)
     g1 = gradmag(f1); g2 = gradmag(f2); g3 = gradmag(f3)
     valid = (hit > 0.5) & (ndi.minimum_filter(hit, 3) > 0.5)
     sp1 = 1 / g1
-    w1 = sp1 * np.clip(0.04 + 0.62 * T, 0, 0.66)
-    c1 = line_cov(f1, w1, g1, minsp=1.6)
-    # break light lines into dashes/dots (engraver's flick work)
-    dash = 0.5 + 0.5 * np.cos(2 * np.pi * f2 * 1.0)
-    duty = np.clip((T - 0.03) / 0.30, 0, 1)
-    c1 *= np.clip((dash - (1 - duty) * 0.95) * 4 + duty * 0.2, 0, 1) * 0.85 + 0.15 * (T > 0.32)
-    c1 = np.where(T > 0.32, line_cov(f1, w1, g1, minsp=1.6), c1)
-    w2 = (1 / g2) * np.clip((T - 0.38) * 0.85, 0, 0.5)
-    c2 = line_cov(f2, w2, g2, minsp=1.6)
-    w3 = (1 / g3) * np.clip((T - 0.70) * 0.9, 0, 0.38)
-    c3 = line_cov(f3, w3, g3, minsp=1.6)
-    # interstitial dots in mid tones
-    du = f1 - np.rint(f1 - 0.5) - 0.5
-    dv = f2 * 1.0 - np.rint(f2 * 1.0 - 0.5) - 0.5
-    rr = np.hypot(du * sp1, dv / g2)
-    dotr = np.clip((T - 0.18) * 1.6, 0, 0.5) * sp1 * 0.45
-    dots = np.clip((dotr - rr) * SS + 0.5, 0, 1) * (T < 0.62)
+    rough = gnoise(hit.shape, 3.0 * SS, 12) * 0.07 + gnoise(hit.shape, 0.8 * SS, 13) * 0.04
+    w1 = sp1 * np.clip(0.09 + 0.56 * T, 0, 0.66)
+    c1 = line_cov(f1, w1, g1, rough=rough, minsp=1.6)
+    # highlights: lines break into long flicks of irregular length
+    lineid = np.rint(f1)
+    jit = np.sin(lineid * 12.9898) * 43758.5453
+    jit = jit - np.floor(jit)
+    along = f2 * 0.22 + jit * 3.0
+    dash = 0.5 + 0.5 * np.cos(2 * np.pi * along)
+    duty = np.clip((T - 0.01) / 0.13, 0, 1)
+    gate = np.clip((dash - (1 - duty) * 0.9) * 6 + 0.5, 0, 1)
+    c1 = c1 * gate
+    w2 = (1 / g2) * np.clip((T - 0.42) * 0.85, 0, 0.46)
+    c2 = line_cov(f2, w2, g2, rough=rough, minsp=1.6)
+    w3 = (1 / g3) * np.clip((T - 0.74) * 0.9, 0, 0.34)
+    c3 = line_cov(f3, w3, g3, rough=rough, minsp=1.6)
+    # interstitial dots in light-mid tones (between lines, staggered)
+    du = f1 - np.floor(f1) - 0.5
+    dv = (f2 * 0.5 + 0.5 * np.floor(f1)) % 1.0 - 0.5
+    rr = np.hypot(du * sp1, dv / (g2 * 0.5))
+    dotr = np.clip((T - 0.12) * 1.5, 0, 0.30) * sp1 * 0.40 * smooth(0.55, 0.40, T)
+    dots = np.clip((dotr - rr) * SS + 0.5, 0, 1)
     face = over(over(over(c1, c2), c3), dots)
     face *= valid * skin
     # brows: fine short strokes
@@ -122,21 +131,20 @@ def build():
     acc = np.clip((0.55 - ao) * 3.0, 0, 1) * skin * (lz > 0.6)
     face = over(face, acc * 0.8)
 
-    # iris parameterisation for the animated rosette eye
+    # iris parameterisation for the animated rosette eyes (both eyes)
     g = gaze_local()
-    ec = EYE_C
-    vx, vy, vz = lx - ec[0], ly - ec[1], lz - ec[2]
+    up = np.array([0.0, 1.0, 0.0]); e1 = np.cross(up, g); e1 /= np.linalg.norm(e1); e2 = np.cross(g, e1)
+    ecx = np.where(lx > 0, EYE_C[0], -EYE_C[0])
+    vx, vy, vz = lx - ecx, ly - EYE_C[1], lz - EYE_C[2]
     vn = np.sqrt(vx * vx + vy * vy + vz * vz) + 1e-9
     cosang = (vx * g[0] + vy * g[1] + vz * g[2]) / vn
     rho = np.arccos(np.clip(cosang, -1, 1))
-    # azimuth around gaze axis
-    up = np.array([0.0, 1.0, 0.0]); e1 = np.cross(up, g); e1 /= np.linalg.norm(e1); e2 = np.cross(g, e1)
     az = np.arctan2(vx * e2[0] + vy * e2[1] + vz * e2[2], vx * e1[0] + vy * e1[1] + vz * e1[2])
     near_eye = (mat == 1) & (lx > 0)
     out = dict(box=(px0, px1, py0, py1), face=face.astype(F32), hairm=hairm.astype(F32),
                skin=skin.astype(F32), hit=hit.astype(F32), dif=dif.astype(F32),
                sh=sh.astype(F32), eyeball=eyeball, rho=rho.astype(F32), az=az.astype(F32),
-               near_eye=near_eye.astype(F32), T=T.astype(F32))
+               near_eye=near_eye.astype(F32), T=T.astype(F32), lx=lx.astype(F32))
     return out
 
 
