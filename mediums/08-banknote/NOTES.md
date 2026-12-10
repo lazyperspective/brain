@@ -1,4 +1,4 @@
-# 08 · banknote: SOMNIVERA, 40 orelі
+# 08 · banknote: SOMNIVERA, 40 oreli
 
 An invented note from Somnivera, a country that does not exist. The portrait is an old woman whose coiffure is a spiralling guilloché storm with her face at its eye. Her brooch is a clockwork rosette meshing with a second gear. Her shawl is an engraved sea that runs into the note's bottom frame. A small engraved three-master sails along that frame, climbs the shawl, crosses her cheek and disappears into her pupil. Its ghost is already in the paper as the watermark.
 

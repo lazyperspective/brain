@@ -23,7 +23,7 @@
 8–9. Switched to soft-layer depth of field (no banding) and halved its cost; lowered the grain; extended the softbox so the smooth pool shows a real softbox sheen with oily colour. Checked a low-res full preview and sequence sheets: bloom, rise, collapse and the loop seam (frames 140–15) all read correctly.
 
 ## Render
-- About 19 min for 150 frames at 1080×1920 (`nice -n 10`, one process, one numba thread). That is about 7 s per frame for calm frames and 11–13 s per frame with the full city. Peak memory is about 1 GB.
+- About 18 min (1071 s) for 150 frames at 1080×1920 (`nice -n 10`, one process, one numba thread). That is about 7 s per frame for calm frames and 11–13 s per frame with the full city. Peak memory is about 1 GB.
 - `python3 ferro.py video out/clip.mp4` (frames are piped straight to ffmpeg); `python3 ferro.py still <frame> 1.0 out.png`.
 
 ## Honest weaknesses

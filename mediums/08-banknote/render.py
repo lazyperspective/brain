@@ -23,7 +23,7 @@ def main():
     os.makedirs('out', exist_ok=True)
     cmd = ['ffmpeg', '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24',
            '-s', '1080x1920', '-r', '30', '-i', '-', '-an', '-c:v', 'libx264', '-preset', 'slow',
-           '-crf', '18', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-threads', '1', 'out/clip.mp4']
+           '-crf', '18', '-tune', 'grain', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-threads', '1', 'out/clip.mp4']
     ff = subprocess.Popen(cmd, stdin=subprocess.PIPE)
     for i in range(NF):
         tf = time.time()

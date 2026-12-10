@@ -435,6 +435,7 @@ def build_scene():
     cm = warp(cm, 6.0, 50, 21)
     cm = ndi.gaussian_filter(cm, 1.4)
     lh = poly_mask(lighthouse_polys(), ss=3)
+    lh = warp(lh, 1.2, 18, 45)          # drawn by hand: edges not ruler-straight
     lh = ndi.gaussian_filter(lh, 0.7)
     solid = np.maximum(cm, lh)
     D_solid = 7.0 * (1 + 0.05 * fbm(H, W, 5, [(30, 1.0)]))
