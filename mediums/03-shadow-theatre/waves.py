@@ -59,23 +59,32 @@ def build_wave(name, top, bottom, spacing, h, seed, main, alt, phase=0.0, foam='
         P.add('hole', 'line', spiral(c, 0.085 * sp, 0.01 * sp, 140, 520, 60), CARVE)
         for u, v in [(-0.02, 0.10), (-0.07, 0.24)]:
             P.add('hole', 'circle', (xc + u * sp, ty + v * hh), 1.7)
-    # flowing water lines: offsets of the smooth swell under the hooks
+    # flowing water lines: the swell's shape, fading with depth (never self-crossing)
     swell = []
     for xc, sp, hh, ty in crests:
         swell += [(xc - 0.5 * sp, ty + hh), (xc - 0.2 * sp, ty + 0.55 * hh), (xc + 0.05 * sp, ty + 0.45 * hh), (xc + 0.3 * sp, ty + 0.85 * hh)]
-    swell = cr(swell, 8)
+    swell = resample(cr(swell, 8), 2)
+    xs_ = np.arange(-200, 1280, 2.0)
+    order = np.argsort(swell[:, 0])
+    ys_ = np.interp(xs_, swell[order, 0], swell[order, 1])
+    base = ys_.max()
     clipm = P.from_np(sil & (D > 6))
     with P.clip('hole', clipm) as d:
         k = 0
-        for dd in np.arange(18, (bottom - top) + 40, 13.0):
-            ln = resample(offset(swell, dd if normals(swell)[len(swell) // 2][1] > 0 else -dd), 2)
+        for dd in np.arange(16, (bottom - top) + 40, 12.5):
+            amp = np.exp(-dd / (0.9 * h))
+            yy = base + (ys_ - base) * amp + dd * (0.35 + 0.65 * amp) + 3 * np.sin(xs_ / 37.0 + k)
+            ln = np.c_[xs_, yy]
             ph = int(rng.integers(0, 30))
-            dash = 26 if k % 2 == 0 else 18
-            for s in range(ph, len(ln) - dash, dash + 6):
-                d('line', ln[s:s + dash], CARVE)
-            if k % 3 == 1:
-                for s in range(ph + 10, len(ln), 37):
-                    d('circle', ln[s] + (0, 5), 1.5)
+            dash = int(rng.integers(14, 40))
+            s = ph
+            while s < len(ln) - 4:
+                e = min(len(ln), s + dash)
+                d('line', ln[s:e], CARVE)
+                if k % 2 == 1:
+                    d('circle', ln[min(e + 1, len(ln) - 1)] + (0, 0), 1.4)
+                s = e + 4
+                dash = int(rng.integers(10, 44))
             k += 1
     P.finalize()
     return P

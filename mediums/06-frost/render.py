@@ -22,10 +22,10 @@ CLEAR_C = (500.0, 1060.0); CLEAR_R = (405.0, 585.0)
 BREATH_C = (488.0, 1080.0)
 
 # timeline (frames)
-F_REGROW = 126       # regrowth starts (g = 0)
-GROW_LEN = 92        # frames of growth (wraps through 0)
-F_BREATH = 84        # breath fog appears
-F_MELT = 90          # first frost melts
+F_REGROW = 136       # regrowth starts (g = 0)
+GROW_LEN = 88        # frames of growth (wraps through 0)
+F_BREATH = 90        # breath fog appears
+F_MELT = 95          # first frost melts
 
 
 def gauss(a, s):
@@ -152,8 +152,8 @@ class Scene:
         self.gmax = float(self.r[self.dyn].max()) + 25
         # melt timing: from breath centre outward, thin first
         bd = np.hypot((mx - BREATH_C[0]) / CLEAR_R[0], (my - BREATH_C[1]) / CLEAR_R[1]) + 0.1 * cn[my, mx]
-        self.melt0 = (F_MELT + 17 * np.clip(bd, 0, 1.15) + rng.uniform(0, 3, n)).astype(np.float32)
-        self.meltdur = (3 + 13 * np.clip(self.w / 3.4, 0, 1) ** 1.2 + rng.uniform(0, 2, n)).astype(np.float32)
+        self.melt0 = (F_MELT + 14 * np.clip(bd, 0, 1.15) + rng.uniform(0, 2, n)).astype(np.float32)
+        self.meltdur = (3 + 10 * np.clip(self.w / 3.4, 0, 1) ** 1.2 + rng.uniform(0, 1.5, n)).astype(np.float32)
         print('segments', n, 'dynamic', int(self.dyn.sum()), 'gmax', self.gmax)
 
         # per-crystal thickness: some colonies thick and glassy, some thin
@@ -239,8 +239,7 @@ class Scene:
             melt = prog
         else:
             x = min(u / GROW_LEN, 1.0)
-            g = self.gmax * (x - 0.08 * math.sin(math.pi * x) * 0)  # linear fronts
-            g = self.gmax * (0.5 * x + 0.5 * (1 - (1 - x) ** 2)) if x < 1 else self.gmax + 100
+            g = self.gmax * x if x < 1 else self.gmax + 100     # steady growth fronts
             age = g - self.dr
             sc = np.where(age > 0, np.clip(0.35 + age / 45.0, 0, 1), 0.0).astype(np.float32)
         return sc.astype(np.float32), melt
@@ -262,7 +261,7 @@ class Scene:
         R = R_in * (1 - ev) ** 0.8
         edge = R + 60 * self.n_edge + 25 * self.n_fog2
         F = smoothstep(edge + 30, edge - 40, d)
-        dens = (0.75 + 0.25 * self.n_fog) * (1 - 0.5 * ev)
+        dens = (0.85 + 0.2 * self.n_fog) * (1 - 0.4 * ev)
         return np.clip(F * dens, 0, 1).astype(np.float32)
 
     # -------------------------------------------------------------- render
@@ -311,7 +310,7 @@ class Scene:
         F0 = F0 * (1 - halo) * 0.18
         Fb = self.breath_fog(f)
         Ft = F0 if Fb is None else np.clip(F0 + Fb, 0, 1)
-        fogcol = gauss(refr, 16) * 0.75 + bg_diff * 0.35 + np.array([0.05, 0.055, 0.07], np.float32)
+        fogcol = gauss(refr, 16) * 0.55 + bg_diff * 0.55 + np.array([0.10, 0.105, 0.125], np.float32)
         dropt = self.drops * (0.7 + 0.3 * self.n_fog2)
         fogcol = fogcol * (1 + 0.25 * (dropt[..., None] - 0.5))
         trans = refr * (1 - Ft[..., None]) + fogcol * Ft[..., None]

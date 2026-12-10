@@ -39,8 +39,8 @@ def build_whale(seed=1):
     sil = P.np('leather')
     D = P.dist_inside()
 
-    F1 = dorsal_offset(70)
-    F2 = dorsal_offset(104)
+    F1 = dorsal_offset(60)
+    F2 = dorsal_offset(90)
     head = np.asarray(P.region('poly', far_side(COLLAR, 'right'))) > 127
     back = (np.asarray(P.region('poly', far_side(F1, 'up'))) > 127) & sil & ~head
     belowF2 = (np.asarray(P.region('poly', far_side(F2, 'down'))) > 127) & sil & ~head
@@ -208,25 +208,31 @@ def build_city(P, city, sil, D, rng):
         # dark pillars at the corners
         P.add('ink', 'line', [(x + 1.0, g), (x + 1.0, g - h + 2)], 1.6)
         P.add('ink', 'line', [(x1 - 1.0, g), (x1 - 1.0, g - h + 2)], 1.6)
-        # lattice windows (lit): one or two rows under the eave
-        kind = rng.choice(['sq', 'sq', 'arch', 'round'])
-        ww, wh = (3.8, 5.0)
-        pitch = rng.uniform(6.5, 8.5)
-        nx = max(1, int((bw - 6) // pitch))
-        ny = 1 if h < 30 else int(rng.integers(1, 3))
+        # lit windows, storey by storey
+        kind = rng.choice(['sq', 'sq', 'tall', 'arch', 'round'])
+        ww, wh = (3.6, 4.8) if kind != 'tall' else (2.6, 6.5)
+        pitch = rng.uniform(6.0, 8.0) if kind != 'tall' else rng.uniform(5.0, 6.0)
+        nx = max(1, int((bw - 5) // pitch))
+        fl = 10.5
+        ny = max(1, int((h - 9) // fl))
         ox = x + (bw - nx * pitch) / 2 + (pitch - ww) / 2
+        dark = rng.random() < 0.15
         for iy in range(ny):
+            wy = g - h + 5 + iy * fl
+            if iy > 0:
+                P.add('ink', 'line', [(x - 1.5, wy - 2.2), (x1 + 1.5, wy - 2.2)], 1.3)
             for ix in range(nx):
-                if rng.random() < 0.2:
+                if rng.random() < (0.55 if dark else 0.14):
                     continue
-                wx = ox + ix * pitch; wy = g - h + 6 + iy * 10
+                wx = ox + ix * pitch
                 if kind == 'round':
-                    P.add('hole', 'circle', (wx + 1.7, wy + 2.3), 2.1)
+                    P.add('hole', 'circle', (wx + 1.8, wy + 2.4), 2.2)
                 elif kind == 'arch':
                     P.add('hole', 'poly', [(wx, wy + wh + 1), (wx, wy + 1.7), (wx + ww / 2, wy), (wx + ww, wy + 1.7), (wx + ww, wy + wh + 1)])
                 else:
                     P.add('hole', 'poly', [(wx, wy), (wx + ww, wy), (wx + ww, wy + wh), (wx, wy + wh)])
-                    P.add('hole', 'line', [(wx + ww / 2, wy), (wx + ww / 2, wy + wh)], 0.7, v=0)
+                    if kind == 'sq':
+                        P.add('hole', 'line', [(wx + ww / 2, wy), (wx + ww / 2, wy + wh)], 0.6, v=0)
         if bw > 14 and rng.random() < 0.6:
             dx = x + bw / 2
             P.add('hole', 'poly', [(dx - 2.3, g), (dx - 2.3, g - 6), (dx, g - 8), (dx + 2.3, g - 6), (dx + 2.3, g)])
@@ -268,7 +274,7 @@ def build_city(P, city, sil, D, rng):
         x = xmin + rng.uniform(0, 14)
         lift = row * TERR + 3
         while x < xmax - 10:
-            bw = rng.uniform(20, 46)
+            bw = rng.uniform(16, 38)
             b = span(bot, x, x + bw, np.min)
             tp = span(top, x, x + bw, np.max)
             if np.isnan(b) or np.isnan(tp):
@@ -280,7 +286,7 @@ def build_city(P, city, sil, D, rng):
             avail = g - lim
             if avail < 16:
                 x += 6; continue
-            if row >= 2 and rng.random() < 0.16 and avail > 85:
+            if row >= 1 and rng.random() < 0.13 and avail > 80:
                 pagoda(x + 15, g, min(avail - 6, rng.uniform(85, 150)))
                 x += 36
                 continue
@@ -298,7 +304,7 @@ def build_city(P, city, sil, D, rng):
                     P.add('hole', 'circle', tc + rr * np.array([np.cos(a_), np.sin(a_)]), 1.1)
                 x += 2 * r_ + 5
                 continue
-            hgt = min(avail - 6, rng.uniform(18, 34) + row * 3)
+            hgt = min(avail - 6, rng.uniform(24, 58) + row * 4)
             if hgt < 14:
                 x += 6; continue
             house(x, bw, g, hgt, rng.choice(['ink', 'ink', 'ink', 'red', 'indigo']))
@@ -311,10 +317,20 @@ def build_city(P, city, sil, D, rng):
                 gp.append((xx, b - lift + 4.5))
         if len(gp) > 3:
             gp = np.array(gp)
-            clear(ribbon(gp, 5, 5))
-            P.paint('ink', 'rib', gp, 5, 5)
-            for s in range(0, len(gp) - 3, 4):
-                P.add('hole', 'poly', [gp[s] + (-1.2, -1.0), gp[s] + (1.2, -1.0), gp[s] + (1.2, 1.0), gp[s] + (-1.2, 1.0)])
+            clear(ribbon(gp, 3.6, 3.6))
+            P.paint('ink', 'rib', gp, 3.6, 3.6)
+        # strings of paper lanterns slung across the terrace
+        for k in range(int(rng.integers(2, 5))):
+            xa = rng.uniform(xmin + 20, xmax - 90); xb = xa + rng.uniform(40, 90)
+            ya = bot[cx(xa)] - lift - rng.uniform(30, 60); yb = bot[cx(xb)] - lift - rng.uniform(30, 60)
+            if np.isnan(ya) or np.isnan(yb):
+                continue
+            tt = np.linspace(0, 1, 30)
+            sag = 9 * 4 * tt * (1 - tt)
+            line = np.c_[xa + (xb - xa) * tt, ya + (yb - ya) * tt + sag]
+            P.add('ink', 'line', line, 0.9)
+            for q in range(2, 28, 4):
+                P.add('hole', 'circle', line[q] + (0, 2.2), 1.5)
     # re-ink the terrace edges so the leather stays in one piece
     P.merge('ink', P.from_np(sil & (D < 4.5)))
 

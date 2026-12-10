@@ -248,8 +248,9 @@ class Part:
         Tc += (1 - wsum)[..., None] * 1.0
         Tc *= HIDE[None, None, :]
         veins = np.clip(1 - np.abs(fbm((self.h, self.w), sd + 4, 1.8)) * 3.0, 0, 1) ** 3
-        thick = 1.0 + thick_amp * n_low + 0.07 * n_mid + 0.12 * veins
+        thick = 1.0 + 0.05 * n_low + 0.03 * n_mid + 0.06 * veins
         Tc = Tc ** np.clip(thick, 0.5, 2.0)[..., None]
+        Tc *= np.clip(1 + thick_amp * n_low + 0.05 * n_mid - 0.10 * veins, 0.5, 1.6)[..., None]
         Tc *= (1.0 + grain * n_fib)[..., None]
         ink = np.clip(get('ink'), 0, 1)
         Tc = Tc * (1 - ink[..., None]) + ink[..., None] * DYES['ink'] * (1 + 0.5 * n_mid[..., None] * 0.3)

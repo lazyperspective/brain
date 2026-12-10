@@ -229,7 +229,7 @@ def lamp_field(t):
     glow = fr * fr / (r2 * 0.8 + fr * fr)
     core = np.exp(-((X - lx) ** 2 / (2 * (fr * 0.35) ** 2) + (Y - ly + fr * 0.3) ** 2 / (2 * (fr * 0.7) ** 2)))
     f = I * (0.30 * E + 0.95 * fwd * E + 0.22 * glow + 0.25 * core)
-    col = np.array([1.0, 0.58 - warm, 0.24 - 1.2 * warm], np.float32)
+    col = np.array([1.0, 0.56 - warm, 0.15 - 0.8 * warm], np.float32)
     return f.astype(np.float32), col, (lx, ly)
 
 # --------------------------------------------------------------------------- frame
