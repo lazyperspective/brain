@@ -263,9 +263,9 @@ def k_fish(px, py, lab, fidx, ffish, flu, flv, fpart, fedge, n, cx, cy, phi,
             u = tru[f] + ca * du - sa * dv
             v = sa * du + ca * dv
         c = math.cos(phi[f]); s_ = math.sin(phi[f])
-        # e_u = (c, s_), e_v = (-s_, c)  (v is "up" for left-heading fish)
-        px[i] = cx[f] + u * c - v * s_ * -1.0 * -1.0 if False else cx[f] + u * c + v * s_
-        py[i] = cy[f] + u * s_ - v * c
+        # e_u = (c, s), e_v = (-s, c): v is 'up' for a left-heading fish
+        px[i] = cx[f] + u * c - v * s_
+        py[i] = cy[f] + u * s_ + v * c
 
 # ----------------------------------------------------------------------------
 # scene construction
@@ -584,9 +584,9 @@ def capture_fish(newsky):
         c, s = math.cos(phi), math.sin(phi)
         sel = np.nonzero((np.abs(ax - x0) < L) & (np.abs(ay - y0) < L))[0]
         dx = ax[sel] - x0; dy = ay[sel] - y0
-        # world = c0 + u*(c,s) + v*(s,-c)
+        # world = c0 + u*(c,s) + v*(-s,c)
         u = dx * c + dy * s
-        v = dx * s - dy * c
+        v = -dx * s + dy * c
         ci = np.clip(((u - ou)).astype(int), 0, lb.shape[1] - 1)
         ri = np.clip(((ov - v)).astype(int), 0, lb.shape[0] - 1)
         inb = (u > ou) & (u < ou + lb.shape[1]) & (v < ov) & (v > ov - lb.shape[0])
@@ -854,7 +854,7 @@ class Show:
         c, s = math.cos(phi), math.sin(phi)
 
         def W_(u, v):
-            return (x0 + (u * c + v * s) * L, y0 + (u * s - v * c) * L)
+            return (x0 + (u * c - v * s) * L, y0 + (u * s + v * c) * L)
         strokes = []
         # eye
         e = W_(0.40, 0.03)
@@ -876,10 +876,10 @@ class Show:
         # undo any wing deformation by using the rest pose for re-derivation of non-wing grains only
         c2, s2 = math.cos(phi), math.sin(phi)
         dx = px[idx] - x0; dy = py[idx] - y0
-        moved = (np.abs(dx * c2 + dy * s2 - F.u[sel]) + np.abs(dx * s2 - dy * c2 - F.v[sel])) > 0.5
+        moved = (np.abs(dx * c2 + dy * s2 - F.u[sel]) + np.abs(-dx * s2 + dy * c2 - F.v[sel])) > 0.5
         moved &= F.part[sel] != 1
         F.u[sel[moved]] = (dx * c2 + dy * s2)[moved]
-        F.v[sel[moved]] = (dx * s2 - dy * c2)[moved]
+        F.v[sel[moved]] = (-dx * s2 + dy * c2)[moved]
 
     def frame(self, f):
         tau = np.zeros((H, W), np.float32)
