@@ -66,9 +66,12 @@ def make_table():
     # straight-ish teak grain running along table x, ~4mm ring spacing, gentle waviness
     warp = (fbm(n, n, 700, 4, 3, aniso=3) - 0.5) * 70 + (fbm(n, n, 90, 3, 5, aniso=4) - 0.5) * 8
     gy = yy + warp
-    rings = 0.5 + 0.5 * np.sin(gy * 0.30 + (fbm(n, n, 1200, 2, 7) - 0.5) * 40)
-    rings2 = 0.5 + 0.5 * np.sin(gy * 0.83 + 1.3)
-    late = rings ** 6 * 0.8 + rings2 ** 10 * 0.25
+    # growth rings with irregular spacing (phase noise along y) and varying contrast
+    ph = (fbm(n, n, 1200, 2, 7) - 0.5) * 40 + (fbm(n, n, 220, 3, 8, aniso=6) - 0.5) * 9
+    rings = 0.5 + 0.5 * np.sin(gy * 0.26 + ph)
+    rings2 = 0.5 + 0.5 * np.sin(gy * 0.71 + 1.3 + ph * 0.6)
+    contrast = 0.35 + 0.9 * fbm(n, n, 300, 3, 19, aniso=5)
+    late = (rings ** 5 * 0.8 + rings2 ** 9 * 0.25) * contrast
     pores = fbm(n, n, 1.6, 1, 9, aniso=40)
     pores = np.clip((pores - 0.62) * 4, 0, 1)
     tone = fbm(n, n, 260, 4, 11, aniso=5)
@@ -431,7 +434,7 @@ def render(views, grime, table, cam, fwd, rgt, upv, focal, curl, twist, sh_off_x
 # ---------------------------------------------------------------- camera / motion
 def swing_angle(phase):
     x = -math.cos(2 * math.pi * phase)          # -1 .. 1 .. -1, eased at ends
-    k = 0.80
+    k = 0.60
     g = x - (k / math.pi) * math.sin(math.pi * x)  # dwell around the middle (erupting) view
     g /= 1.0
     return SWING * g

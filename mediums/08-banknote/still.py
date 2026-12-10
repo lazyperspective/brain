@@ -26,6 +26,10 @@ if __name__ == '__main__':
     out = sys.argv[2] if len(sys.argv) > 2 else 'work/still.png'
     st = build_static()
     t0 = time.time()
+    if os.environ.get('PROFILE'):
+        import cProfile, pstats
+        cProfile.run('img = FR.render(st, tau)', '/tmp/claude-0/s/416957202716/scratchpad/prof')
+        pstats.Stats('/tmp/claude-0/s/416957202716/scratchpad/prof').sort_stats('tottime').print_stats(18)
     img = FR.render(st, tau)
     print('frame in %.1fs' % (time.time() - t0))
     Image.fromarray(img).save(out)

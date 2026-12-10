@@ -11,7 +11,7 @@ NF = 150
 PAPER = np.array([0.935, 0.915, 0.858], F32)
 INK_K = np.array([0.085, 0.095, 0.13], F32)
 INK_T = np.array([0.10, 0.30, 0.31], F32)
-INK_B = np.array([0.43, 0.13, 0.12], F32)
+INK_B = np.array([0.36, 0.085, 0.085], F32)
 INK_R = np.array([0.74, 0.12, 0.10], F32)
 UND = [np.array(c, F32) for c in ((0.98, 0.80, 0.70), (0.80, 0.90, 0.78), (0.76, 0.82, 0.96))]
 
@@ -85,7 +85,7 @@ def gear_cov(g, gs, alpha):
     # radial hatching in the toothed rim
     fr = 4 * N * tp / (2 * np.pi)
     rim = (r > rroot - 2.5) & (r < rout)
-    cov = over(cov, line_cov(fr, 0.85, gradmag(fr), minsp=1.3) * rim * body)
+    cov = over(cov, line_cov(fr, 1.0, gradmag(fr), minsp=1.3) * rim * body)
     # guilloche rosette band
     ra, rb = 0.50 * R, rroot - 11
     s = 2.9
@@ -94,7 +94,7 @@ def gear_cov(g, gs, alpha):
     band = (r > ra) & (r < rb)
     for sgn in (1, -1):
         f = (r - ra) / s + sgn * 2.6 * np.cos(n * tp) * env
-        cov = over(cov, line_cov(f, 0.9, gradmag(f), minsp=1.3) * band)
+        cov = over(cov, line_cov(f, 1.05, gradmag(f), minsp=1.3) * band)
     f = (r - ra) / s + 1.3 * np.cos(2 * n * tp + np.pi) * env
     cov = over(cov, line_cov(f, 0.55, gradmag(f), minsp=1.3) * band * 0.9)
     cov = over(cov, ring(ra, 1.2)); cov = over(cov, ring(rb, 1.0))
@@ -125,16 +125,16 @@ def storm_cov(stm, tau):
     A = stm['A']
     cov = np.zeros_like(sn)
     base = stm['f0'] + K * tau
-    wscale = stm['region'] * (0.10 + 0.34 * stm['dens']) * (1 + 0.25 * stm['hair'])
+    wscale = stm['region'] * (0.10 + 0.34 * stm['dens'])
     hv = stm['hair']
     for sgn in (1.0, -1.0):
-        f = base + sgn * A * sn + (0.5 * hv if sgn < 0 else 0.0)
+        f = base + sgn * A * sn
         gxx = stm['fx'] + sgn * A * 2 * np.pi * cs * stm['gx']
         gyy = stm['fy'] + sgn * A * 2 * np.pi * cs * stm['gy']
         gm = np.hypot(gxx, gyy) + 1e-6
         sp = 1 / gm
         w = np.minimum(sp * wscale, 2.2)
-        cov = over(cov, line_cov(f, w, gm, minsp=1.7, fade=2.0, avg=True))
+        cov = over(cov, line_cov(f, w, gm, minsp=1.7, fade=2.0, avg=True) * 0.85)
     return cov
 
 
@@ -273,7 +273,7 @@ def finalize_static(st):
             a = a * (1 - st['fib_r'] * 0.45)
         else:
             a = a * (1 - st['fib_b'] * 0.45)
-        a[ws] *= 1 + 0.22 * (st['wm'] - 0.12)
+        a[ws] *= 1 - 0.22 * st['wm']
         col = UND[0][c] * (1 - t0) + UND[1][c] * t0
         col = col * (1 - t1) + UND[2][c] * t1
         a *= 1 - u * (1 - col)
@@ -282,7 +282,7 @@ def finalize_static(st):
         del a, col
     st['alb0'] = alb
     h = st['paper_h'] * 0.22
-    h[ws] += st['wm'] * 0.35
+    h[ws] += st['wm'] * 0.25
     h += st['fold_h']
     h -= ndi.gaussian_filter(st['red'], 0.8 * SS) * 0.8
     h[tsl] += st['thr_band'] * 0.5 - st['thr_win'] * 0.2
@@ -392,7 +392,7 @@ def shade(st, teal, burg, black, tau, out_f32=False):
     img = chroma_ab(img, xx, yy)
     img = np.clip(img, 0, None)
     img = img / (1 + 0.10 * img)
-    img = np.clip(img * 1.13, 0, 1) ** (1 / 1.08)
+    img = np.clip(img * 1.22, 0, 1) ** (1 / 1.10)
     rng = np.random.default_rng(int(round(tau * 1000)) + 17)
     gr = ndi.gaussian_filter(rng.standard_normal((H, W)).astype(F32), 0.7)
     img = img + gr[..., None] * 0.016 * (0.4 + img)

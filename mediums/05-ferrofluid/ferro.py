@@ -432,7 +432,7 @@ def env(dx_, dy_, dz_, EP):
         I = EP[8] * 0.45 * v2
         R += I * 0.95; G += I; Bc += I * 1.06
     # soft backlight panel low behind the subject (seen in the plate behind the city)
-    bk = rectlight(az, el, -30.0, 30.0, 13.0, 27.0, 0.8)
+    bk = rectlight(az, el, -30.0, 30.0, 13.0, 30.5, 0.6)
     if bk > 0:
         # softbox face with two thin seams
         if abs(az + 8.7) < 0.35 or abs(az - 8.7) < 0.35:

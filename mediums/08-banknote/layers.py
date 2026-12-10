@@ -29,13 +29,13 @@ WATERMARK = (258.0, 1030.0, 86.0, 132.0)   # cx, cy, rx, ry
 THREAD_X = 1022.0
 SHIP_START = (1170.0, 1838.0)
 VORTS = [  # storm singularities: x, y, m (integer winding), b (spiral)
-    (575.0, 800.0, 6, 0.0),     # source inside the face: hair combs back radially
+    (575.0, 800.0, 6, 0.45),     # source inside the face: hair combs back radially
     (905.0, 300.0, -1, 1.5),
     (655.0, 165.0, 1, -1.3),
     (1040.0, 800.0, -1, 1.1),
     (790.0, 545.0, 1, -0.6),
 ]
-NECK_Y = lambda x: 1196.0 + 0.0008 * (x - 560.0) ** 2 - 0.12 * (x - 560.0)
+NECK_Y = lambda x: 1150.0 + 0.0007 * (x - 520.0) ** 2 - 0.13 * (x - 520.0)
 
 
 def resolve_gears():
@@ -169,18 +169,18 @@ def build_watermark(spr):
     u = (X - cx) / rx; v = (Y - cy) / ry
     # ship tone from the sprite: blurred line density + filled silhouette
     sil = ndi.binary_fill_holes(ndi.binary_closing(ndi.gaussian_filter(spr, 3) > 0.05, iterations=8)).astype(F32)
-    tone = ndi.gaussian_filter(spr, 9) * 1.6 + ndi.gaussian_filter(sil, 6) * 0.45
-    sc = 0.16
+    tone = ndi.gaussian_filter(spr, 7) * 1.5 + ndi.gaussian_filter(sil, 4) * 0.22
+    sc = 0.17
     su = (X - cx) / sc + 500; sv = (Y - (cy + 10)) / sc + 640
     th = ndi.map_coordinates(tone.astype(F32), [sv, su], order=1, mode='constant', cval=0)
     th = np.clip(th, 0, 1.2)
     # electrotype numerals (thin paper -> bright when backlit)
     tm = text_mask('40', FONT_CAPS, 46, x1 - x0, y1 - y0)
     tm = np.roll(tm, int(96 * SS), axis=0)
-    th -= ndi.gaussian_filter(tm, 0.7 * SS) * 0.9
+    th -= ndi.gaussian_filter(tm, 0.6 * SS) * 0.9
     ov = smooth(1.05, 0.80, np.hypot(u, v))
-    th = th * ov + ov * 0.12
-    th = ndi.gaussian_filter(th, 1.6 * SS)
+    th = th * ov - ov * 0.06
+    th = ndi.gaussian_filter(th, 0.9 * SS)
     clear = smooth(1.08, 0.95, np.hypot(u, v))
     return (x0, x1, y0, y1), th.astype(F32), clear.astype(F32)
 
@@ -299,9 +299,12 @@ def build_lettering():
 def build_serial():
     """letterpress serial number (red), returns coverage"""
     red = np.zeros((HS, WS), F32)
-    bx0, bx1, by0, by1 = 176, 470, 560, 610
-    m = text_mask('ŠV 0471993', FONT_SANS_B, 31, bx1 - bx0, by1 - by0, spacing=3)
-    red[sl(bx0, bx1, by0, by1)] = np.clip(ndi.gaussian_filter(m, 0.35 * SS) * 1.1, 0, 1)
+    # vertical, in the clear margin left of the portrait
+    m = text_mask('ŠV 0471993', FONT_SANS_B, 29, 280, 44, spacing=3)
+    m = np.rot90(m, 1)
+    bx0, by0 = 178, 600
+    hh, ww = m.shape
+    red[by0 * SS:by0 * SS + hh, bx0 * SS:bx0 * SS + ww] = np.clip(ndi.gaussian_filter(m, 0.35 * SS) * 1.1, 0, 1)
     return red
 
 
@@ -374,17 +377,19 @@ def build_storm(por):
     # leave the denomination mostly clear, and stay above the shawl
     region *= 1 - 0.75 * smooth(30, 0, np.maximum(np.maximum(780 - X, X - 1080), np.maximum(40 - Y, Y - 300)))
     region *= smooth(NECK_Y(X) + 20, NECK_Y(X) - 60, Y)
+    wcx, wcy, wrx, wry = WATERMARK
+    region *= smooth(1.0, 1.15, np.hypot((X - wcx) / wrx, (Y - wcy) / wry))
     # storm eyes: tiny concentric engraved cores
     core = np.zeros(X.shape, F32)
     for (cx, cy, m, b) in VORTS[1:]:
         r = np.hypot(X - cx, Y - cy)
-        region *= smooth(15, 23, r)
+        region *= smooth(19, 25, r)
         fr = r / 2.8
-        core = over(core, line_cov(fr, 0.8, gradmag(fr), minsp=1.0) * smooth(20, 17, r))
+        core = over(core, line_cov(fr, 0.85, gradmag(fr), minsp=1.0) * smooth(23, 20, r))
         core = over(core, np.clip((2.5 - r) * SS + 0.5, 0, 1))
     dens = np.clip(0.35 + 0.65 * smooth(0.3, 1.4, cloud), 0, 1)
     # hair volume shading on the head
-    dens = np.where(hv > 0.3, np.clip(0.55 + 0.45 * (1 - np.clip(dif, 0, 1)), 0, 1), dens)
+    dens = np.where(hv > 0.3, np.clip(0.25 + 0.55 * (1 - np.clip(dif, 0, 1)), 0, 1), dens)
     A = (0.08 + 0.32 * smooth(0.0, 1.0, (1 - hv) * cloud)).astype(F32)
     return dict(box=(x0, x1, y0, y1), f0=f0, fx=fx, fy=fy, g0=g0, gx=gx.astype(F32), gy=gy.astype(F32),
                 region=region.astype(F32), dens=dens.astype(F32), A=A, core=core.astype(F32), hair=np.clip(hv * 1.4, 0, 1).astype(F32))
@@ -405,7 +410,7 @@ def build_shawl():
     ph = 2 * np.pi * X / lam + v / 30.0 + 0.6 * np.sin(Y / 55.0)
     gyp, gxp = np.gradient(ph)
     shade = 0.5 + 0.5 * np.cos(2 * np.pi * X / 260 + 1.1 * np.sin(Y / 160.0) + 1.2)
-    shade = np.clip(0.18 * shade + 0.55 * smooth(200, 0, v) + 0.25 + 0.2 * smooth(380, 560, v), 0, 1)
+    shade = np.clip(0.18 * shade + 0.55 * smooth(200, 0, v) + 0.22 + 0.2 * smooth(380, 560, v) + 0.25 * smooth(650, 1000, X), 0, 1)
     region = np.clip(v * SS + 0.5, 0, 1) * smooth(170, 260, X) * smooth(BORDER_B[0] - 2, BORDER_B[0] - 30, Y)
     taper = smooth(170, 330, X) * smooth(0, 14, v)
     # lace trim of little loops along the neckline
