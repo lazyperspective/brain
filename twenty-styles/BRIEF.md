@@ -8,6 +8,7 @@ Twenty short animated originals, each in one named digital art style. Ten impres
 - You may search the web to remind yourself how real work in your style looks, for mood only. Never copy an existing artwork, and never put downloaded images, textures or fonts into the render.
 
 ## Rules
+- **No lighthouses and no whales** anywhere, in any piece.
 - **Everything is drawn by code.** No image models and no downloaded assets. Procedural geometry, ray marching, voxels, particles, simulation, 2D painting, print simulation and character rendering are all fine. System fonts only.
 - **Tools:** Python 3 with numpy, numba, Pillow and scipy (all installed), or JavaScript with Canvas/WebGL in headless Chromium through Playwright (`require('playwright')` works and `chromium.launch()` needs no options). ffmpeg is installed. No GPU.
 - **Format:** 1080×1920 (9:16 portrait), 30 fps, 150 frames (5.0 s). Loop seamlessly (frame 150 would equal frame 0) where the motion allows; otherwise end on a calm, resolved hold and say so in your notes.
@@ -38,7 +39,7 @@ Scene and motion: a colossal tree floating in a sunset sky, its roots trailing d
 
 ### 02-ascii-impressionism
 Style: a picture built entirely from coloured text characters on a dark ground. Character density and shape act as brushstrokes (dense glyphs for solid paint, sparse ones for haze), with a full impressionist colour palette per character and glowing light.
-Scene and motion: a rain-soaked boulevard at dusk, lamplit, crowded with umbrellas, the wet street a mirror of warm lights. Rain falls as streams of characters, reflections ripple and shimmer, umbrellas drift along, and a lone figure under a red umbrella stands still at the centre. Surreal turn: the reflections in the puddles show a starry sky full of whales instead of the street.
+Scene and motion: a rain-soaked boulevard at dusk, lamplit, crowded with umbrellas, the wet street a mirror of warm lights. Rain falls as streams of characters, reflections ripple and shimmer, umbrellas drift along, and a lone figure under a red umbrella stands still at the centre. Surreal turn: the reflections in the puddles show the same street on a bright summer afternoon, full of flowers, instead of the rainy dusk.
 
 ### 03-voxel-impressionism
 Style: a voxel world seen at an isometric angle like a classic city-building strategy game, but every voxel is painted with broken, jittered impressionist colour, so the scene reads like a painting from afar and like blocks up close. Warm golden-hour light, soft long shadows, glowing atmosphere.
@@ -58,7 +59,7 @@ Scene and motion: a hot-air balloon festival rising over a winding river valley 
 
 ### 07-point-cloud-impressionism
 Style: a 3D point cloud (like a LiDAR scan or photogrammetry) of millions of coloured points, with an impressionist palette and glow, depth haze, and points that scatter and reform. Edges dissolve into spray.
-Scene and motion: a lighthouse on a sheer sea cliff during a storm at night, its beam sweeping through rain. Waves explode against the cliff into bursts of points, spray hangs in the air, the camera slowly orbits. A tiny keeper with a lantern stands at the gallery rail. Surreal turn: where the beam passes, the spray freezes in mid-air into a glittering sculpture before falling.
+Scene and motion: a colossal waterfall plunging into a deep gorge at dusk, mist and spray rising as clouds of points, a tiny figure with a lantern crossing a rope bridge in front of it. Water falls in streams of points, spray drifts, the camera slowly orbits. Surreal turn: part of the waterfall flows upward into the sky, its points scattering into stars.
 
 ### 08-digital-mosaic-impressionism
 Style: a mosaic of small digital tiles (square and irregular tesserae with thin grout lines), each tile a single broken colour, arranged in flowing directional rows (like opus vermiculatum) that follow the forms, with shimmering, slightly varied tile reflectance in the light.
@@ -98,7 +99,7 @@ Scene and motion: a lone wanderer in a cloak on a cliff edge overlooking a valle
 
 ### 16-braille
 Style: art made only from Unicode Braille characters (each a 2×4 dot cell), giving a fine dot grid in one or two colours on a dark ground, with tone and motion from dot patterns.
-Scene and motion: a starling murmuration over a marsh at dusk: tens of thousands of birds swirling as one flowing shape against the sky, reeds swaying below. Surreal turn: the flock briefly forms a giant whale swimming through the sky before dissolving back into the swirl.
+Scene and motion: a starling murmuration over a marsh at dusk: tens of thousands of birds swirling as one flowing shape against the sky, reeds swaying below. Surreal turn: the flock briefly forms a giant face in profile that turns to look at the viewer before dissolving back into the swirl.
 
 ### 17-unicode
 Style: art made from the full range of Unicode glyphs (box drawing, geometric shapes, arrows, astronomical and maths symbols, CJK and other scripts), each glyph chosen for its shape and colour, densely composed into an intricate image.
