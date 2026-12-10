@@ -232,47 +232,61 @@ def k_splat(px, py, pw, lab, appear, n, f, tau):
 
 
 @njit(cache=True)
-def k_fish(px, py, lab, fidx, ffish, flu, flv, fpart, fedge, n, cx, cy, phi, mir,
-           wing_a, wing_s, pel_a, tail_a, wru, wrv, pru, prv, tru, flying,
-           drop_k, jit, seed):
+def k_fish(px, py, lab, fidx, ffish, flu, flv, fpart, fedge, flag, n, poses, f, mir,
+           wru, wrv, pru, prv, tru, drop_k, jit, seed):
+    """Move every fish grain with its fish.  Each grain follows the pose of a
+    slightly earlier frame (edge grains lag most), so the silhouette drags a
+    little and sheds grains like sand being slid across glass."""
     np.random.seed(seed)
     for k in range(n):
         i = fidx[k]
         if lab[i] != 5:
             continue
-        f = ffish[k]
-        if flying[f] > 0.0:
-            p = 0.0004 + drop_k[f] * fedge[k] * fedge[k]
+        fi = ffish[k]
+        if poses[f, fi, 7] > 0.0:
+            p = 0.0004 + drop_k * fedge[k] * fedge[k]
             if np.random.random() < p:
                 lab[i] = 3          # grain shed: it stays where it is
                 continue
             flu[k] += (np.random.random() - 0.5) * jit
             flv[k] += (np.random.random() - 0.5) * jit
+        g = f - flag[k]
+        if g < 0.0:
+            g = 0.0
+        g0 = int(g)
+        if g0 >= f:
+            g0 = f
+        g1 = g0 + 1 if g0 < f else g0
+        al = g - g0
+        q = np.empty(7)
+        for c in range(7):
+            q[c] = poses[g0, fi, c] * (1.0 - al) + poses[g1, fi, c] * al
         u = flu[k]; v = flv[k]
         pt = fpart[k]
         if pt == 1:
-            a = wing_a[f]; s = wing_s[f]
-            du = u - wru[f]; dv = v - wrv[f]
+            a = q[3]; s = q[4]
+            du = u - wru[fi]; dv = v - wrv[fi]
             ca = math.cos(a); sa = math.sin(a)
-            u = wru[f] + (ca * du - sa * dv) * s
-            v = wrv[f] + (sa * du + ca * dv) * s
+            u = wru[fi] + (ca * du - sa * dv) * s
+            v = wrv[fi] + (sa * du + ca * dv) * s
         elif pt == 2:
-            a = pel_a[f]
-            du = u - pru[f]; dv = v - prv[f]
+            a = q[5]
+            du = u - pru[fi]; dv = v - prv[fi]
             ca = math.cos(a); sa = math.sin(a)
-            u = pru[f] + ca * du - sa * dv
-            v = prv[f] + sa * du + ca * dv
+            u = pru[fi] + ca * du - sa * dv
+            v = prv[fi] + sa * du + ca * dv
         elif pt == 3:
-            a = tail_a[f]
-            du = u - tru[f]; dv = v
+            a = q[6]
+            du = u - tru[fi]; dv = v
             ca = math.cos(a); sa = math.sin(a)
-            u = tru[f] + ca * du - sa * dv
+            u = tru[fi] + ca * du - sa * dv
             v = sa * du + ca * dv
-        c = math.cos(phi[f]); s_ = math.sin(phi[f])
+        c = math.cos(q[2]); s_ = math.sin(q[2])
         # e_u = (c, s), e_v = (-s, c): v is 'up' for a left-heading fish
-        v = v * mir[f]
-        px[i] = cx[f] + u * c - v * s_
-        py[i] = cy[f] + u * s_ + v * c
+        v = v * mir[fi]
+        px[i] = q[0] + u * c - v * s_
+        py[i] = q[1] + u * s_ + v * c
+
 
 # ----------------------------------------------------------------------------
 # scene construction
@@ -438,7 +452,7 @@ def build_scene():
     for (x0, y0, slope, xa, xb) in ledges:
         d = yy - (y0 + slope * (xx - x0) + 4 * nz)
         seg = np.clip((xx - xa) / 30, 0, 1) * np.clip((xb - xx) / 30, 0, 1)
-        lit = np.maximum(lit, np.where(d > 0, np.exp(-d / 20.0), 0) * seg * (d < 90))
+        lit = np.maximum(lit, np.where(d > 0, np.exp(-np.clip(d, 0, None) / 20.0), 0) * seg * (d < 90))
     lit = warp(lit, 3.0, 25, 25) * np.clip(0.7 + 0.5 * fbm(H, W, 26, [(10, 1.0), (30, 0.6)]), 0, 1)
     D_solid = D_solid * (1 - 0.62 * lit * cm)
     # stripes on the tower: lighter brushed bands
@@ -743,6 +757,7 @@ def capture_fish(newsky):
     F.u = np.concatenate(u_l); F.v = np.concatenate(v_l)
     F.part = np.concatenate(part_l); F.edge = np.concatenate(edge_l)
     F.n = len(F.idx)
+    F.lag = (3.0 * F.edge ** 2 + 0.6 * RNG.random(F.n) * (0.3 + F.edge)).astype(np.float64)
     print('fish grains', F.n, flush=True)
     return F
 
@@ -763,7 +778,7 @@ def fish_schedule(F):
         x, y, phi = float(x0), float(y0), math.radians(hd)
         fr = rel[f_]
         ph0 = RNG.random() * 6.28
-        omega = 2 * math.pi / (15 + 4 * RNG.random())
+        omega = 2 * math.pi / (24 + 8 * RNG.random())
         for f in range(NF + 1):
             alive = f - fr  # frames since revealed
             amp = np.clip((alive - 4) / 10, 0, 1)
@@ -777,7 +792,7 @@ def fish_schedule(F):
             t = f * omega + ph0
             bob = 4.0 * math.sin(0.5 * t) * go
             pitch = 0.06 * math.sin(t + 1.2) * go
-            wa = amp * (0.42 * math.sin(t) - 0.05)
+            wa = amp * (0.34 * math.sin(t) - 0.04)
             ws = 1.0 - 0.16 * amp * (0.5 - 0.5 * math.cos(2 * t))
             pa = amp * 0.25 * math.sin(t + 0.6)
             ta = amp * 0.12 * math.sin(2 * t + 0.3)
@@ -895,9 +910,10 @@ class Show:
         th[spray] += np.abs(RNG.normal(0, math.radians(3.0), spray.sum()))
         x = LAMP[0] - rr * np.cos(th)
         y = LAMP[1] + rr * np.sin(th)
-        ok = (th > TH0 - BEAM_W - 0.012 + 0.024 * RNG.random(nc)) & (x >= 0) & (x < W - 1) & (y >= 0) & (y < H - 1)
+        ok = (x >= 0) & (x < W - 1) & (y >= 0) & (y < H - 1)
         x, y = x[ok], y[ok]
-        d = self.newsky[y.astype(int), x.astype(int)]
+        # the hand fills in where the sand is thinner than the sky it wants
+        d = self.newsky[y.astype(int), x.astype(int)] - self.cur[y.astype(int), x.astype(int)]
         keep = RNG.random(len(x)) * dmax < d
         x, y = x[keep].astype(np.float32), y[keep].astype(np.float32)
         n = len(x)
@@ -916,17 +932,18 @@ class Show:
                     th = a0 + (a1 - a0) * k / ns
                     k_plough(px, py, lab, cnt, thr, nearf, NUSED, LAMP[0], LAMP[1], th,
                              BEAM_W, 32.0, self.edge_off, 5.0, self.rtab, f * 100 + k)
+            cur = np.zeros((H, W), np.float32)
+            k_splat(px, py, pw, lab, appear, NUSED, f + 30, cur)
+            self.cur = ndi.gaussian_filter(cur, 2.5)
             self.sprinkle(f)
         # fish
         P = F.poses[f]
         nf = len(FISH)
         Ls = np.array([m['L'] for m in F.meta], np.float64)
-        k_fish(px, py, lab, F.idx, F.fid, F.u, F.v, F.part, F.edge, F.n,
-               P[:, 0].copy(), P[:, 1].copy(), P[:, 2].copy(), np.array([fs[7] for fs in FISH], np.float64),
-               P[:, 3].copy(), P[:, 4].copy(),
-               P[:, 5].copy(), P[:, 6].copy(),
-               WING_ROOT[0] * Ls, WING_ROOT[1] * Ls, PELV_ROOT[0] * Ls, PELV_ROOT[1] * Ls, -0.37 * Ls, P[:, 7].copy(),
-               np.full(nf, 0.010), 0.10, 5000 + f)
+        k_fish(px, py, lab, F.idx, F.fid, F.u, F.v, F.part, F.edge, F.lag, F.n, F.poses, f,
+               np.array([fs[7] for fs in FISH], np.float64),
+               WING_ROOT[0] * Ls, WING_ROOT[1] * Ls, PELV_ROOT[0] * Ls, PELV_ROOT[1] * Ls, -0.37 * Ls,
+               0.02, 0.10, 5000 + f)
         # eye pokes and fin-ray nail lines once a fish is revealed
         for i, fr in enumerate(F.reveal):
             if f == fr + 3:

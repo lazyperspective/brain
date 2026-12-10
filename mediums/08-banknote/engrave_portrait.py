@@ -93,7 +93,7 @@ def _build(m, box, rn, rough):
     ax = np.abs(lx)
     hl = 0.47 - 0.85 * ax ** 2 + 0.02 * np.sin(lx * 30)
     hair_front = smooth(-0.015, 0.03, ly - hl)
-    hair_back = smooth(-0.02, 0.06, 0.02 - lz) * smooth(-0.45, -0.25, ly)
+    hair_back = smooth(-0.05, 0.08, 0.02 - lz + 0.04 * np.sin(ly * 25)) * smooth(-0.45, -0.25, ly)
     hair_side = smooth(0.50, 0.58, ax) * smooth(-0.30, -0.15, ly) * smooth(-0.1, 0.25, 0.42 - lz + 0.3 * ly)
     hairm = np.clip(hair_front + hair_back + hair_side, 0, 1) * hit
     hairm *= (mat == 0)
@@ -104,8 +104,8 @@ def _build(m, box, rn, rough):
     val = lit * (0.68 + 0.32 * np.clip(ao, 0, 1))
     T = np.clip((1 - val - 0.10) / 0.82, 0, 1)
     T = T ** 1.05
-    T *= 1 - 0.40 * smooth(-0.70, -0.95, ly)
-    T = np.minimum(T, 0.86)
+    T *= 1 - 0.45 * smooth(-0.62, -0.90, ly)
+    T = np.minimum(T, 0.80)
     # lips a touch darker, brows
     lipm = np.exp(-((lx / 0.16) ** 2 + ((ly + 0.495) / 0.055) ** 2)) * (lz > 0.55)
     T = np.clip(T + 0.18 * lipm, 0, 1)

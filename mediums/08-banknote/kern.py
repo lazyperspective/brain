@@ -12,7 +12,7 @@ def _lc(f, w, gm, ss):
 
 
 @njit(cache=True, fastmath=True)
-def storm(f0, fx, fy, g0, gx, gy, A, region, dens, core, out, tau, ss):
+def storm(f0, fx, fy, g0, gx, gy, A, region, dens, core, out, tau, ss, target):
     """two interlaced families of conformal spiral lines -> union into out"""
     hh, ww = f0.shape
     K = 2.0
@@ -26,7 +26,7 @@ def storm(f0, fx, fy, g0, gx, gy, A, region, dens, core, out, tau, ss):
                 sn = math.sin(ph); cs = math.cos(ph)
                 a = A[j, i]
                 base = f0[j, i] + K * tau
-                wsc = reg * (0.10 + 0.34 * dens[j, i])
+                wsc = reg * (0.08 + 0.36 * dens[j, i])
                 cov = 0.0
                 for s in (1.0, -1.0):
                     f = base + s * a * sn
@@ -34,11 +34,20 @@ def storm(f0, fx, fy, g0, gx, gy, A, region, dens, core, out, tau, ss):
                     gyy = fy[j, i] + s * a * tp * cs * gy[j, i]
                     gm = math.sqrt(gxx * gxx + gyy * gyy) + 1e-6
                     sp = 1.0 / gm
-                    w = min(sp * wsc, 2.2)
-                    lc = _lc(f, w, gm, ss)
-                    k = min(1.0, max(0.0, (sp - 1.7) / 2.0))
-                    lc = lc * k + (1.0 - k) * min(1.0, w * gm)
-                    lc *= 0.85
+                    # engraver's line drops: keep visible spacing near target by
+                    # dropping every other line (power-of-two levels, blended)
+                    lev = math.log(target / sp) / math.log(2.0)
+                    if lev < 0.0:
+                        lev = 0.0
+                    if lev > 6.0:
+                        lev = 6.0
+                    kk = math.floor(lev)
+                    t = lev - kk
+                    m1 = 2.0 ** kk
+                    w = min(sp * m1 * wsc, 2.4)
+                    c1 = _lc(f / m1, w, gm / m1, ss)
+                    c2 = _lc(f / (2.0 * m1), w, gm / (2.0 * m1), ss)
+                    lc = c1 * (1.0 - t) + c2 * t
                     cov = 1.0 - (1.0 - cov) * (1.0 - lc)
                 c = 1.0 - (1.0 - c) * (1.0 - cov)
             if c > 0.0:

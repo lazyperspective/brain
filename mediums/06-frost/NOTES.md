@@ -23,7 +23,7 @@ Frame 150 equals frame 0 (the growth state is a pure function of the cyclic fram
 6. Animation pass: the breath fog was invisible (now a milky droplet layer), and the melt water looked like embossed worms (now clear lens-like traces with dark rims and small highlights).
 
 ## Render time
-RENDER_TIME
+Full 150-frame render: 681 s (about 11.4 min) with one niced process at roughly 3-4.5 s per frame, piped straight to ffmpeg (no PNG sequence). Simulation: about 3.5 s. Scene setup: about 5 s. Peak memory: about 1.1 GB.
 
 ## Honest weaknesses
 - The stag is still a little naive. The limbs are thin feathers and the head is simple; it reads as a frost drawing of a stag rather than an anatomical one.

@@ -228,7 +228,7 @@ def render(st, tau, out_f32=False):
     ss_ = sl(*stm['box'])
     bs = black[ss_]
     KN.storm(stm['f0'], stm['fx'], stm['fy'], stm['g0'], stm['gx'], stm['gy'], stm['A'], stm['region'],
-             stm['dens'], stm['core'], bs, tau, SS)
+             stm['dens'], stm['core'], bs, tau, SS, 3.6)
     # shawl of sea-waves (teal), knocking out the neck engraving beneath it
     sh = st['shawl']; s_ = sl(*sh['box'])
     black[s_] *= 1 - sh['region']

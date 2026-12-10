@@ -29,7 +29,7 @@ WATERMARK = (258.0, 1030.0, 86.0, 132.0)   # cx, cy, rx, ry
 THREAD_X = 1022.0
 SHIP_START = (1170.0, 1838.0)
 VORTS = [  # storm singularities: x, y, m (integer winding), b (spiral)
-    (575.0, 800.0, 6, 0.45),     # source inside the face: hair combs back radially
+    (575.0, 800.0, 6, 0.95),     # source inside the face: hair combs back radially
     (905.0, 300.0, -1, 1.5),
     (655.0, 165.0, 1, -1.3),
     (1040.0, 800.0, -1, 1.1),
@@ -389,7 +389,12 @@ def build_storm(por):
         core = over(core, np.clip((2.5 - r) * SS + 0.5, 0, 1))
     dens = np.clip(0.35 + 0.65 * smooth(0.3, 1.4, cloud), 0, 1)
     # hair volume shading on the head
-    dens = np.where(hv > 0.3, np.clip(0.25 + 0.55 * (1 - np.clip(dif, 0, 1)), 0, 1), dens)
+    hd = np.clip(0.62 + 0.38 * (1 - np.clip(dif, 0, 1)), 0, 1)
+    hw = np.clip(hv * 1.5, 0, 1)
+    # a lighter halo just outside the coiffure so its silhouette reads
+    halo = ndi.gaussian_filter(ndi.maximum_filter(hair, size=int(90 * SS)), 14 * SS)
+    dens = dens * (1 - 0.6 * np.clip(halo - hw, 0, 1))
+    dens = dens * (1 - hw) + hd * hw
     A = (0.08 + 0.32 * smooth(0.0, 1.0, (1 - hv) * cloud)).astype(F32)
     return dict(box=(x0, x1, y0, y1), f0=f0, fx=fx, fy=fy, g0=g0, gx=gx.astype(F32), gy=gy.astype(F32),
                 region=region.astype(F32), dens=dens.astype(F32), A=A, core=core.astype(F32), hair=np.clip(hv * 1.4, 0, 1).astype(F32))
