@@ -286,11 +286,11 @@ def sky_color(d):
     mid = np.array([0.020, 0.045, 0.130])
     a = sstep(42, 22, el)[:, None]
     c = top * (1 - a) + mid * a
-    g = np.exp(-((el - 17.0) / 6.5) ** 2) * np.exp(-(az / 26.0) ** 2)
-    rose = np.array([0.30, 0.10, 0.13])
-    amber = np.array([1.0, 0.40, 0.10])
-    g2 = np.exp(-((el - 15.0) / 4.0) ** 2) * np.exp(-(az / 18.0) ** 2)
-    c = c + rose * g[:, None] * 0.40 + amber * g2[:, None] * 0.85
+    g = np.exp(-((el - 21.0) / 7.0) ** 2) * np.exp(-(az / 26.0) ** 2)
+    rose = np.array([0.26, 0.09, 0.10])
+    amber = np.array([1.0, 0.42, 0.12])
+    g2 = np.exp(-((el - 18.5) / 4.0) ** 2) * np.exp(-(az / 20.0) ** 2)
+    c = c + rose * g[:, None] * 0.30 + amber * g2[:, None] * 0.75
     return c
 
 
@@ -405,7 +405,7 @@ def light_rock(rng, P, N, cam, warm_lo=170, warm_hi=330):
     fall = FALL_LIGHT[None, :] * (fl * 0.8)[:, None]
     # last dusk light grazing the upper gorge from behind the fall
     Ld = nrm(np.array([0.0, 0.55, 1.0]))
-    kd = np.clip(N @ Ld + 0.15, 0, 1) * sstep(warm_lo, warm_hi, P[:, 1])
+    kd = np.clip(N @ Ld, 0, 1) ** 2 * sstep(warm_lo + 40, warm_hi, P[:, 1])
     dusk = DUSK[None, :] * (kd * 0.5)[:, None]
     col = alb * (amb * 0.35 + fall + dusk) * 0.6
     col *= broken(rng, n, 1.0)
@@ -549,7 +549,7 @@ def fall_color(F, P, tau):
     c = np.array([0.62, 0.78, 1.0]) * (1 - top) + np.array([1.0, 0.74, 0.48]) * top
     c = c * (1 - 0.35 * low) + np.array([0.40, 0.55, 0.95]) * 0.35 * low
     v = np.sqrt(F['v0'] ** 2 + (FALL_G * tau) ** 2)
-    b = F['b'] * F['strand'] * F['clump'] * sstep(-8, 40, y) * sstep(0, 0.12, tau) * np.clip((v / 28.0) ** 0.7, 0.3, 1.5)
+    b = F['b'] * F['strand'] * F['clump'] * sstep(-8, 40, y) * (0.42 + 0.58 * sstep(40, 210, y)) * sstep(0, 0.12, tau) * np.clip((v / 30.0) ** 0.85, 0.16, 1.5)
     return c * (b * 0.42)[:, None] * F['tint']
 
 
@@ -557,7 +557,7 @@ RISE_T = 13.0
 RISE_S1 = 0.40
 
 
-def gen_rise(rng, cams, n=320_000):
+def gen_rise(rng, cams, n=420_000):
     x = rng.uniform(RISE_X0, RISE_X1, n * 3)
     strand = 0.25 + 0.75 * sstep(-0.2, 0.5, fbm(x * 0.2, 2.5, 0.5, 3, 91))
     edge = sstep(RISE_X0 - 0.5, RISE_X0 + 4, x) * sstep(RISE_X1 + 0.5, RISE_X1 - 4, x)
@@ -571,7 +571,7 @@ def gen_rise(rng, cams, n=320_000):
     A = np.array([tsx, tsy]); B = np.array([-80.0, 40.0])
     sb = rng.random(n) ** 0.9
     ax = B - A; L = np.linalg.norm(ax); ax /= L; pr = np.array([-ax[1], ax[0]])
-    wid = 25 + 150 * sb
+    wid = 30 + 190 * sb
     off = rng.standard_normal(n) * wid * (1 + 0.6 * (rng.random(n) < 0.15))
     bend = 140 * np.sin(np.pi * sb)          # the band bows gently
     sx = A[0] + ax[0] * L * sb + pr[0] * (off + bend)
@@ -591,7 +591,8 @@ def gen_rise(rng, cams, n=320_000):
              tint=broken(rng, n, 0.6),
              stint=np.array([[1.0, 0.95, 0.85], [0.75, 0.88, 1.0], [1.0, 0.75, 0.5], [0.9, 0.9, 1.0]])[rng.choice(4, n, p=[0.45, 0.3, 0.1, 0.15])])
     lane = sstep(-0.15, 0.3, fbm(sb * 5.0, off / wid * 1.2, 0.5, 3, 95))
-    R['star'] = R['star'] * (0.15 + 0.85 * lane)
+    keep = rng.random(n) < (0.10 + 0.22 * lane)     # most droplets evaporate; a few become stars
+    R['star'] = np.where(keep, R['star'] * 2.2 + 0.25, 0.0) * (0.3 + 0.7 * lane)
     R['clump'] = 0.3 + 0.7 * sstep(-0.2, 0.4, fbm(x * 0.09, R['s0'] * 14.0, 3.0, 3, 97))
     return R
 
@@ -632,9 +633,10 @@ def rise_color(R, P, u, t):
     bw = R['b'] * R['strand'] * R['clump'] * sstep(10, 60, y)
     w = np.clip((u - RISE_S1) / (1 - RISE_S1), 0, 1)
     tw = 0.65 + 0.35 * np.sin(R['ph'] + t * R['tw'])
-    star_b = R['star'] * tw
-    mix = sstep(0.0, 0.35, w)
-    b = bw * (1 - mix) + star_b * mix * 0.9
+    star_b = R['star'] ** 1.25 * tw * 1.3
+    mix = sstep(0.0, 0.30, w)
+    vap = sstep(0.75, 0.0, w) * 0.35          # vapour trail of the droplets that do not become stars
+    b = bw * (1 - mix) + (star_b * 0.9 + R['b'] * vap) * mix
     b *= sstep(1.0, 0.9, u)
     col = cw * (1 - mix[:, None]) * R['tint'] + R['stint'] * mix[:, None]
     return col * (b * 0.55)[:, None]
@@ -664,7 +666,7 @@ def gen_mist(rng, n=1_100_000):
     off = rng.standard_normal((len(per), 3)); off /= np.linalg.norm(off, axis=1)[:, None]
     off *= (rng.random(len(per)) ** 0.33)[:, None]
     P3 = pc[per] + off * pr[per][:, None]
-    top3 = 0.45 + 0.55 * np.clip(off[:, 1] * 0.5 + 0.5, 0, 1) ** 1.5
+    top3 = 0.2 + 0.8 * np.clip(off[:, 1] * 0.5 + 0.5, 0, 1) ** 2
     P1 = P1[: int(n * 0.30)]; P2 = P2[: int(n * 0.15)]
     P = np.concatenate([P1, P2, P3])
     nn = len(P)
@@ -690,7 +692,7 @@ def mist_color(M, P):
     y = P[:, 1]
     hi = sstep(60, 220, y)[:, None]
     c = np.array([0.50, 0.64, 0.95]) * (1 - hi) + np.array([0.62, 0.62, 0.92]) * hi
-    b = M['b'] * M['lit'] * 0.13
+    b = M['b'] * M['lit'] * 0.10
     return c * b[:, None] * M['tint']
 
 def gen_floor(rng, cams, A_target=3.0):
@@ -859,7 +861,7 @@ def build(seed=7):
 
 def lantern_light(P, lamp, N=None):
     d = np.linalg.norm(P - lamp, axis=1)
-    return 1.0 / (1.0 + (d / 1.6) ** 2) + 0.12 / (1 + (d / 9.0) ** 2)
+    return 1.0 / (1.0 + (d / 2.2) ** 2) + 0.15 / (1 + (d / 12.0) ** 2)
 
 
 def aces(x):
@@ -889,7 +891,7 @@ def render(S, t, scale=1.0):
     Lb = lantern_light(sol_extra_P, lamp)
     kb = np.concatenate([S.bridge['kind'], np.full(len(KP), 2.0)])
     alb = np.where((kb == 1)[:, None], np.array([0.20, 0.12, 0.08]), np.array([0.12, 0.09, 0.07]))
-    alb = np.where((kb == 2)[:, None], np.array([0.10, 0.06, 0.05]), alb)
+    alb = np.where((kb == 2)[:, None], np.array([0.035, 0.022, 0.02]), alb)
     # back light from the fall silhouettes the bridge; lantern warms it
     ce = alb * (SKY_AMB * 0.8 + LANTERN * 3.2 * Lb[:, None])
     ce *= np.concatenate([S.bridge['tint'], np.ones((len(KP), 3))])
@@ -951,8 +953,8 @@ def render(S, t, scale=1.0):
 
     # --- lantern core
     lx, ly, lz = prj(lamp[None, :])
-    core = np.array([[6.0, 3.6, 1.6]])
-    splat_add(lx, ly, lz, np.array([1.3 * rs]), core, np.zeros(1), zbuf, add, op)
+    core = np.array([[9.0, 5.0, 2.0]])
+    splat_add(lx, ly, lz, np.array([1.7 * rs]), core, np.zeros(1), zbuf, add, op)
 
     # --- composite
     base = np.array([0.004, 0.006, 0.018])
@@ -966,7 +968,7 @@ def render(S, t, scale=1.0):
     if 0 <= cx < w and 0 <= cy < h and lz[0] <= zbuf[int(cy), int(cx)] * 1.01 + 1:
         yy, xx = np.mgrid[0:h, 0:w]
         r2 = ((xx + 0.5 - cx) ** 2 + (yy + 0.5 - cy) ** 2) / (scale ** 2)
-        halo = 0.30 / (1 + r2 / 9.0) + 0.05 / (1 + r2 / 400.0) + 0.012 / (1 + r2 / 6000.0)
+        halo = 0.45 / (1 + r2 / 14.0) + 0.10 / (1 + r2 / 600.0) + 0.025 / (1 + r2 / 12000.0)
         img += LANTERN[None, None, :] * halo[..., None]
 
     # bloom

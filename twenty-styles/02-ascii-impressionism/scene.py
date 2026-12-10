@@ -86,7 +86,7 @@ BLOCKS[1][0] = (0, 46, 20.0, 0)
 
 def lamps():
     """(x, z, intensity) of every lamp. The central one is the focal light."""
-    L = [(1.4, 14.5, 3.0)]
+    L = [(1.3, 15.5, 4.5)]
     for k in range(22):
         L.append((-CURB - 0.1, 17.0 + 16 * k, 0.55))
         L.append((CURB + 0.1, 25.0 + 16 * k, 0.55))
@@ -94,14 +94,19 @@ def lamps():
 
 
 LAMPS = lamps()
-LAMP_H = 3.9
+LAMP_H = 4.6
 
 
 def lamp_light(px, py, pz, normal=None):
     """Warm irradiance from all lamps at world points (arrays). Returns scalar field."""
-    E = np.zeros(np.broadcast(px, py, pz).shape, np.float32)
-    for lx, lz, I in LAMPS:
-        dx = lx - px; dy = LAMP_H - py; dz = lz - pz
+    px = np.asarray(px, np.float32); py = np.asarray(py, np.float32); pz = np.asarray(pz, np.float32)
+    shp = np.broadcast(px, py, pz).shape
+    px, py, pz = [np.broadcast_to(a, shp).reshape(-1) for a in (px, py, pz)]
+    E = np.zeros(px.shape, np.float32)
+    LX, LZ, LI = LAMPS[:, 0], LAMPS[:, 1], LAMPS[:, 2]
+    for i0 in range(0, len(px), 20000):
+        sl = slice(i0, i0 + 20000)
+        dx = LX[None] - px[sl, None]; dy = LAMP_H - py[sl, None]; dz = LZ[None] - pz[sl, None]
         d2 = dx * dx + dy * dy + dz * dz + 0.15
         if normal == 'up':
             cos = np.clip(dy / np.sqrt(d2), 0, 1)
@@ -109,8 +114,8 @@ def lamp_light(px, py, pz, normal=None):
             cos = np.clip(np.abs(dx) / np.sqrt(d2), 0, 1)
         else:
             cos = 1.0
-        E += I * cos / d2
-    return E
+        E[sl] = (LI[None] * cos / d2).sum(1)
+    return E.reshape(shp)
 
 
 # ----------------------------------------------------------------- sky
@@ -120,15 +125,15 @@ def sky(u, ve, mode, t):
     if mode == 'dusk':
         g = np.clip(e / 0.55, 0, 1)[..., None]
         hor = np.array([0.15, 0.065, 0.04], np.float32)       # dim amber city glow
-        mid = np.array([0.010, 0.024, 0.075], np.float32)      # cobalt
-        top = np.array([0.002, 0.004, 0.016], np.float32)    # deep navy
+        mid = np.array([0.020, 0.045, 0.14], np.float32)      # cobalt
+        top = np.array([0.006, 0.012, 0.050], np.float32)    # deep navy
         a = smoothstep(0, 0.12, g)
         col = hor * (1 - a) + mid * a
         b = smoothstep(0.15, 1.0, g)
         col = col * (1 - b) + top * b
         # rain clouds on a plane: dark slate with warm undersides near horizon
         cx = u / e * 0.9; cz = 1.0 / e
-        n = fbm(cx * 0.9 + 0.08 * t, cz * 1.4, 5, seed=5)
+        n = fbm(cx * 0.9, cz * 1.4, 5, seed=5)
         cl = smoothstep(0.42, 0.75, n)[..., None]
         cloud = np.array([0.010, 0.015, 0.035], np.float32) + hor * 0.35 * (1 - g) ** 3
         col = col * (1 - 0.65 * cl) + cloud * 0.65 * cl
@@ -137,22 +142,23 @@ def sky(u, ve, mode, t):
         return col
     else:  # summer afternoon
         g = np.clip(e / 0.75, 0, 1)[..., None]
-        hor = np.array([1.10, 0.72, 0.30], np.float32)    # warm gold low down
-        mid = np.array([0.55, 0.75, 0.95], np.float32)
-        top = np.array([0.08, 0.36, 0.95], np.float32)
-        a1 = smoothstep(0.0, 0.35, g); a2 = smoothstep(0.30, 0.85, g)
+        hor = np.array([0.95, 0.85, 0.62], np.float32)    # warm haze low down
+        mid = np.array([0.20, 0.55, 1.10], np.float32)
+        top = np.array([0.04, 0.24, 0.95], np.float32)
+        a1 = smoothstep(0.0, 0.12, g); a2 = smoothstep(0.25, 0.9, g)
         col = hor * (1 - a1) + mid * a1
         col = col * (1 - a2) + top * a2
-        cx = u / e; cz = 1.0 / e
-        n = fbm(cx * 0.55 + 0.05 * np.sin(2 * np.pi * t / T), cz * 0.9, 5, seed=9)
-        cl = smoothstep(0.46, 0.64, n)
-        shade = fbm(cx * 1.3, cz * 2.0, 3, seed=19)
-        cloud = np.array([1.35, 1.15, 0.90], np.float32)[None, None] * (0.75 + 0.35 * shade[..., None]) \
-            - np.array([0.30, 0.25, 0.05], np.float32) * (1 - smoothstep(0.5, 0.9, n))[..., None]
+        # cumulus puffs in direction space, flat-ish bases
+        ph = 0.0
+        n = fbm(u * 2.2 + ph, e * 3.2, 5, seed=9) + 0.18 * np.sin(e * 9.0)
+        cl = smoothstep(0.53, 0.63, n)
+        shade = smoothstep(0.55, 0.9, fbm(u * 6 + ph, e * 8, 3, seed=19) + 0.4 * (n - 0.6))
+        cloud = np.array([1.9, 1.75, 1.5], np.float32)[None, None] * (0.75 + 0.35 * shade[..., None]) \
+            - np.array([0.9, 0.75, 0.3], np.float32) * (1 - smoothstep(0.5, 0.9, n))[..., None]
         col = col * (1 - cl[..., None]) + cloud * cl[..., None]
         # sun glow from upper left
         sg = np.exp(-((u + 0.35) ** 2 + (e - 0.45) ** 2) / 0.12)[..., None]
-        col += np.array([1.0, 0.75, 0.40], np.float32) * sg * 0.9
+        col += np.array([1.0, 0.75, 0.40], np.float32) * sg * 0.35
         return col
 
 
@@ -178,13 +184,13 @@ def facade_tex(side, z, h, height, mode, t):
     rid = hash2(np.floor(z / 3.1).astype(np.int64), floor_i.astype(np.int64) + 50 * side, 7)
     if mode == 'dusk':
         E = lamp_light(np.full(n, side * FAC, np.float32), h, z, 'x')
-        base = np.array([0.011, 0.016, 0.034], np.float32) * (0.75 + 0.5 * stone_n)[..., None]
+        base = np.array([0.005, 0.007, 0.016], np.float32) * (0.75 + 0.5 * stone_n)[..., None]
         col[:] = base + LAMP_COL * (E * 1.6)[..., None] * (0.12 + 0.05 * stone_n)[..., None]
         col[cornice] *= 1.7
-        col[roof] = np.array([0.012, 0.016, 0.035], np.float32)
+        col[roof] = np.array([0.004, 0.005, 0.012], np.float32)
         lit = win & (rid < 0.26)
         warm = np.stack([0.95 + 0.1 * rid, 0.50 + 0.25 * rid, 0.16 + 0.2 * rid], -1) * (0.25 + 1.6 * rid)[..., None]
-        glass = np.array([0.03, 0.05, 0.12], np.float32)
+        glass = np.array([0.012, 0.022, 0.065], np.float32)
         col[win] = glass
         col[lit] = warm[lit] * (0.8 + 0.3 * fbm(z[lit] * 4, h[lit] * 4, 2, seed=3))[..., None]
         mat[lit] = M_EMIS
@@ -192,7 +198,7 @@ def facade_tex(side, z, h, height, mode, t):
         col[dl] = warm[dl] * 0.7; mat[dl] = M_EMIS
         sid = hash2(np.floor(z / 4.4).astype(np.int64), np.full(n, side, np.int64), 99)
         sh = shop & (sid < 0.8)
-        shopcol = np.stack([1.4 + 0 * sid, 0.68 + 0.25 * sid, 0.22 + 0.15 * sid], -1) * (0.4 + 0.8 * sid)[..., None]
+        shopcol = np.stack([1.4 + 0 * sid, 0.68 + 0.25 * sid, 0.22 + 0.15 * sid], -1) * (0.12 + 0.5 * sid ** 2)[..., None]
         col[sh] = shopcol[sh] * (0.7 + 0.5 * fbm(z[sh] * 2, h[sh] * 3, 2, seed=4))[..., None]
         mat[sh] = M_EMIS
         col[awning] = np.array([0.05, 0.03, 0.04], np.float32) + LAMP_COL * 0.05
@@ -238,7 +244,18 @@ def facade_tex(side, z, h, height, mode, t):
 
 
 # ----------------------------------------------------------------- base layer
+_BASE = {}
+
+
 def render_base(hc, vs, mode, t):
+    key = (hc, vs, mode)
+    if key not in _BASE:
+        _BASE[key] = _render_base(hc, vs, mode, 0.0)
+    c, m, d = _BASE[key]
+    return c.copy(), m.copy(), d
+
+
+def _render_base(hc, vs, mode, t):
     """sky + facades (+ ground mask) for a camera at height hc; vs=-1 mirrored."""
     ve = V * vs
     col = sky(U, ve, mode, t)
@@ -412,13 +429,13 @@ def draw_walker(cv, x, z, p, t, mode):
         spec = np.exp(-((g - 0.82) / 0.12) ** 2) * (0.4 + 0.6 * np.clip(1 - np.abs(cx_ / R), 0, 1))[..., None]
         if fig:
             # translucent scarlet canopy, glowing under the lamp
-            lit = ucol * (0.35 + 2.2 * E) * (0.55 + 0.6 * g) + LAMP_COL * spec * E * 1.4
+            lit = ucol * (0.5 + 3.5 * E) * (0.55 + 0.6 * g) + LAMP_COL * spec * E * 1.6
             ribs = np.abs(np.sin((cx_ / R) * np.pi * 4)) ** 8
             lit = lit * (1 - 0.35 * ribs[..., None])
             und = np.array([0.35, 0.02, 0.02], np.float32) * (0.4 + E)
             lit = np.where((lyb < hu)[..., None], und, lit)
         else:
-            lit = ucol * (amb * 6 + LAMP_COL * E * 1.2) * (0.5 + 0.7 * g) + (LAMP_COL * E * 0.9 + amb * 2) * spec
+            lit = ucol * (amb * 6 + LAMP_COL * E * 1.2) * (0.5 + 0.7 * g) + (LAMP_COL * (E * 1.6 + 0.05) + amb * 4) * spec
             lit = np.where((lyb < hu)[..., None], ucol * amb * 2, lit)
         bcol = np.array([0.010, 0.012, 0.022], np.float32) + LAMP_COL * Eb * 0.05
         if fig:
@@ -452,7 +469,7 @@ def draw_lamp(cv, x, z, I, mode):
     a_p = cov(np.minimum(post, cap), pix)
     a_l = cov(lant, pix) * (1 - cov(cap, pix))
     if mode == 'dusk':
-        pc = np.array([0.012, 0.014, 0.025], np.float32) + LAMP_COL * 0.12 * np.clip(lx / 0.08, 0, 1)[..., None] * (I > 1)
+        pc = np.array([0.012, 0.014, 0.025], np.float32) + LAMP_COL * (0.10 + 0.5 * np.clip((ly - 1.5) / (LAMP_H - 1.5), 0, 1) ** 2)[..., None] * np.clip(lx / 0.08 + 0.6, 0, 1)[..., None] * (I > 1)
         lc = np.array([5.0, 3.0, 1.2], np.float32) * I * (0.8 + 0.4 * np.exp(-(lx / 0.12) ** 2))[..., None]
         cv.put(sl, fogmix(np.broadcast_to(pc, lx.shape + (3,)).astype(np.float32), z, mode), a_p, M_POST)
         cv.put(sl, fogmix(lc, z, mode) if I < 1 else lc, a_l, M_LAMP)
@@ -477,17 +494,28 @@ def draw_garland(cv, zg, mode):
     sl, lx, ly, pix = reg
     pix = max(pix, 1e-4)
     yc = 7.6 - 1.7 * (1 - (lx / FAC) ** 2)
-    blob = fbm(lx * 6 + zg, ly * 6, 2, seed=int(zg))
-    d = np.abs(ly - yc) - 0.16 - 0.10 * blob
-    # pendant drops
-    pend = (np.abs(((lx / 0.9) % 1.0) - 0.5) < 0.12) & (ly < yc) & (ly > yc - 0.55)
-    d = np.where(pend, np.minimum(d, 0), d)
-    a = cov(d, pix)
-    pick = hash2(np.floor(lx * 7 + 100).astype(np.int64), np.floor(ly * 7).astype(np.int64), int(zg) + 3)
-    fc = np.where((pick < 0.35)[..., None], np.array([1.4, 0.15, 0.30], np.float32),
-                  np.where((pick < 0.6)[..., None], np.array([1.4, 0.85, 0.15], np.float32),
-                           np.where((pick < 0.8)[..., None], np.array([1.3, 1.2, 1.1], np.float32), np.array([0.15, 0.5, 0.12], np.float32))))
-    cv.put(sl, fogmix(fc, zg, mode), a, M_FLOWER)
+    # leafy rope
+    leaf_d = np.abs(ly - yc) - 0.07
+    # round blossoms strung along it
+    step = 0.26
+    best = np.full(lx.shape, 1e3, np.float32); bk = np.zeros(lx.shape, np.int64)
+    for o in (0, 1):
+        k = np.floor(lx / step).astype(np.int64) + o
+        jx = (hash2(k, np.full_like(k, int(zg)), 41) - 0.5) * 0.10
+        jy = (hash2(k, np.full_like(k, int(zg)), 42) - 0.5) * 0.18
+        r = 0.12 + 0.07 * hash2(k, np.full_like(k, int(zg)), 43)
+        cx_ = k * step + jx
+        cy_ = 7.6 - 1.7 * (1 - (cx_ / FAC) ** 2) + jy
+        d = np.sqrt((lx - cx_) ** 2 + (ly - cy_) ** 2) - r
+        upd = d < best
+        best = np.where(upd, d, best); bk = np.where(upd, k, bk)
+    pick = hash2(bk, np.full_like(bk, int(zg)), 44)
+    petal = np.where((pick < 0.38)[..., None], np.array([1.5, 0.10, 0.28], np.float32),
+                     np.where((pick < 0.62)[..., None], np.array([1.5, 0.95, 0.10], np.float32),
+                              np.where((pick < 0.82)[..., None], np.array([1.5, 0.45, 0.75], np.float32), np.array([1.5, 1.4, 1.3], np.float32))))
+    a_l = cov(leaf_d, pix); a_b = cov(best, pix)
+    cv.put(sl, fogmix(np.broadcast_to(np.array([0.10, 0.38, 0.08], np.float32), lx.shape + (3,)).astype(np.float32), zg, mode), a_l, M_FLOWER)
+    cv.put(sl, fogmix(petal, zg, mode), a_b, M_FLOWER)
 
 
 def draw_tree(cv, x, z):
@@ -518,7 +546,7 @@ def draw_tree(cv, x, z):
 
 
 # ----------------------------------------------------------------- crowd
-FIGURE = dict(x=-0.2, z=12.5, R=0.60, hu=1.80, ucol=np.array([1.0, 0.05, 0.035], np.float32), phase=0.0, fig=True, tilt=-0.10)
+FIGURE = dict(x=-0.15, z=10.0, R=0.68, hu=1.82, ucol=np.array([1.0, 0.05, 0.035], np.float32), phase=0.0, fig=True, tilt=-0.10)
 FIGURE_SUMMER = dict(FIGURE, ucol=np.array([1.0, 0.08, 0.05], np.float32))
 
 
@@ -528,6 +556,8 @@ def _lanes():
         for i, xo in enumerate([5.9, 6.6, 7.4, 8.2]):
             L.append(dict(x=s * xo, dir=(1 if (i % 2 == 0) == (s > 0) else -1), d=2.5, M=3, zmax=200, seed=100 + 10 * i + (s > 0)))
         L.append(dict(x=s * 3.3, dir=(-1 if s > 0 else 1), d=4.0, M=2, zmax=140, seed=300 + (s > 0)))
+        L.append(dict(x=s * 2.5 - 0.3, dir=(1 if s > 0 else -1), d=3.4, M=2, zmax=120, seed=320 + (s > 0)))
+        L.append(dict(x=s * 4.3, dir=(1 if s > 0 else -1), d=3.0, M=3, zmax=150, seed=340 + (s > 0)))
     for ln in L:
         ln['zmin'] = max(F * (abs(ln['x']) - 0.75) / (SW / 2) - 0.3, 3.0)
     return L
@@ -536,7 +566,8 @@ def _lanes():
 LANES = _lanes()
 UCOLS = [np.array(c, np.float32) for c in [
     (0.10, 0.11, 0.16), (0.07, 0.08, 0.12), (0.12, 0.10, 0.10), (0.06, 0.10, 0.16),
-    (0.16, 0.14, 0.12), (0.05, 0.05, 0.07), (0.20, 0.08, 0.05), (0.08, 0.13, 0.12)]]
+    (0.16, 0.14, 0.12), (0.05, 0.05, 0.07), (0.20, 0.08, 0.05), (0.08, 0.13, 0.12),
+    (0.04, 0.22, 0.24), (0.34, 0.21, 0.05), (0.22, 0.05, 0.14), (0.05, 0.08, 0.26)]]
 
 
 def walkers(t):
@@ -573,7 +604,9 @@ def render_layer(hc, vs, mode, t, pre=None):
             items.append((z, 'walk', (x, z, p)))
         items.append((FIGURE['z'], 'walk', (FIGURE['x'], FIGURE['z'], FIGURE)))
     else:
-        for k in range(5):
+        for zg in (20.0, 27.0, 35.0, 45.0, 57.0):
+            items.append((zg, 'garland', zg))
+        for k in range(0):
             for sgn in (-1, 1):
                 zt = 40.0 + 22.0 * k + (11.0 if sgn > 0 else 0)
                 items.append((zt, 'tree', (sgn * 4.3, zt)))

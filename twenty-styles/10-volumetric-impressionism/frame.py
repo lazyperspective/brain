@@ -179,7 +179,7 @@ class Frame:
         selfsh = 0.45 + 0.55 * T ** 0.22
         lit = diff * selfsh
         kk = np.clip((V - 0.2) / 0.9, 0, 1)[..., None]
-        sh_top = np.array([0.46, 0.52, 0.82]); sh_low = np.array([0.28, 0.30, 0.54])
+        sh_top = np.array([0.50, 0.54, 0.78]); sh_low = np.array([0.30, 0.31, 0.52])
         kk2 = np.clip((V - 0.25) / 0.80, 0, 1)[..., None] ** 1.3
         shadow = (sh_top + (sh_low - sh_top) * kk2) * (1 - 0.18 * np.clip(Db, 0, 1))[..., None]
         near = np.exp(-dsun / 0.35)[..., None]
@@ -217,7 +217,18 @@ class Frame:
         self.Rmap = R
         fogA = 0.5 + 0.5 * self._fbm_grid(U * 2.5 - t * 0.02, V * 4.0, 9.0 + t * 0.05)
         fogA = np.clip(fogA, 0, 1) ** 1.5 * (0.55 + 0.9 * np.exp(-np.abs(VH - V) / 0.30))
-        shafts = (np.clip(R - 0.08, 0, None) * (0.3 + fogA))[..., None] * sunc * 1.5
+        # sun transmittance through giant / trees / cloud bars -> beams and shadow beams
+        Oc = np.clip(aG * 1.1 + st.a_trees + 0.35 * aF, 0, 1.5)
+        Tr = np.empty_like(Oc)
+        S.shadow_march(Tr, Oc, su, sv - 0.004, st.dither, 90, 0.07)
+        pen = np.clip(dsun / 0.55, 0, 1)
+        Tr = gaussian_filter(Tr, 1.2) * (1 - pen) + gaussian_filter(Tr, 7.0) * pen
+        self.Tr = Tr
+        Id = 0.55 * np.exp(-dsun / 0.28) + 0.22 * np.exp(-dsun / 0.9)
+        beam = Tr * Id
+        self.beam = beam
+        self.fogA = fogA
+        shafts = (beam * (0.30 + 1.30 * fogA) + 0.35 * np.clip(R - 0.08, 0, None) * fogA)[..., None] * sunc
         # ---------------- water
         shore = st.shore
         istart = int((VH - 0.002) * SC)
@@ -241,7 +252,7 @@ class Frame:
         Bm = samp(B, vr_b)
         Lgm = samp(Lg, vr_g); aGm = samp(aG, vr_g)
         LFm = samp(LF, vr_b); aFm = samp(aF, vr_b)
-        Rm = samp(R * fogA, vr_b)
+        Rm = samp(R * fogA * 0.3, vr_b)
         refl = Bm * (1 - aGm[:, None]) + Lgm * aGm[:, None]
         refl = refl * (1 - aFm[:, None]) + LFm * aFm[:, None]
         refl = refl + Rm[:, None] * sunc * 1.1
@@ -263,7 +274,7 @@ class Frame:
         LW = LW + (R[Iw, Jw] * 1.6)[:, None] * sunc
         wcol = wcol * (1 - aW[:, None]) + LW * aW[:, None]
         # shafts in the air above the water too
-        wcol = wcol + (np.clip(R[Iw, Jw] - 0.06, 0, None) * (0.35 + 0.9 * fogA[Iw, Jw]) * 0.9)[:, None] * sunc
+        wcol = wcol + (Tr[Iw, Jw] * (0.6 * np.exp(-dsw / 0.45)) * (0.25 + 0.9 * fogA[Iw, Jw]) * (0.4 + aW * 1.5))[:, None] * sunc
         out = Cup + shafts
         out[Iw, Jw] = wcol
         out = out + (fgc - out) * st.a_fg[..., None]

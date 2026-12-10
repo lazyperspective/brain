@@ -208,8 +208,8 @@ def make_puffs():
                           r=rng.uniform(5.0, 9.0), amp=rng.uniform(0.6, 1.8)))
     # hissing cylinder-cock jets, both sides, rolling out and towards the camera
     for side in (-1, 1, -1):
-        for i in range(10 if side > 0 else 9):
-            puffs.append(dict(g="jet", off=i / 10 + rng.uniform(0, 0.08), k=2, side=side, stretch=rng.uniform(1.5, 2.3),
+        for i in range(5 if side > 0 else 9):
+            puffs.append(dict(g="jet", off=i / (5 if side > 0 else 9) + rng.uniform(0, 0.08), k=2, side=side, stretch=rng.uniform(1.5, 2.3),
                               seed=rng.integers(0, 10 ** 6), rmul=rng.uniform(0.7, 1.3), sp=rng.uniform(0.8, 1.2)))
     # low bank of steam around and in front of the loco, lit by the headlamp cone
     for i in range(12):
@@ -480,27 +480,40 @@ def sort_rows(img, mask, seglen, descending, rowseed):
 
 
 def block_dabs(img, mask, bs, f, strength):
-    """broken-colour dabs: block means with per-block complementary hue jitter."""
+    """JPEG-like dabs: each block keeps only its DC + first horizontal/vertical cosine terms
+    (a soft shaded dab with a direction), with its colour pushed toward its own warm/cool pole."""
     Hh, Ww = mask.shape
     hb, wb = Hh // bs, Ww // bs
     im = img[:hb * bs, :wb * bs]
-    blk = im.reshape(hb, bs, wb, bs, 3).mean((1, 3))
-    mk = mask[:hb * bs, :wb * bs].reshape(hb, bs, wb, bs).mean((1, 3))
+    B = im.reshape(hb, bs, wb, bs, 3)
+    k = (np.arange(bs, dtype=np.float32) + 0.5) * np.pi / bs
+    cb = np.cos(k)
+    nrm = (cb * cb).sum()
+    dc = B.mean((1, 3))
+    ay = np.einsum("ibjxc,b->ijc", B, cb) / (nrm * bs)
+    ax = np.einsum("ibjxc,x->ijc", B, cb) / (nrm * bs)
     bi, bj = np.mgrid[0:hb, 0:wb]
-    # jitter re-rolls every 10 frames, staggered per block; periodic over the loop
     ph = (S.hash2(bi, bj + 77) * 10).astype(np.int64)
     epoch = ((f + ph) // 10) % 15
     h1 = S.hash2(bi * 31 + epoch, bj * 17 + 5)
     h2 = S.hash2(bi * 13 + epoch, bj * 29 + 9)
-    warm = np.array([1.22, 0.92, 0.62], np.float32)
-    cool = np.array([0.72, 0.90, 1.35], np.float32)
-    tint = np.where((h1 > 0.5)[..., None], warm, cool)
-    tint = 1 + (tint - 1) * (0.5 + 0.8 * h2[..., None])
-    blk = blk * tint
-    up = np.repeat(np.repeat(blk, bs, 0), bs, 1)
-    w = np.repeat(np.repeat(mk * strength * (h2 > 0.25), bs, 0), bs, 1)[..., None]
+    L = (dc * np.array([0.3, 0.55, 0.15], np.float32)).sum(-1, keepdims=True)
+    warmness = (dc[..., 0] - dc[..., 2]) / (L[..., 0] + 1e-3)
+    pwarm = np.clip(0.5 + warmness * 0.8, 0.12, 0.88)
+    iswarm = h1 < pwarm
+    warm = np.array([1.16, 0.98, 0.76], np.float32)
+    cool = np.array([0.72, 0.90, 1.38], np.float32)
+    tint = np.where(iswarm[..., None], warm, cool)
+    tint = 1 + (tint - 1) * (0.35 + 0.75 * h2[..., None])
+    dc2 = L + (dc - L) * 1.1
+    dc2 = dc2 * tint
+    rec = (dc2[:, None, :, None, :] + ay[:, None, :, None, :] * cb[None, :, None, None, None]
+           + ax[:, None, :, None, :] * cb[None, None, None, :, None])
+    rec = np.maximum(rec, 0).reshape(hb * bs, wb * bs, 3)
+    mk = mask[:hb * bs, :wb * bs].reshape(hb, bs, wb, bs).mean((1, 3))
+    w = np.repeat(np.repeat(mk * strength * (h2 > 0.15), bs, 0), bs, 1)[..., None]
     out = img.copy()
-    out[:hb * bs, :wb * bs] = im * (1 - w) + up * w
+    out[:hb * bs, :wb * bs] = im * (1 - w) + rec * w
     return out
 
 
@@ -542,7 +555,7 @@ class Painter:
         self.dl = dl
         # haze glow around the headlamp (in-scattering), anisotropic: wider sideways
         self.halo = (np.exp(-np.hypot((xx - hx) * 0.7, (yy - hy)) / 200.0) * 0.18
-                     + np.exp(-dl / 55.0) * 0.8 + np.exp(-dl / 14.0) * 8.0)
+                     + np.exp(-dl / 55.0) * 0.8 + np.exp(-dl / 26.0) * 2.0 + np.exp(-dl / 12.0) * 8.0)
         self.col_thr = 0.45 + 0.9 * (tex_patch("coarse", 0, 0, W, H, 0.25, 1.2) - 0.5)
         self.flare = np.exp(-np.abs(yy - hy) / 3.0) * np.exp(-np.abs(xx - hx) / 260.0) * 1.2
         rl = [S.project([-0.95, 0.35, S.LOCO_Z - 0.65]), S.project([0.95, 0.35, S.LOCO_Z - 0.65])]
@@ -624,10 +637,13 @@ class Painter:
             # mosh keeps the brighter of the two, like smeared I-frame-less light
             img = img * (1 - w[..., None]) + np.maximum(img, warped * 0.97) * w[..., None]
         # ---- faint mosaic over everything (the medium's canvas texture), stronger on wet reflections
-        img = block_dabs(img, np.full((H, W), 0.22, np.float32) + 0.5 * np.clip(self.c["wet"] * 2, 0, 1), 6, f + 11, 1.0)
+        img = block_dabs(img, np.full((H, W), 0.3, np.float32) + 0.5 * np.clip(self.c["wet"] * 2, 0, 1), 8, f + 11, 1.0)
         # ---- broken-colour block dabs in steam and glow
         dabm = np.clip(salp * 1.2, 0, 1) * smooth(0.03, 0.15, L)
-        img = block_dabs(img, dabm, 8, f, 0.75)
+        gy_, gx_ = np.gradient(np.log(L[::4, ::4] + 0.02))
+        Ed = np.repeat(np.repeat(ndi.gaussian_filter(np.hypot(gx_, gy_), 2), 4, 0), 4, 1)[:H, :W] * 8
+        img = block_dabs(img, dabm * (Ed > 0.5), 8, f, 0.8)
+        img = block_dabs(img, dabm * (Ed <= 0.5), 16, f + 3, 0.7)
         dabm2 = smooth(0.4, 0.9, salp) * smooth(0.3, 1.5, L)
         img = block_dabs(img, dabm2, 24, f + 5, 0.35)
         # ---- vertical pixel sort: steam rising as tall bright strokes

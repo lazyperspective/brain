@@ -307,7 +307,8 @@ class Scene:
         loc, attr, fidx, part, groups = [], [], [], [], []
         frames = []   # static info for frames
         T = 0
-        self.leaf_templates = [self.leaf_template(k) for k in (5, 8, 12)]
+        self.leaf_ns = (5, 8, 12, 18, 26, 36)
+        self.leaf_templates = [self.leaf_template(k) for k in self.leaf_ns]
         for fi, f in enumerate(fl):
             r_px = F * f['rho'] / f['z']
             f['rpx'] = r_px
@@ -476,7 +477,7 @@ class Scene:
         z = f['z']; rho = f['rho']
         ll = rng.uniform(0.27, 0.4) * (1.3 if f.get('hero') else 1.0)
         lpx = F * ll / z
-        k = 0 if lpx < 70 else (1 if lpx < 160 else 2)
+        k = int(np.argmin([abs(lpx / n - 10.5) for n in self.leaf_ns]))
         q, A = self.leaf_templates[k]
         h = f['Y'] * (0.5 + 0.38 * (li + rng.random() * 0.7) / nl)
         yaw = rng.uniform(-math.pi, math.pi) if li else rng.choice([-1, 1]) * rng.uniform(0.6, 1.4)
@@ -544,6 +545,23 @@ def flip_state(phase, s, K=KFLIP, dur=0.2):
     return sq.astype(np.float32), (scale * 0 + scale).astype(np.float32), active * glint
 
 
+def flipped(colfn, phase, s, K=KFLIP, dur=0.3, thresh=0.07):
+    """Tiles hold a colour for a step of the day and flip to the next one.
+    Only tiles whose colour really changes play the flip (narrowing to
+    edge-on, catching the light at the quarter turns)."""
+    v = s * K + phase
+    j = np.floor(v)
+    fl = np.clip((v - j) / dur, 0, 1)
+    s_new = np.clip((j - phase + 0.5) / K, 0, 1).astype(np.float32)
+    s_old = np.clip((j - 1 - phase + 0.5) / K, 0, 1).astype(np.float32)
+    cn = colfn(s_new); co = colfn(s_old)
+    sig = (fl < 1) & (np.abs(cn - co).max(1) > thresh)
+    c = np.where((sig & (fl < 0.5))[:, None], co, cn)
+    scale = np.where(sig, 0.3 + 0.7 * np.abs(np.cos(np.pi * fl)), 1.0).astype(np.float32)
+    shade = np.where(sig, (0.78 + 0.22 * scale) * (1 + 0.4 * np.sin(2 * np.pi * fl) ** 2), 1.0)
+    return c, scale, shade
+
+
 def sky_color(x, y, s, rd=None):
     """Painted sky colour (vectorised, s per point). With rd (per-tile uniforms)
     gradients and the sun glow are optically mixed: tiles are set as pure
@@ -589,15 +607,17 @@ def build_frame(S, fi):
 
     # ---------------- sky (fixed layout, flipping tiles)
     sk = S.sky
-    sq, scale, act = flip_state(sk['phase'], s)
-    c = sky_color(sk['cx'], sk['cy'], sq, sk['rd'])
     sw = sk['swirl'][:, None]
-    # swirl motifs: lighter, warmer arms of wind
-    c = c * (1 - 0.3 * sw) + (c * 1.25 + 0.06) * 0.3 * sw
-    c = broken(c, sk['rnd'], hue=0.16, sat=0.2, val=0.08, acc=0.035, acc_rot=0.55)
+
+    def skyc(sv):
+        c = sky_color(sk['cx'], sk['cy'], sv, sk['rd'])
+        # swirl motifs: lighter, warmer arms of wind
+        c = c * (1 - 0.3 * sw) + (c * 1.25 + 0.06) * 0.3 * sw
+        return broken(c, sk['rnd'], hue=0.16, sat=0.2, val=0.08, acc=0.035, acc_rot=0.55)
+    c, scale, shade = flipped(skyc, sk['phase'], s)
     hl = sk['hl'] * scale
     q = rect_quads(sk['cx'], sk['cy'], sk['tx'], sk['ty'], hl, sk['hw'], sk['jit'])
-    c = c * np.where(act > 0, (0.75 + 0.25 * scale) * act, 1.0)[:, None]
+    c = c * shade[:, None]
     add(q, c, sk['tilt'], np.full(len(c), 0.55), 0.0)
 
     # ---------------- sun
@@ -657,10 +677,10 @@ def build_frame(S, fi):
 
     # ---------------- far field (fixed layout, flipping)
     fd = S.field
-    sq, scale, act = flip_state(fd['phase'], s)
-    cfield = field_color(S, fd['cx'], fd['cy'], sq, fd['rnd'])
-    cfield = broken(cfield, fd['rnd'], hue=0.14, sat=0.16, val=0.1, acc=0.04, acc_rot=0.3)
-    cfield = cfield * np.where(act > 0, (0.75 + 0.25 * scale) * act, 1.0)[:, None]
+    cfield, scale, shade = flipped(
+        lambda sv: broken(field_color(S, fd['cx'], fd['cy'], sv, fd['rnd']), fd['rnd'],
+                          hue=0.14, sat=0.16, val=0.1, acc=0.04, acc_rot=0.3), fd['phase'], s)
+    cfield = cfield * shade[:, None]
     q = rect_quads(fd['cx'], fd['cy'], fd['tx'], fd['ty'], fd['hl'] * scale, fd['hw'], fd['jit'])
     add(q, cfield, fd['tilt'], np.full(len(cfield), 0.5), 0.0)
 

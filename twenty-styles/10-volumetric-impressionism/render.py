@@ -43,9 +43,13 @@ class Renderer:
         # gentle saturation lift before painting
         Y = ref @ np.array([0.3, 0.59, 0.11])
         ref = np.clip(Y[..., None] + (ref - Y[..., None]) * 1.18, 0, 1.2)
+        fr = self.fr
+        from scipy.ndimage import gaussian_filter as gf
+        bvis = fr.beam * (0.3 + fr.fogA)
+        bvis = np.clip((bvis - gf(bvis, 6)) * 3.0 + bvis * 1.2 - 0.04, 0, 0.45) * (1 - fr.aG)
+        self.pt.set_beams(bvis)
         canvas = self.pt.paint(ref, self.fr.aG, self.fr.wmask, self.fr.Rmap, self.fr.sun, t)
         foot = self.fr.footB
-        A.drips(canvas, t, foot[0], foot[1], self.fr.lift, FR.T_PLANT)
         self.gl.draw(canvas, t, self.fr.sun[0], None)
         A.boat(canvas, t, 0.0)
         A.geese(canvas, t)

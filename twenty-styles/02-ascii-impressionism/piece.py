@@ -19,6 +19,13 @@ HERE = __file__.rsplit('/', 1)[0] if '/' in __file__ else '.'
 
 # ================================================================= ground
 def make_ground(t):
+    if 'pud' not in G_CACHE:
+        G_CACHE['pud'] = make_puddles()
+    gm, xg, zg, pud = G_CACHE['pud']
+    return make_ripples(t, gm, xg, zg, pud)
+
+
+def make_puddles():
     v = S.V; u = S.U
     below = v < -1e-4
     tg = np.where(below, S.HC / np.maximum(-v, 1e-4), 1e4)
@@ -27,16 +34,19 @@ def make_ground(t):
 
     # ---- puddles (world space) -------------------------------------------------
     n1 = S.fbm(xg * 0.8, zg * 0.8, 3, seed=401)
-    main = ((xg + 0.55) / 1.9) ** 2 + ((zg - 9.5) / 2.9) ** 2 + 1.0 * (n1 - 0.5)
+    main = ((xg + 0.5) / 1.8) ** 2 + ((zg - 7.4) / 2.3) ** 2 + 1.0 * (n1 - 0.5)
     pud = S.smoothstep(1.02, 0.94, main) * (zg > 2.0)
     n2 = S.fbm(xg / 1.2 + 7, zg / 2.4, 4, seed=402)
-    side = S.smoothstep(0.665, 0.685, n2) * (zg > 3) * (zg < 60) * (np.abs(xg) < 8.6)
+    side = S.smoothstep(0.69, 0.71, n2) * (zg > 6.5) * (zg < 60) * (np.abs(xg) < 8.6)
     # keep the lamp's reflection column mostly on bare wet asphalt
-    lampcol = np.exp(-((xg - 1.4 * zg / 14.5) / 0.55) ** 2) * (zg < 14)
+    lampcol = np.exp(-((xg - 1.3 * zg / 15.5) / 0.45) ** 2) * (zg < 15)
     side = side * (1 - lampcol)
     pud = np.maximum(pud, side)
     pud = np.where(gm, pud, 0)
+    return gm, xg, zg, pud
 
+
+def make_ripples(t, gm, xg, zg, pud):
     # ---- ripples: periodic wave field (integer cycles per loop) -----------------
     gx = np.zeros_like(xg); gz = np.zeros_like(xg)
     rng = np.random.default_rng(7)
@@ -82,6 +92,31 @@ def sample(img, yy, xx, order=1):
     return np.stack([map_coordinates(img[..., c], [yy, xx], order=order, mode='nearest') for c in range(3)], -1)
 
 
+G_CACHE = {}
+
+
+def ground_static(x, z, gm):
+    street = np.abs(x) < S.CURB - 0.15
+    curb = (np.abs(x) >= S.CURB - 0.15) & (np.abs(x) < S.CURB + 0.08)
+    row = np.floor(z / 0.17)
+    cx_ = x / 0.21 + 0.5 * (row % 2)
+    pv_fx = (np.abs(x) - S.CURB) / 0.9; pv_fz = z / 0.9
+    pj = np.minimum(np.abs(pv_fx - np.round(pv_fx)), np.abs(pv_fz - np.round(pv_fz)))
+    joint = np.where(street, 0.0, S.smoothstep(0.03, 0.0, pj))
+    mott = S.fbm(x * 1.5, z * 1.5, 3, seed=88)
+    tone = S.hash2(np.floor(cx_).astype(np.int64), row.astype(np.int64), 5)
+    alb = np.array([0.012, 0.015, 0.026], np.float32) * np.where(street, 0.8 + 0.4 * mott, 0.85 + 0.3 * tone)[:, None]
+    alb = np.where(curb[:, None], np.array([0.035, 0.035, 0.045], np.float32), alb)
+    E = S.lamp_light(x, np.zeros_like(x), z, 'up')
+    direct = alb * (0.6 + 70 * E[:, None] * S.LAMP_COL)
+    cosv = np.clip(-S.V[gm] / np.sqrt(1 + S.V[gm] ** 2), 0, 1)
+    fres = 0.28 + 0.62 * (1 - cosv) ** 6
+    fres = fres * (0.85 + 0.3 * mott) * np.where(street, 1.0, 1 - 0.3 * (1 - joint))
+    glint = (S.fbm(x * 30, z * 30, 2, seed=5) > 0.8) * E * 6
+    direct = direct + glint[:, None] * S.LAMP_COL * street[:, None]
+    return direct, fres, street, E
+
+
 def ground_painter(t, G, R, Rs):
     """returns a function that paints wet ground into the main canvas."""
     def pre(cv):
@@ -104,33 +139,12 @@ def ground_painter(t, G, R, Rs):
         lm = S_lum(refl_sum)[:, None]
         refl_sum = np.maximum(lm + (refl_sum - lm) * 1.5, 0)
         figR = map_coordinates(Rs['fig'], [yy2, xx2], order=1, mode='nearest')
-        # ---- surface: cobbles in the street, big pavers on the sidewalks ---------
-        street = np.abs(x) < S.CURB - 0.15
-        curb = (np.abs(x) >= S.CURB - 0.15) & (np.abs(x) < S.CURB + 0.08)
-        row = np.floor(z / 0.17)
-        cx_ = x / 0.21 + 0.5 * (row % 2)
-        fx = cx_ - np.floor(cx_); fz = z / 0.17 - row
-        cob = np.minimum(np.minimum(fx, 1 - fx) * 0.21, np.minimum(fz, 1 - fz) * 0.17)
-        joint = S.smoothstep(0.022, 0.0, cob)
-        pv_fx = (np.abs(x) - S.CURB) / 0.9; pv_fz = z / 0.9
-        pj = np.minimum(np.abs(pv_fx - np.round(pv_fx)), np.abs(pv_fz - np.round(pv_fz)))
-        joint = np.where(street, joint, S.smoothstep(0.03, 0.0, pj))
-        mott = S.fbm(x * 1.5, z * 1.5, 3, seed=88)
-        tone = S.hash2(np.floor(cx_).astype(np.int64), row.astype(np.int64), 5)
-        alb = np.array([0.012, 0.015, 0.026], np.float32) * np.where(street, 0.8 + 0.4 * mott, 0.85 + 0.3 * tone)[:, None]
-        alb = np.where(curb[:, None], np.array([0.035, 0.035, 0.045], np.float32), alb)
-        E = S.lamp_light(x, np.zeros_like(x), z, 'up')
-        direct = alb * (0.6 + 70 * E[:, None] * S.LAMP_COL)
-        cosv = np.clip(-S.V[gm] / np.sqrt(1 + S.V[gm] ** 2), 0, 1)
-        fres = 0.28 + 0.62 * (1 - cosv) ** 6
-        mott = S.fbm(x * 1.5, z * 1.5, 3, seed=88)
-        fres = fres * (0.85 + 0.3 * mott) * np.where(street, 1.0, 1 - 0.3 * (1 - joint))
+        if 'static' not in G_CACHE:
+            G_CACHE['static'] = ground_static(x, z, gm)
+        direct, fres, street, E = G_CACHE['static']
         col = direct * (1 - fres[:, None] * 0.6) + refl_rough * fres[:, None]
-        # glitter on the cobble crowns under the lamp
-        glint = (S.fbm(x * 30, z * 30, 2, seed=5) > 0.8) * E * 6
-        col += glint[:, None] * S.LAMP_COL * street[:, None]
         # puddle composite: a warm window into a sunny afternoon
-        pc = refl_sum * 0.30 + G['rings'][gm][:, None] * 0.25
+        pc = refl_sum * 0.26 + G['rings'][gm][:, None] * 0.25
         rim = S.smoothstep(0.0, 0.25, p) * S.smoothstep(1.0, 0.6, p)
         col = col * (1 - p[:, None]) + pc * p[:, None] + rim[:, None] * np.array([0.25, 0.22, 0.18]) * 0.5
         col = S.fogmix(col, z[:, None], 'dusk')
@@ -195,9 +209,9 @@ MASKS = {
     S.M_SKY: allowed(" .'`,:;", bold=False),
     S.M_HALO: allowed(" .'`,:*+", bold=False),
     S.M_FAC: allowed(" .,:'=|!+[]#HIlnm1i"),
-    S.M_EMIS: allowed(" .:+=*#@%&8BMWHN0OQ$o"),
+    S.M_EMIS: allowed(" .:+*#@%&8BMWHN0OQ$o"),
     S.M_GROUND: allowed(" .,:;'`|!il1I*#H"),
-    S.M_PUDDLE: allowed(" .,:;+*oce%&@#8O0"),
+    S.M_PUDDLE: allowed(" .,:;+*xo%&@#80O="),
     S.M_FLOWER: allowed(" .:*o0O@%&8#+x"),
     S.M_UMB: allowed(" .'`^/\\()nmAMW#*"),
     S.M_FIG: allowed(" .'`^-_~/\\()nmAMW#*@%&8"),
@@ -205,7 +219,8 @@ MASKS = {
     S.M_POST: allowed(" .:|!lI#H"),
     S.M_LAMP: allowed(" *+o0O@#%&8$Q"),
 }
-SHAPEW = np.array([0.15, 0.8, 0.6, 0.8, 0.8, 0.8, 1.0, 1.0, 1.0, 1.0, 0.9, 0.1], np.float32)
+SHAPEW = np.array([0.15, 0.8, 0.6, 0.8, 0.35, 0.8, 1.0, 1.0, 1.0, 1.0, 0.9, 0.1], np.float32)
+NOISEW = np.array([0.4, 0.15, 0.15, 0.25, 0.6, 0.15, 0.1, 0.15, 0.15, 0.15, 0.2, 0.4], np.float32)
 JIT = np.array([1, 1, 1, 1, 0.3, 1, 0.5, 1, 1, 1, 0.5, 1], np.float32)
 MASKARR = np.stack([MASKS.get(i, np.ones(NG, bool)) for i in range(12)])
 
@@ -277,14 +292,14 @@ def to_ascii(cv, t, fi):
     ct0 = ct.copy()
     dith = CELL_R4.reshape(-1)
     low = ct < C0
-    keep = dith < (ct / C0) ** 1.6
+    keep = dith < (ct / C0) ** 2.2
     ct = np.where(low, np.where(keep, C0 * (0.7 + 0.5 * CELL_R2.reshape(-1)), 0), ct)
     ish = mat == S.M_HALO
     hk = CELL_R4.reshape(-1) < np.clip(Y * 1.6, 0, 0.6) ** 1.6
     ct = np.where(ish, np.where(hk, np.clip(ct, 0.03, 0.12), 0), ct)
     Prel = P / (P.mean(1, keepdims=True) + 1e-4) * ct[:, None]
     dist = ((Prel[:, None, :] - DESC[None]) ** 2).mean(-1) * SHAPEW[mat][:, None] + 3.0 * (COV[None] - ct[:, None]) ** 2
-    dist = dist / (ct[:, None] + 0.03) ** 2 + 0.35 * CELL_NOISE
+    dist = dist / (ct[:, None] + 0.03) ** 2 + NOISEW[mat][:, None] * CELL_NOISE
     dist[~MASKARR[mat]] = 1e9
     gi = dist.argmin(1)
     cov = np.maximum(COV[gi], 0.015)
@@ -292,9 +307,10 @@ def to_ascii(cv, t, fi):
     b = np.where(low & keep, np.clip(0.42 * Y / np.maximum(ct0, 1e-3), 0, 1), b)
     b = np.where(gi == 0, 0, b)
     # ---- impressionist broken colour ------------------------------------------
-    hsv = rgb2hsv(np.clip(Tl, 0, 1) ** (1 / 2.2)).reshape(-1, 3)
+    Cn = Ccell / (Ccell.max(-1, keepdims=True) + 1e-6)
+    hsv = rgb2hsv(np.clip(Cn, 0, 1) ** (1 / 1.6)).reshape(-1, 3)
     r1 = CELL_R1.reshape(-1); r2 = CELL_R2.reshape(-1); r3 = CELL_R3.reshape(-1)
-    s = np.clip(hsv[:, 1] * np.where(mat == S.M_PUDDLE, 1.6, 1.3) + 0.04, 0, 1)
+    s = np.clip(hsv[:, 1] * np.where(mat == S.M_PUDDLE, 1.25, 1.15) + 0.03, 0, 1)
     jit = JIT[mat]
     h = hsv[:, 0] + (r1 - 0.5) * 0.07 * jit
     b = b * (0.82 + 0.36 * r2)
@@ -396,7 +412,7 @@ def bloom(lin):
     sm = lin.reshape(H // 4, 4, W // 4, 4, 3).mean((1, 3))
     hi = np.maximum(sm - 0.16, 0)
     b1 = gaussian_filter(hi, (1.5, 1.5, 0)); b2 = gaussian_filter(hi, (6, 6, 0)); b3 = gaussian_filter(hi, (24, 24, 0))
-    b = 0.30 * b1 + 0.30 * b2 + 0.10 * b3
+    b = 0.30 * b1 + 0.28 * b2 + 0.05 * b3
     return zoom(b, (H / sm.shape[0], W / sm.shape[1], 1), order=1)
 
 

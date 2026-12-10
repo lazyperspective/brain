@@ -177,7 +177,7 @@ def make_trees():
         while u < end:
             sh = float(shore_fn(np.array([u]))[0])
             close = min(max((0.24 - u) / 0.30 if u < 0.5 else (u - 0.78) / 0.26, 0.0), 1.0)
-            h = (0.045 + 0.34 * close ** 1.2) * r.uniform(0.55, 1.0)
+            h = (0.045 + 0.46 * close ** 1.1) * r.uniform(0.55, 1.0)
             side.append([u + r.uniform(-0.004, 0.004), sh - 0.006 * close, h, h * 0.22,
                          r.rand() * 10, r.uniform(-0.02, 0.02)])
             u += r.uniform(0.006, 0.016) * (1 + 1.5 * close)
@@ -274,7 +274,7 @@ def sky_kernel(out, src, t, su, sv, top, mid, low, hor, sun, sunhot):
             bar = 0.0
             if v > 0.90 and v < 1.06:
                 nb_ = fbm(u * 2.2 + t * 0.012, v * 34.0, 5.5, 4)
-                bar = sstep(0.12, 0.42, nb_) * sstep(0.90, 0.95, v) * sstep(1.06, 1.0, v)
+                bar = sstep(0.02, 0.30, nb_) * sstep(0.90, 0.95, v) * sstep(1.06, 1.0, v)
                 eg = math.exp(-d / 0.12)
                 br_ = 0.50 + 0.65 * eg; bg_ = 0.34 + 0.38 * eg; bb_ = 0.42 + 0.10 * eg
                 k = bar * 0.80
@@ -338,9 +338,9 @@ def giant_density(D, HG, caps, t, hipx, footx, footv, lift, puffx, puff_age, i0,
                 su_ = lu * 0.92 - lv * 0.38
                 sv_ = lu * 0.38 + lv * 0.92
                 n = fbm(su_ * 5.0 - t * 0.03, sv_ * 7.5 + t * 0.12, 2.0 + t * 0.06, 4)
-                fall = math.exp(-max(sd2, 0.0) / (0.010 + 0.018 * hgt))
-                wisp = fall * sstep(0.12, 0.42, n)
-                dens = max(dens, wisp * (0.10 + 0.40 * hgt))
+                fall = math.exp(-max(sd2, 0.0) / (0.012 + 0.026 * hgt))
+                wisp = fall * sstep(0.10, 0.40, n)
+                dens = max(dens, wisp * (0.10 + 0.55 * hgt))
             # mist curtain pouring from the lifted foot
             if lift > 0.003 and v > footv - 0.01:
                 du = (u - footx) / (0.018 + 0.02 * (v - footv))
@@ -467,3 +467,24 @@ def water_offsets(OFF, HL, shore, rip, t, su, i_start):
                 hl += env * math.cos(6.2831853 * x / lam)
             OFF[i, j] = off
             HL[i, j] = hl
+
+
+@njit(cache=True, fastmath=True)
+def shadow_march(Tr, Oc, su, sv, dither, nsteps, kappa):
+    """Transmittance of sunlight from the sun to every pixel through occluders (screen space)."""
+    H, W = Oc.shape
+    sx = su * SC - 0.5; sy = sv * SC - 0.5
+    for i in range(H):
+        for j in range(W):
+            dx = sx - j; dy = sy - i
+            L = math.sqrt(dx * dx + dy * dy)
+            if L < 1.0:
+                Tr[i, j] = 1.0
+                continue
+            st = L / nsteps
+            o = dither[i, j]
+            tau = 0.0
+            for k in range(nsteps):
+                f = (k + o) / nsteps
+                tau += _bil(Oc, j + dx * f, i + dy * f)
+            Tr[i, j] = math.exp(-kappa * tau * st)

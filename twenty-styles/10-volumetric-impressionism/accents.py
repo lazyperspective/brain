@@ -47,45 +47,70 @@ def add_glow(canvas, x, y, rad, r, g, b, a):
 BOAT_U, BOAT_V = 0.352, 1.400
 
 
+def fill_shape(canvas, x0, y0, w, h, inside_fn, col, alpha):
+    """Anti-aliased fill of an implicit 2D shape (signed distance in px, <0 inside)."""
+    ix0, iy0 = int(x0), int(y0)
+    yy, xx = np.mgrid[iy0:iy0 + h, ix0:ix0 + w]
+    sd = inside_fn(xx + 0.5, yy + 0.5)
+    a = np.clip(0.5 - sd, 0, 1)[..., None] * alpha
+    reg = canvas[iy0:iy0 + h, ix0:ix0 + w]
+    reg += (np.array(col) - reg) * a
+
+
 def boat(canvas, t, ripple_off):
-    """Rowboat silhouette in the sun path; the rower (deep red coat) looks up at the giant."""
+    """Rowboat side-on in the sun path; the rower (deep red coat) looks up at the giant."""
+    S_ = 1.25
     cx, cy = BOAT_U * FX, BOAT_V * FX
-    cy += 0.7 * math.sin(t * 1.3)
-    roll = 0.012 * math.sin(t * 1.3 + 0.8)
-    dark = (0.09, 0.07, 0.15)
+    cy += 0.8 * math.sin(t * 1.3)
+    roll = 0.015 * math.sin(t * 1.3 + 0.8)
+    dark = (0.085, 0.065, 0.14)
     dark2 = (0.15, 0.10, 0.19)
     rim = (1.00, 0.72, 0.40)
+    HL = 58 * S_                     # half length
     # reflection: broken horizontal dashes, darker and cooler
     r = np.random.RandomState(3)
     for k in range(14):
-        yy = cy + 9 + k * 3.0
+        yy = cy + 10 * S_ + k * 3.2
         wob = 3.0 * math.sin(t * 1.7 + k * 0.9) + ripple_off
-        length = 104 * (1 - k / 16.0) * r.uniform(0.55, 1.0)
+        length = 2 * HL * (1 - k / 16.0) * r.uniform(0.55, 1.0)
         stroke(canvas, cx + wob + r.uniform(-8, 8), yy, length, 3.0, 0.0, 0.12, 0.10, 0.22,
                0.55 * (1 - k / 15.0), 0.0, 0.3)
-    for k in range(5):
-        stroke(canvas, cx + 6 + 2.5 * math.sin(t * 2.0 + k), cy + 18 + k * 5.5, 9 - k, 4.0, 0.0,
-               0.30 if k < 3 else 0.14, 0.08, 0.12, 0.45, 0, 0.3)
-    # hull: shallow banana shape, sheer rising to bow (left) and stern (right)
-    stroke(canvas, cx, cy + 3, 112, 12, roll, *dark, 1.0, 1.1, 0.4)
-    stroke(canvas, cx, cy + 6, 96, 8, roll, *dark, 1.0, 0.6, 0.4)
-    stroke(canvas, cx - 50, cy - 2, 20, 6, -0.35 + roll, *dark, 1.0, 0.0, 0.45)
-    stroke(canvas, cx + 52, cy - 1, 16, 6, 0.30 + roll, *dark, 1.0, 0.0, 0.45)
-    stroke(canvas, cx - 2, cy - 2.5, 104, 2.4, roll, *rim, 0.8, 1.2, 0.4)     # gunwale catching the sun
-    # oars resting across the gunwales, blades in the water
-    stroke(canvas, cx - 30, cy + 7, 66, 2.4, 0.22, *dark2, 0.95, 0.0, 0.3)
-    stroke(canvas, cx - 62, cy + 14, 10, 4, 0.22, *dark2, 0.9, 0.0, 0.3)
-    stroke(canvas, cx + 30, cy + 7, 60, 2.4, -0.24, *dark2, 0.95, 0.0, 0.3)
-    # rower seated aft of centre, leaning back, face lifted up-left to the giant
-    fx, fy = cx + 10, cy - 13
-    stroke(canvas, fx, fy, 26, 15, 1.40, 0.40, 0.09, 0.09, 1.0, 0.0, 0.45)       # coat
-    stroke(canvas, fx - 4, fy - 1, 20, 4, 1.40, 0.95, 0.38, 0.20, 0.85, 0.0, 0.35)   # sunlit edge
-    stroke(canvas, fx + 4, fy + 2, 20, 6, 1.40, 0.18, 0.05, 0.08, 0.8, 0.0, 0.35)
-    stroke(canvas, fx - 9, fy + 2, 13, 4.5, 0.50, 0.32, 0.07, 0.08, 1.0, 0.0, 0.35)  # arm on the oar
-    stroke(canvas, fx - 1, fy - 17, 10, 10, 0.0, 0.13, 0.08, 0.14, 1.0, 0.0, 0.4)    # head
-    stroke(canvas, fx - 4.5, fy - 18, 4, 6, 0.3, 1.0, 0.74, 0.48, 0.85, 0.0, 0.3)    # lit face
-    stroke(canvas, fx, fy - 21.5, 15, 3.4, -0.25, 0.10, 0.07, 0.13, 1.0, 0.0, 0.45)  # hat brim
-    stroke(canvas, fx + 1, fy - 24, 8, 5, -0.25, 0.10, 0.07, 0.13, 1.0, 0.0, 0.45)
+    for k in range(6):
+        stroke(canvas, cx + 10 + 2.5 * math.sin(t * 2.0 + k), cy + 22 + k * 6.0, 11 - k, 4.5, 0.0,
+               0.32 if k < 4 else 0.14, 0.08, 0.12, 0.45, 0, 0.3)
+
+    def hull(x, y):
+        X = (x - cx) / HL
+        Y = y - cy - X * HL * roll
+        Xc = np.clip(np.abs(X), 0, 1)
+        sheer = -4.5 * S_ - 7 * S_ * np.where(X < 0, Xc ** 3.0, 0.6 * Xc ** 3.0)
+        bottom = 8.0 * S_ * np.clip(1 - Xc ** 2.2, 0, 1) ** 0.6 - 1.0
+        d_top = sheer - Y
+        d_bot = Y - bottom
+        d_end = (np.abs(X) - 1.0) * HL
+        return np.maximum(np.maximum(d_top, d_bot), d_end)
+
+    fill_shape(canvas, cx - HL - 4, cy - 20 * S_, int(2 * HL + 8), int(32 * S_), hull, dark, 1.0)
+    # gunwale catching the sun
+    for k in range(19):
+        X = -0.94 + k * 0.104
+        xg = cx + X * HL
+        yg = cy - 4.5 * S_ - 7 * S_ * (abs(X) ** 3 if X < 0 else 0.6 * abs(X) ** 3) + X * HL * roll
+        stroke(canvas, xg, yg + 0.8, 0.22 * HL, 2.0, 0.0, *rim, 0.55, 0.0, 0.6)
+    # oars resting in the rowlocks, blades in the water
+    stroke(canvas, cx - 52 * S_, cy + 1 * S_, 56 * S_, 2.8, 0.30, *dark2, 0.95, 0.0, 0.3)
+    stroke(canvas, cx - 76 * S_, cy + 8.5 * S_, 13 * S_, 4.8, 0.30, *dark2, 0.9, 0.0, 0.3)
+    stroke(canvas, cx + 40 * S_, cy + 1 * S_, 40 * S_, 2.6, -0.32, *dark2, 0.9, 0.0, 0.3)
+    # rower: seated amidships, leaning back, face lifted toward the giant
+    fx, fy = cx + 6 * S_, cy - 15 * S_
+    stroke(canvas, fx, fy, 24 * S_, 14 * S_, 1.32, 0.42, 0.09, 0.09, 1.0, 0.0, 0.5)     # coat
+    stroke(canvas, fx - 4 * S_, fy - 1, 18 * S_, 3.5 * S_, 1.32, 0.98, 0.40, 0.20, 0.8, 0.0, 0.35)
+    stroke(canvas, fx + 4 * S_, fy + 2, 18 * S_, 5 * S_, 1.32, 0.18, 0.05, 0.08, 0.8, 0.0, 0.35)
+    stroke(canvas, fx - 10 * S_, fy + 3 * S_, 14 * S_, 4.2 * S_, 0.55, 0.34, 0.07, 0.08, 1.0, 0.0, 0.4)
+    stroke(canvas, fx + 1.5 * S_, fy - 15 * S_, 9.5 * S_, 9.5 * S_, 0.0, 0.13, 0.08, 0.14, 1.0, 0.0, 0.45)
+    stroke(canvas, fx - 2.0 * S_, fy - 16 * S_, 3.6 * S_, 5.5 * S_, 0.3, 1.0, 0.74, 0.48, 0.8, 0.0, 0.35)
+    stroke(canvas, fx + 2.0 * S_, fy - 19.5 * S_, 14 * S_, 3.2 * S_, -0.3, 0.10, 0.07, 0.13, 1.0, 0.0, 0.5)
+    stroke(canvas, fx + 3.0 * S_, fy - 22 * S_, 8 * S_, 5 * S_, -0.3, 0.10, 0.07, 0.13, 1.0, 0.0, 0.5)
 
 
 def geese(canvas, t):
@@ -107,7 +132,7 @@ def geese(canvas, t):
 class Glitter:
     def __init__(self, n=1600):
         r = np.random.RandomState(11)
-        self.v = S.VH + 0.01 + (1.777 - S.VH) * r.rand(n) ** 1.4
+        self.v = S.VH + 0.01 + 0.48 * r.rand(n) ** 1.6
         self.su = r.randn(n)
         self.L = r.uniform(4, 15, n)
         self.f = r.uniform(0.4, 1.4, n)
@@ -123,7 +148,7 @@ class Glitter:
             if x < 0 or x >= W or y >= H:
                 continue
             tw = max(0.0, math.sin(2 * math.pi * (t * self.f[k] + self.ph[k]))) ** 3
-            fall = math.exp(-abs(self.su[k]) * 0.8) * (0.5 + 0.5 * math.exp(-(self.v[k] - S.VH) / 0.35))
+            fall = math.exp(-abs(self.su[k]) * 0.8) * math.exp(-(self.v[k] - S.VH) / 0.25)
             a = tw * fall * 0.85
             if a < 0.03:
                 continue

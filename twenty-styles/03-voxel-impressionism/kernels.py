@@ -531,3 +531,278 @@ def water_pass(H, Wd, S, cam, Lv, fogp, t, T, CR, wfrac, refl, under, wsh, shore
             hr, hg, hb = haze_col(fx, fy)
             r = r * (1 - f) + hr * f; g = g * (1 - f) + hg * f; b = b * (1 - f) + hb * f
             out[j, i, 0] += r * wf; out[j, i, 1] += g * wf; out[j, i, 2] += b * wf
+
+
+# ------------------------------------------------------------------ dynamic objects
+@njit(cache=True, inline='always')
+def ray_of(i_f, j_f, H, Wd, S, cam):
+    cwx, cwy, cwz = cam[0], cam[1], cam[2]
+    Rx, Ry, Rz = cam[3], cam[4], cam[5]
+    Ux, Uy, Uz = cam[6], cam[7], cam[8]
+    Dx, Dy, Dz = cam[9], cam[10], cam[11]
+    ox = cwx + (i_f - Wd / 2) / S * Rx + (H / 2 - j_f) / S * Ux - 600 * Dx
+    oy = cwy + (i_f - Wd / 2) / S * Ry + (H / 2 - j_f) / S * Uy - 600 * Dy
+    oz = cwz + (i_f - Wd / 2) / S * Rz + (H / 2 - j_f) / S * Uz - 600 * Dz
+    return ox, oy, oz
+
+
+@njit(cache=True)
+def model_trace(mocc, mx, my, mz, ox, oy, oz, dx, dy, dz, tmax):
+    """trace a ray against a small voxel model placed with float origin (mx,my,mz)"""
+    nx, ny, nz = mocc.shape
+    return trace_small(mocc, ox - mx, oy - my, oz - mz, dx, dy, dz, tmax)
+
+
+@njit(cache=True)
+def trace_small(mocc, ox, oy, oz, dx, dy, dz, tmax):
+    NX, NY, NZ = mocc.shape
+    t0 = 0.0; t1 = tmax; ax = -1
+    if dx != 0.0:
+        ta = (0.0 - ox) / dx; tb = (NX - ox) / dx
+        if ta > tb:
+            ta, tb = tb, ta
+        if ta > t0:
+            t0 = ta; ax = 0
+        if tb < t1:
+            t1 = tb
+    elif ox < 0 or ox >= NX:
+        return False, 0.0, 0, 0, 0, -1
+    if dy != 0.0:
+        ta = (0.0 - oy) / dy; tb = (NY - oy) / dy
+        if ta > tb:
+            ta, tb = tb, ta
+        if ta > t0:
+            t0 = ta; ax = 1
+        if tb < t1:
+            t1 = tb
+    elif oy < 0 or oy >= NY:
+        return False, 0.0, 0, 0, 0, -1
+    if dz != 0.0:
+        ta = (0.0 - oz) / dz; tb = (NZ - oz) / dz
+        if ta > tb:
+            ta, tb = tb, ta
+        if ta > t0:
+            t0 = ta; ax = 2
+        if tb < t1:
+            t1 = tb
+    elif oz < 0 or oz >= NZ:
+        return False, 0.0, 0, 0, 0, -1
+    if t0 >= t1:
+        return False, 0.0, 0, 0, 0, -1
+    t = t0
+    px = ox + dx * (t + 1e-5); py = oy + dy * (t + 1e-5); pz = oz + dz * (t + 1e-5)
+    ix = min(max(int(np.floor(px)), 0), NX - 1); iy = min(max(int(np.floor(py)), 0), NY - 1); iz = min(max(int(np.floor(pz)), 0), NZ - 1)
+    sx = 1 if dx > 0 else -1; sy = 1 if dy > 0 else -1; sz = 1 if dz > 0 else -1
+    tdx = abs(1.0 / dx) if dx != 0 else 1e30; tdy = abs(1.0 / dy) if dy != 0 else 1e30; tdz = abs(1.0 / dz) if dz != 0 else 1e30
+    tmx = ((ix + (1 if dx > 0 else 0)) - ox) / dx if dx != 0 else 1e30
+    tmy = ((iy + (1 if dy > 0 else 0)) - oy) / dy if dy != 0 else 1e30
+    tmz = ((iz + (1 if dz > 0 else 0)) - oz) / dz if dz != 0 else 1e30
+    while True:
+        if mocc[ix, iy, iz] != 0:
+            return True, t, ix, iy, iz, ax
+        if tmx <= tmy and tmx <= tmz:
+            ix += sx; t = tmx; tmx += tdx; ax = 0
+        elif tmy <= tmz:
+            iy += sy; t = tmy; tmy += tdy; ax = 1
+        else:
+            iz += sz; t = tmz; tmz += tdz; ax = 2
+        if t >= t1 or ix < 0 or iy < 0 or iz < 0 or ix >= NX or iy >= NY or iz >= NZ:
+            return False, 0.0, 0, 0, 0, -1
+
+
+@njit(cache=True)
+def shade_model(mcol, ix, iy, iz, ax, sgn, wx, wy, wz, u, v, mat, coarse, Lx, Ly, Lz, seed):
+    nx = 0.0; ny = 0.0; nz = 0.0
+    if ax == 0:
+        nx = float(sgn)
+    elif ax == 1:
+        ny = float(sgn)
+    else:
+        nz = float(sgn)
+    ar = srgb2lin(mcol[ix, iy, iz, 0]); ag = srgb2lin(mcol[ix, iy, iz, 1]); ab = srgb2lin(mcol[ix, iy, iz, 2])
+    c1 = (hash3(ix + 7 * ax + seed, iy * 3 + sgn, iz * 11) - 0.5) * 0.30
+    c2 = (hash3(iz + 5, ix * 7 + ax, iy * 13 + sgn + seed) - 0.5) * 0.22
+    e = min(min(u, 1 - u), min(v, 1 - v))
+    k = 0.93 + 0.14 * hash3(ix * 3 + ax, iy + seed, iz)
+    if e < 0.07:
+        k *= 0.82
+    ar = ar * k * (1 + 0.85 * c1 - 0.45 * c2); ag = ag * k * (1 + 0.1 * c1 + 0.8 * c2); ab = ab * k * (1 - 0.95 * c1 - 0.45 * c2)
+    ndl = nx * Lx + ny * Ly + nz * Lz
+    sh = 0.0
+    if ndl > 0:
+        sh = 1.0
+        hit, th, a1, a2, a3, a4 = trace(mat, coarse, wx + nx * 1e-3, wy + ny * 1e-3, wz + nz * 1e-3, Lx, Ly, Lz, 500.0)
+        if hit:
+            sh = 0.0
+    amb = 0.75
+    up = 0.5 + 0.5 * nz
+    ndl_ = max(ndl, 0.0)
+    r = ar * (3.6 * ndl_ * sh + amb * (0.20 * (0.55 + 0.45 * up) + 0.09 * (1 - nz)))
+    g = ag * (2.25 * ndl_ * sh + amb * (0.25 * (0.55 + 0.45 * up) + 0.05 * (1 - nz)))
+    b = ab * (1.0 * ndl_ * sh + amb * (0.58 * (0.55 + 0.45 * up) + 0.03 * (1 - nz)))
+    return r, g, b
+
+
+@njit(cache=True)
+def draw_model(out, depth, H, Wd, S, cam, Lv, fogp, mcol, mocc, mx, my, mz, mat, coarse, seed, x0, x1, y0, y1, mode, refl):
+    """mode 0: draw into out with depth test (2x2 supersampled coverage); mode 1: draw mirrored into refl buffer"""
+    Dx, Dy, Dz = cam[9], cam[10], cam[11]
+    Wl = cam[12]
+    Lx, Ly, Lz = Lv[0], Lv[1], Lv[2]
+    x0 = max(x0, 0); y0 = max(y0, 0); x1 = min(x1, Wd); y1 = min(y1, H)
+    for j in range(y0, y1):
+        for i in range(x0, x1):
+            ar = 0.0; ag = 0.0; ab = 0.0; cov = 0.0; dmin = 1e30
+            ns = 2 if mode == 0 else 1
+            for sj in range(ns):
+                for si in range(ns):
+                    fxp = i + (si + 0.5) / ns; fyp = j + (sj + 0.5) / ns
+                    ox, oy, oz = ray_of(fxp, fyp, H, Wd, S, cam)
+                    dx = Dx; dy = Dy; dz = Dz
+                    tlim = depth[j, i]
+                    if mode == 1:
+                        tw_ = (oz - Wl) / (-Dz)
+                        ox = ox + Dx * tw_; oy = oy + Dy * tw_; oz = Wl
+                        dz = -Dz
+                        tlim = 400.0
+                    hit, th, ix, iy, iz, ax = model_trace(mocc, mx, my, mz, ox, oy, oz, dx, dy, dz, tlim)
+                    if hit:
+                        wx = ox + dx * th; wy = oy + dy * th; wz = oz + dz * th
+                        if mode == 0 and wz < Wl - 0.05:
+                            continue
+                        lx = wx - mx; ly = wy - my; lz = wz - mz
+                        if ax == 0:
+                            sgn = -1 if dx > 0 else 1; u = ly - np.floor(ly); v = lz - np.floor(lz)
+                        elif ax == 1:
+                            sgn = -1 if dy > 0 else 1; u = lx - np.floor(lx); v = lz - np.floor(lz)
+                        else:
+                            sgn = -1 if dz > 0 else 1; u = lx - np.floor(lx); v = ly - np.floor(ly)
+                        r, g, b = shade_model(mcol, ix, iy, iz, ax, sgn, wx, wy, wz, u, v, mat, coarse, Lx, Ly, Lz, seed)
+                        if mode == 0:
+                            f = fog_amount(wx, wy, wz, cam[0], cam[1], cam[2], Dx, Dy, Dz, fogp[0], fogp[1], fogp[2])
+                            hr, hg, hb = haze_col(fxp / Wd, fyp / H)
+                            r = r * (1 - f) + hr * f; g = g * (1 - f) + hg * f; b = b * (1 - f) + hb * f
+                        ar += r; ag += g; ab += b; cov += 1.0
+                        if th < dmin:
+                            dmin = th
+            if cov > 0:
+                n = ns * ns
+                if mode == 0:
+                    a = cov / n
+                    out[j, i, 0] = out[j, i, 0] * (1 - a) + ar / cov * a
+                    out[j, i, 1] = out[j, i, 1] * (1 - a) + ag / cov * a
+                    out[j, i, 2] = out[j, i, 2] * (1 - a) + ab / cov * a
+                    if a > 0.5:
+                        depth[j, i] = dmin
+                else:
+                    refl[j, i, 0] = ar / cov; refl[j, i, 1] = ag / cov; refl[j, i, 2] = ab / cov
+
+
+@njit(cache=True)
+def shadow_model(out, land_sun, wfrac, hitpos, H, Wd, Lv, mocc, mx, my, mz, x0, x1, y0, y1):
+    Lx, Ly, Lz = Lv[0], Lv[1], Lv[2]
+    x0 = max(x0, 0); y0 = max(y0, 0); x1 = min(x1, Wd); y1 = min(y1, H)
+    for j in range(y0, y1):
+        for i in range(x0, x1):
+            px = hitpos[j, i, 0]; py = hitpos[j, i, 1]; pz = hitpos[j, i, 2]
+            hit, th, a1, a2, a3, a4 = model_trace(mocc, mx, my, mz, px, py, pz + 0.02, Lx, Ly, Lz, 200.0)
+            if hit:
+                wf = wfrac[j, i]
+                for c in range(3):
+                    out[j, i, c] = out[j, i, c] - land_sun[j, i, c] * 0.8
+                    out[j, i, c] = out[j, i, c] * (1 - 0.30 * wf)
+                    if out[j, i, c] < 0:
+                        out[j, i, c] = 0.0
+
+
+@njit(cache=True)
+def draw_cubes(out, depth, H, Wd, S, cam, Lv, fogp, cubes, mat, coarse):
+    """semi-transparent smoke cubes: cubes[k] = cx, cy, cz, half, alpha, r, g, b"""
+    Dx, Dy, Dz = cam[9], cam[10], cam[11]
+    Lx, Ly, Lz = Lv[0], Lv[1], Lv[2]
+    for k in range(cubes.shape[0]):
+        cx = cubes[k, 0]; cy = cubes[k, 1]; cz = cubes[k, 2]; hs = cubes[k, 3]; al = cubes[k, 4]
+        if al <= 0.01:
+            continue
+        # projected rect
+        qx = cx - cam[0]; qy = cy - cam[1]; qz = cz - cam[2]
+        sx = Wd / 2 + S * (qx * cam[3] + qy * cam[4] + qz * cam[5])
+        sy = H / 2 - S * (qx * cam[6] + qy * cam[7] + qz * cam[8])
+        rad = hs * 1.8 * S + 2
+        i0 = max(int(sx - rad), 0); i1 = min(int(sx + rad) + 1, Wd)
+        j0 = max(int(sy - rad), 0); j1 = min(int(sy + rad) + 1, H)
+        # sun shadow at cube centre
+        hit, th, a1, a2, a3, a4 = trace(mat, coarse, cx, cy, cz, Lx, Ly, Lz, 400.0)
+        lit = 0.0 if hit else 1.0
+        for j in range(j0, j1):
+            for i in range(i0, i1):
+                ox, oy, oz = ray_of(i + 0.5, j + 0.5, H, Wd, S, cam)
+                tn = -1e30; tf = 1e30; axn = 0
+                ok = True
+                for a in range(3):
+                    if a == 0:
+                        o = ox; d = Dx; c = cx
+                    elif a == 1:
+                        o = oy; d = Dy; c = cy
+                    else:
+                        o = oz; d = Dz; c = cz
+                    t1 = (c - hs - o) / d; t2 = (c + hs - o) / d
+                    if t1 > t2:
+                        t1, t2 = t2, t1
+                    if t1 > tn:
+                        tn = t1; axn = a
+                    if t2 < tf:
+                        tf = t2
+                if tn > tf or tn > depth[j, i]:
+                    continue
+                if axn == 2:
+                    sh_ = 1.0 * (0.35 + 0.65 * lit); tr = 1.00; tg = 0.86; tb = 0.72
+                elif axn == 0:
+                    sh_ = 0.85 * (0.30 + 0.70 * lit); tr = 1.05; tg = 0.80; tb = 0.62
+                else:
+                    sh_ = 0.45; tr = 0.62; tg = 0.62; tb = 0.95
+                r = cubes[k, 5] * sh_ * tr * 1.6; g = cubes[k, 6] * sh_ * tg * 1.6; b = cubes[k, 7] * sh_ * tb * 1.6
+                wx = ox + Dx * tn; wy = oy + Dy * tn; wz = oz + Dz * tn
+                f = fog_amount(wx, wy, wz, cam[0], cam[1], cam[2], Dx, Dy, Dz, fogp[0], fogp[1], fogp[2])
+                hr, hg, hb = haze_col((i + 0.5) / Wd, (j + 0.5) / H)
+                r = r * (1 - f) + hr * f; g = g * (1 - f) + hg * f; b = b * (1 - f) + hb * f
+                out[j, i, 0] = out[j, i, 0] * (1 - al) + r * al
+                out[j, i, 1] = out[j, i, 1] * (1 - al) + g * al
+                out[j, i, 2] = out[j, i, 2] * (1 - al) + b * al
+
+
+@njit(cache=True)
+def draw_birds(out, birds, H, Wd):
+    """birds[k] = sx, sy, span_px, flap(-1..1), heading_x, heading_y, r, g, b"""
+    for k in range(birds.shape[0]):
+        sx = birds[k, 0]; sy = birds[k, 1]; sp = birds[k, 2]; fl = birds[k, 3]
+        hx_ = birds[k, 4]; hy_ = birds[k, 5]; cr = birds[k, 6]; cg = birds[k, 7]; cb = birds[k, 8]
+        px_ = -hy_; py_ = hx_
+        # two wing segments from body to tips (tips raised/lowered by flap)
+        for w in range(2):
+            sg = 1.0 if w == 0 else -1.0
+            tx = sx + px_ * sg * sp * 0.5 - hx_ * sp * 0.15
+            ty = sy + py_ * sg * sp * 0.5 - hy_ * sp * 0.15 - fl * sp * 0.35
+            mx_ = sx + px_ * sg * sp * 0.22 + hx_ * sp * 0.05
+            my_ = sy + py_ * sg * sp * 0.22 - fl * sp * 0.05 - sp * 0.08
+            for seg in range(2):
+                if seg == 0:
+                    ax_ = sx; ay_ = sy; bx_ = mx_; by_ = my_
+                else:
+                    ax_ = mx_; ay_ = my_; bx_ = tx; by_ = ty
+                i0 = int(min(ax_, bx_) - 3); i1 = int(max(ax_, bx_) + 4)
+                j0 = int(min(ay_, by_) - 3); j1 = int(max(ay_, by_) + 4)
+                for j in range(max(j0, 0), min(j1, H)):
+                    for i in range(max(i0, 0), min(i1, Wd)):
+                        qx = i + 0.5 - ax_; qy = j + 0.5 - ay_
+                        ex = bx_ - ax_; ey = by_ - ay_
+                        ll = ex * ex + ey * ey + 1e-9
+                        tt = min(max((qx * ex + qy * ey) / ll, 0.0), 1.0)
+                        dxp = qx - ex * tt; dyp = qy - ey * tt
+                        d = np.sqrt(dxp * dxp + dyp * dyp)
+                        th = 0.9 if seg == 0 else 0.55
+                        a = min(max(th + 0.5 - d, 0.0), 1.0)
+                        if a > 0:
+                            out[j, i, 0] = out[j, i, 0] * (1 - a) + cr * a
+                            out[j, i, 1] = out[j, i, 1] * (1 - a) + cg * a
+                            out[j, i, 2] = out[j, i, 2] * (1 - a) + cb * a

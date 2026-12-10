@@ -627,13 +627,13 @@ def smin(a, b, k):
     return b * (1 - h) + a * h - k * h * (1 - h)
 
 
-HA = np.array([0.12, 0.99]); HA /= np.linalg.norm(HA)     # head axis (local u,v): turned to its right, 3/4 profile
-HB = np.array([-HA[1], HA[0]])                              # head side that faces the camera
+HA = np.array([0.454, 0.891]); HA /= np.linalg.norm(HA)     # head axis (local u,v): along world -Y, lit side faces camera
+HB = np.array([-HA[1], HA[0]])
 if HB @ np.array([0.891, -0.454]) < 0:
     HB = -HB
-NECK0 = np.array([58.0, -16.0, W + 1.0])
-NECK1 = np.array([98.0, -14.0, W + 4.0])
-HEAD_C = np.array([NECK1[0] + HA[0] * 12.0 + 3.0, NECK1[1] + HA[1] * 12.0, W + 7.0])
+NECK0 = np.array([60.0, -12.0, W + 1.0])
+NECK1 = np.array([98.0, -6.0, W + 4.0])
+HEAD_C = np.array([NECK1[0] + HA[0] * 13.0, NECK1[1] + HA[1] * 13.0, W + 7.0])
 
 
 def hloc(p):
@@ -651,12 +651,14 @@ def ell(p, c, r):
 def head_sdf(p):
     a_, b_, z_ = hloc(p)
     h3 = np.stack([a_, b_, z_], 1)
-    cran = ell(h3, np.array([0.0, 0, 0]), np.array([19.0, 14.5, 12.5]))
-    snout = ell(h3, np.array([14.0, 0, -1.5]), np.array([12.5, 9.5, 9.5]))
-    jaw = ell(h3, np.array([6.0, 0, -6.0]), np.array([18.0, 12.5, 6.5]))
+    cran = ell(h3, np.array([0.0, 0, 0.5]), np.array([19.0, 13.5, 10.5]))
+    snout = ell(h3, np.array([13.0, 0, -1.0]), np.array([13.0, 9.5, 8.5]))
+    beak = ell(h3, np.array([23.5, 0, -2.5]), np.array([5.0, 5.5, 5.5]))
+    jaw = ell(h3, np.array([5.0, 0, -5.0]), np.array([17.0, 11.5, 6.0]))
     dn, _ = seg_dist(p, NECK0, NECK1)
-    dn = dn - 13.0
+    dn = dn - 12.5
     d = smin(cran, snout, 4.0)
+    d = smin(d, beak, 2.0)
     d = smin(d, jaw, 3.0)
     d = smin(d, dn, 6.0)
     return d
@@ -665,48 +667,41 @@ def head_sdf(p):
 def head_col(p, d):
     a_, b_, z_ = hloc(p)
     n = len(p)
-    rr = np.random.default_rng(5)
-    # olive-bronze skin, warmer on the crown
-    base = np.tile(hx('#6e5f30'), (n, 1))
-    c = base * (0.9 + 0.2 * np.clip(z_ / 10, 0, 1))[:, None]
-    # large crown plates with pale seams
-    plates = scale_colors(p, 5.0, 11, hx('#76632f'), hx('#8a7036'), hx('#cdb57a'), 0.09)
-    crown = z_ > 6.5
+    c = np.tile(hx('#5c5a2c'), (n, 1)) * (0.92 + 0.16 * np.clip((z_ + 4) / 14, 0, 1))[:, None]
+    plates = scale_colors(p, 5.5, 11, hx('#4a4a24'), hx('#6a5f2c'), hx('#ecd48a'), 0.13)
+    crown = z_ > 1.5
     c[crown] = plates[crown]
-    # neck: loose folded skin, paler and greener
-    neck = a_ < -16
-    c[neck] = scale_colors(p, 3.0, 13, hx('#7a7440'), hx('#8c8048'), hx('#a89a62'), 0.12)[neck]
-    # cream jaw and throat
-    low = z_ < -6.0
-    c[low] = hx('#dcc58c') * 0.8 + c[low] * 0.2
-    # mouth line (gentle smile from beak back to below the eye)
-    mz = -4.0 + 0.0035 * (26 - a_) ** 2 * 0.0 - 0.05 * (a_ - 10)
-    mouth = (np.abs(z_ - mz) < 0.75) & (a_ > -6) & (a_ < 27)
-    c[mouth] = hx('#2a2015')
-    # hooked beak tip darker horn
-    beak = (a_ > 23.0)
-    c[beak] = hx('#4e3f24') * 0.7 + c[beak] * 0.3
-    # nostril on the camera side
-    nn = (np.linalg.norm(np.stack([a_ - 24.0, b_ - 3.0, z_ - 4.0], 1), axis=1) < 1.3) | (np.linalg.norm(np.stack([a_ - 24.0, b_ + 3.0, z_ - 4.0], 1), axis=1) < 1.3)
-    c[nn] = hx('#1d1610')
-    # closed eyes on both sides: sunken socket, heavy pale lid, dark crease
+    cheekp = scale_colors(p, 3.6, 14, hx('#525028'), hx('#6c6430'), hx('#dcc47e'), 0.14)
+    cheek = (z_ <= 1.5) & (z_ > -2.6)
+    c[cheek] = cheekp[cheek]
+    neck = a_ < -15
+    c[neck] = scale_colors(p, 2.6, 13, hx('#7d7c48'), hx('#908650'), hx('#b0a26a'), 0.12)[neck]
+    low = z_ < -3.8
+    c[low] = hx('#e6d29a') * 0.85 + c[low] * 0.15
+    mz = -3.0 - 0.06 * (a_ - 5)
+    mouth = (np.abs(z_ - mz) < 0.85) & (a_ > -6) & (a_ < 29)
+    c[mouth] = hx('#21180f')
+    beak = (a_ > 20.5) & ~mouth
+    c[beak] = hx('#4a3a20') * 0.75 + c[beak] * 0.25
+    for sgn in (-1, 1):
+        nn = np.linalg.norm(np.stack([a_ - 24.5, b_ - 2.6 * sgn, z_ - 3.2], 1), axis=1) < 1.2
+        c[nn] = hx('#140e08')
     for side in (-1, 1):
-        ea, ez = 8.0, 4.5
+        ea, ez = 11.0, 4.6
         da, dz = a_ - ea, z_ - ez
-        r = np.sqrt((da / 6.2) ** 2 + (dz / 3.8) ** 2)
-        near = (np.sign(b_) == side) & (np.abs(b_) > 7.0)
-        sock = near & (r < 1.38) & (r > 1.0)
+        r = np.sqrt((da / 6.0) ** 2 + (dz / 3.9) ** 2)
+        near = (np.sign(b_) == side) & (np.abs(b_) > 5.0)
+        ring = near & (r > 1.0) & (r < 1.3)
         lid = near & (r <= 1.0)
-        crease = near & (r <= 1.05) & (np.abs(dz - (-0.3 - 0.045 * da ** 2)) < 0.7)
-        lash = near & (r <= 1.05) & (np.abs(dz - (-0.3 - 0.045 * da ** 2) + 1.2) < 0.55)
-        c[sock] = hx('#3a2c1a')
-        c[lid] = hx('#b9a066')
-        c[lash] = hx('#8a6f40')
-        c[crease] = hx('#140f0a')
+        cz = -0.3 - 0.05 * da ** 2
+        crease = near & (r <= 1.02) & (np.abs(dz - cz) < 0.8)
+        c[ring] = hx('#2a2212')
+        c[lid] = hx('#ead08e')
+        c[crease] = hx('#0c0905')
     return c
 
 
-fill_region(((45, 140), (-40, 60)), (W - 12, W + 26), head_sdf, head_col)
+fill_region(((45, 135), (-40, 50)), (W - 12, W + 24), head_sdf, head_col)
 
 
 def flipper_sdf_factory(pts, radii, flat=2.3):
@@ -730,20 +725,20 @@ def flipper_sdf_factory(pts, radii, flat=2.3):
 
 
 def flip_col(p, d):
-    return scale_colors(p, 3.2, 21, hx('#55552c'), hx('#76683a'), hx('#bfae78'), 0.12)
+    return scale_colors(p, 3.4, 21, hx('#5f6a36'), hx('#7a7a40'), hx('#d8c888'), 0.10)
 
 
 flips = [
     ([(52, 46, W - 3), (88, 72, W - 1.2), (126, 56, W - 1.4)], [9.5, 7.5, 3.6]),     # right front: harbour mole
-    ([(52, -50, W - 3.0), (82, -86, W - 2.6), (104, -118, W - 3.2)], [10.0, 8.0, 3.6]),   # left front
-    ([(-55, 40, W - 4.6), (-86, 70, W - 4.4)], [8.5, 4.0]),
-    ([(-55, -40, W - 4.6), (-86, -70, W - 4.4)], [8.5, 4.0]),
+    ([(50, -52, W - 1.2), (82, -88, W - 0.8), (104, -118, W - 1.0)], [10.0, 8.0, 3.6]),   # left front
+    ([(-52, 44, W - 1.6), (-86, 74, W - 1.0)], [9.0, 4.0]),
+    ([(-52, -44, W - 1.6), (-86, -74, W - 1.0)], [9.0, 4.0]),
     ([(-72, 0, W - 4), (-96, 0, W - 4.5)], [5.0, 1.5]),
 ]
 for pts, radii in flips:
     us = [q[0] for q in pts]; vs = [q[1] for q in pts]
     fill_region(((min(us) - 12, max(us) + 12), (min(vs) - 12, max(vs) + 12)), (W - 16, W + 6),
-                flipper_sdf_factory(pts, radii), flip_col)
+                flipper_sdf_factory(pts, radii, 2.6), flip_col)
 
 # plastron under the shell
 def plas_sdf(p):
@@ -774,10 +769,11 @@ fx, fy = int(fx), int(fy)
 fz = W
 while mat[fx, fy, fz]:
     fz += 1
-mat[fx, fy, fz:fz + 2] = FIG; col[fx, fy, fz] = paint(hx('#c8322a'), 1)[0]; col[fx, fy, fz + 1] = paint(hx('#d83a2e'), 1)[0]
-mat[fx, fy, fz + 2] = FIG; col[fx, fy, fz + 2] = paint(hx('#f0c8a0'), 1)[0]
+mat[fx, fy, fz:fz + 3] = FIG
+col[fx, fy, fz] = hx('#b8241e') * 255; col[fx, fy, fz + 1] = hx('#d8302a') * 255; col[fx, fy, fz + 2] = hx('#d8302a') * 255
+mat[fx, fy, fz + 3] = FIG; col[fx, fy, fz + 3] = hx('#f2d2a8') * 255
 lx, ly = fx - 1, fy
-mat[lx, ly, fz + 1] = LAMP; col[lx, ly, fz + 1] = paint(hx('#ffcc66'), 1)[0]
+mat[lx, ly, fz + 1] = LAMP; col[lx, ly, fz + 1] = hx('#ffd070') * 255
 anchors['lamps'].append([lx + 0.5, ly + 0.5, fz + 1.5])
 anchors['figure'] = [fx + 0.5, fy + 0.5, fz]
 
@@ -786,6 +782,8 @@ for k in (0, 1, 2, 3):
     rr = BOUNDS[k] - 0.024
     anchors['carts'].append({'ring': k, 'rho': rr, 'z': ZTOP[k]})
 
+nwx, nwy = tw(HEAD_C[0] + HA[0] * 27.0, HEAD_C[1] + HA[1] * 27.0)
+anchors['nostril'] = [float(nwx), float(nwy)]
 anchors['A_SH'] = A_SH; anchors['B_SH'] = B_SH; anchors['harb'] = [HARB0, HARB1]
 
 np.savez_compressed(os.path.join(HERE, 'work', 'scene.npz'), mat=mat, col=col)
