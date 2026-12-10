@@ -432,7 +432,7 @@ def env(dx_, dy_, dz_, EP):
         I = EP[8] * 0.45 * v2
         R += I * 0.95; G += I; Bc += I * 1.06
     # soft backlight panel low behind the subject (seen in the plate behind the city)
-    bk = rectlight(az, el, -30.0, 30.0, 11.0, 21.5, 0.9)
+    bk = rectlight(az, el, -30.0, 30.0, 13.0, 27.0, 0.8)
     if bk > 0:
         # softbox face with two thin seams
         if abs(az + 8.7) < 0.35 or abs(az - 8.7) < 0.35:
@@ -658,7 +658,7 @@ def ripples(t):
     tc = t - T_COLL - 0.08
     if tc <= 0:
         return out
-    fade = (1 - sst(0.0, 1.30, tc)) ** 1.5
+    fade = (1 - sst(0.0, 1.05, tc)) ** 1.5
     if fade <= 0:
         return out
     srcs = [(0.0, 0.0, 0.010, 0.0)]
@@ -735,8 +735,12 @@ def build_height(t):
     on = sst(0.30, 0.65, t) * (1 - sst(0.75, 1.2, t))
     if on > 0:
         k = 2 * math.pi / 0.075
-        hexp = (np.cos(k * X) + np.cos(k * (0.5 * X + 0.866 * Y)) + np.cos(k * (0.5 * X - 0.866 * Y)))
-        Hf += on * 0.006 * (hexp + 1.5) / 4.5 * inside * sstep(0.2, 0.6, Rr)
+        Xw = X + 0.025 * np.sin(2.1 * Y + 0.7) + 0.015 * np.sin(3.7 * X - 1.0)
+        Yw = Y + 0.025 * np.sin(1.9 * X + 2.1) + 0.015 * np.sin(3.3 * Y + 0.4)
+        hexp = (np.cos(k * Xw) + np.cos(k * (0.5 * Xw + 0.866 * Yw)) + np.cos(k * (0.5 * Xw - 0.866 * Yw)))
+        # onset front sweeps outward from the centre
+        front = sstep(0.0, 0.25, (0.25 + (t - 0.30) * 2.2) - Rr)
+        Hf += on * 0.009 * np.clip(hexp + 1.5, 0, None) ** 1.5 / 8.0 * inside * front
     Hf = Hf.astype(np.float64)
     add_spikes(Hf, SPIKES, spike_amps(t), L, DX, 1.65)
     hsv, spread = tower_state(t)
@@ -798,7 +802,7 @@ def make_cam(W, Hh, elev=28.0, dist=8.4, target=(0.0, 0.10, 0.42), vfov=28.0):
 
 EP_DEFAULT = np.array([0.30, 36.0, 12.0, 38.0, 32.0, 0.20], dtype=np.float64)
 EP_V1 = 7.0
-EP_BK = 1.1
+EP_BK = 1.0
 WINDOW_I = 0.9
 
 NSMOOTH = 1.6
