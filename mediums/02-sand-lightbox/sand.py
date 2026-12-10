@@ -214,10 +214,10 @@ def k_plough(px, py, lab, cnt, thr, nearf, n, lx, ly, th_cur, width, rmin,
 
 
 @njit(cache=True)
-def k_splat(px, py, pw, lab, appear, n, f, tau, skip=-9):
+def k_splat(px, py, pw, lab, appear, n, f, tau, skipmask=0):
     h, w = tau.shape
     for i in range(n):
-        if lab[i] < 0 or appear[i] > f or lab[i] == skip:
+        if lab[i] < 0 or appear[i] > f or ((skipmask >> lab[i]) & 1) == 1:
             continue
         x = px[i] - 0.5; y = py[i] - 0.5
         ix = int(math.floor(x)); iy = int(math.floor(y))
@@ -932,7 +932,7 @@ class Show:
                     k_plough(px, py, lab, cnt, thr, nearf, NUSED, LAMP[0], LAMP[1], th,
                              BEAM_W, 32.0, self.edge_off, 5.0, self.rtab, f * 100 + k)
             cur = np.zeros((H, W), np.float32)
-            k_splat(px, py, pw, lab, appear, NUSED, f + 30, cur, 4)
+            k_splat(px, py, pw, lab, appear, NUSED, f + 30, cur, (1 << 4) | (1 << 5))
             self.cur = ndi.gaussian_filter(cur, 1.2)
             self.sprinkle(f)
         # fish

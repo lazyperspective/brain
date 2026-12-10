@@ -25,7 +25,7 @@ An Alexeieff-Parker pinscreen, filmed. A woman lies asleep face-up in profile un
    - Fixes: trimmed the strands to hair-only areas with dim roots, hid the ear under hair (only the lobe shows), strengthened the lash fringe and brow, and added a moonlit rim to the crown.
 
 ## Render
-RENDER_TIME_PLACEHOLDER
+The full clip took 7.1 min (425 s, about 2.8 s per frame) under `nice -n 10` with one process, piped straight into ffmpeg (libx264 CRF 18, yuv420p, +faststart). Peak memory was about 0.6 GB. Building the scene tones takes another ~40 s. Final pass: the fir texture on the valley spurs read as rain streaks, so I softened it and re-rendered. The loop seam differs only by film grain (mean absolute difference of 2.5/255 between frames 149 and 0). `out/still.png` is frame 0. `work/alt_still_midmelt.png` (frame 34, the range half-risen out of the face) is the alternative still that best shows the idea.
 
 ## Honest weaknesses
 - The face is a bas-relief model: lovely in the half-tones, but up close it can still look slightly sculpted or plastic rather than hand-worked by an artist's tools. There are no roller or needle tool marks.
