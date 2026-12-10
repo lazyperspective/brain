@@ -325,7 +325,7 @@ def build_city(P, city, sil, D, rng):
             hgt = min(avail - 6, rng.uniform(24, 58) + row * 4)
             if hgt < 14:
                 x += 6; continue
-            house(x, bw, g, hgt, rng.choice(['ink', 'ink', 'ink', 'red', 'indigo']))
+            house(x, bw, g, hgt, rng.choice(['ink', 'ink', 'ink', 'red']))
             x += bw + rng.uniform(1.5, 5)
         # terrace wall under this row
         gp = []
@@ -338,7 +338,7 @@ def build_city(P, city, sil, D, rng):
             clear(ribbon(gp, 3.6, 3.6))
             P.paint('ink', 'rib', gp, 3.6, 3.6)
         # strings of paper lanterns slung across the terrace
-        for k in range(int(rng.integers(0, 3))):
+        for k in range(0):
             xa = rng.uniform(xmin + 20, xmax - 90); xb = xa + rng.uniform(40, 90)
             ya = bot[cx(xa)] - lift - rng.uniform(30, 60); yb = bot[cx(xb)] - lift - rng.uniform(30, 60)
             if np.isnan(ya) or np.isnan(yb):
